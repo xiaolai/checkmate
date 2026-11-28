@@ -5,6 +5,13 @@ import CheckmateCore
 import RealtimeConnection
 @MainActor final class NativeModel:ObservableObject {
     let session:GameSession,learning:LearningPlayer,audio:NativeAudio,store:StateStore
+    let polgarRepository:PolgarRepository?
+    let learnerStore:LearnerStore
+    let maiaEngine:MaiaEngine
+    let polgarCoordinator:PolgarTrainingCoordinator
+    @Published var profiles:[LearnerProfile]=[]
+    @Published var activeProfile:LearnerProfile=LearnerProfile.defaultAdult()
+    @Published var profileSheetPresented=false
     let companion:CompanionBroker,voice:VoiceCoach
     let voicePreview=VoicePreview()
     let usage:UsageLedger,lessonLanguages:LessonLanguageController
@@ -84,8 +91,14 @@ import RealtimeConnection
     init() throws {
         if !NativePolicy.silent {Task.detached{CodexSubscriptionClient.cleanAbandonedPrivateHomes()}}
         store=StateStore(directory:ApplicationDataPaths.defaultDirectory());let state=try store.load();store.preserveFirstLaunchBackup()
+        polgarRepository=try? PolgarRepository()
+        learnerStore=try LearnerStore(directory:store.directory)
+        profiles=(try? learnerStore.listProfiles()) ?? [LearnerProfile.defaultAdult()]
+        activeProfile=(try? learnerStore.activeProfile()) ?? LearnerProfile.defaultAdult()
         // One fairness check for every component that can reach the engine or the voice coach (LAN-play plan D8).
         let engine=NativeEngine(),fairness=FairnessPolicy();self.fairness=fairness;reviewAnalyzer=ReviewAnalyzer(engine:engine,cacheDirectory:store.directory.appendingPathComponent("ReviewAnalysis"),fairness:fairness);reviewStore=ReviewStore(directory:store.directory.appendingPathComponent("Reviews"))
+        maiaEngine=MaiaEngine()
+        polgarCoordinator=PolgarTrainingCoordinator(repository:polgarRepository,store:learnerStore,engine:engine,maia:maiaEngine,fairness:fairness)
         reviewSaves=ReviewSaveCoordinator(store:reviewStore)
         session=try GameSession(engine:engine,state:state,fairness:fairness);review.fairness=fairness;review.analyzer=reviewAnalyzer;reviewRetry=ReviewRetry(review:review,analyzer:reviewAnalyzer);network=try NetworkGameController(services:Self.networkServices(directory:store.directory),participation:fairness.participation,playerName:Self.defaultPlayerName);session.network=network;networkAssistant=NetworkAssistant(game:network,fairness:fairness,engine:engine);learning=try LearningPlayer(session:session);audio=NativeAudio(scores:learning.library.sounds);learning.audio=audio
         training=TrainingRolloutPolicy.enabled ? TrainingController(session:session,learning:learning):nil;training?.games.engine=engine;training?.games.fairness=fairness
@@ -150,6 +163,7 @@ import RealtimeConnection
         reviewTools.activityGeneration={[weak self] in self?.reviewOpenGeneration ?? -1}
         if let training{let tools=TrainingTools(session:session,controller:training);tools.onStart={[weak self] entry,resume in guard let self else{return false};let kind=training.catalog?.entry(entry)?.legacyKind;let next:Navigation=resume ? .trainingResume:kind.map{.trainingLegacy($0,restart:false)} ?? .trainingExercise(entry:entry);return self.navigate(next)};companion.tools.trainingTools=tools}
         companion.tools.reviewOpenAllowed={[weak self] in guard let self else{return false};return self.reviewWorkspace || self.review.active}
+        companion.tools.learnerStore=learnerStore
     }
     /// Progress saves debounced off every change, and the open review saves on each of its events.
     private func wirePersistence(){
@@ -858,6 +872,66 @@ import RealtimeConnection
     private static var exportFailure:String {String(localized:"The export could not be written. Choose another location.",bundle:.checkmate)}
     /// Why a practice fork did not start, before anything changed.
     private static var practiceForkFailure:String {String(localized:"Practice could not start from this position. The review is unchanged.",bundle:.checkmate)}
+    func switchProfile(id:String){
+        do {
+            try learnerStore.setActiveProfileID(id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not switch learner profile.",bundle:.checkmate))
+        }
+    }
+    func createProfile(name:String,avatar:LearnerAvatar,mode:LearnerMode){
+        let profile=LearnerProfile(name:name,avatar:avatar,mode:mode)
+        do {
+            try learnerStore.saveProfile(profile)
+            try learnerStore.setActiveProfileID(profile.id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not create learner profile.",bundle:.checkmate))
+        }
+    }
+    func deleteProfile(id:String){
+        do {
+            try learnerStore.deleteProfile(id:id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not delete learner profile.",bundle:.checkmate))
+        }
+    }
+    func exportLearnerBundle(){
+        let panel=NSSavePanel();panel.nameFieldStringValue="checkmate-learner-bundle.json"
+        panel.begin {[weak self] response in
+            guard let self,response == .OK,let url=panel.url else {return}
+            do {
+                let data=try self.learnerStore.exportJSONData(profileId:self.activeProfile.id)
+                try data.write(to:url,options:.atomic)
+            } catch {
+                self.storageError=userFacingMessage(error,fallback:Self.exportFailure)
+            }
+        }
+    }
+    func importLearnerBundle(){
+        let panel=NSOpenPanel();panel.allowsMultipleSelection=false
+        panel.begin {[weak self] response in
+            guard let self,response == .OK,let url=panel.url else {return}
+            do {
+                let data=try Data(contentsOf:url)
+                let bundle=try self.learnerStore.importJSONData(data)
+                try self.learnerStore.setActiveProfileID(bundle.profile.id)
+                self.profiles=try self.learnerStore.listProfiles()
+                self.activeProfile=try self.learnerStore.activeProfile()
+                self.polgarCoordinator.syncProfile(self.activeProfile)
+            } catch {
+                self.storageError=userFacingMessage(error,fallback:String(localized:"Could not import the learner data bundle.",bundle:.checkmate))
+            }
+        }
+    }
     func exportState(){let panel=Self.exportStatePanel();panel.begin {response in guard response == .OK,let url=panel.url else{return};do{try self.store.exportState(self.session.state,to:url)}catch{self.storageError=userFacingMessage(error,fallback:Self.exportFailure)}}}
     func shutdown(){network.shutdown();lessonLanguages.shutdown();connectionStartup?.cancel();voicePreview.cancel();voiceResumeIntent=false;reviewTools.reset();supersedeReviewOpen();saveReview(immediate:true);shuttingDown=true;reviewSaveTask?.cancel();review.cancel();saveTask?.cancel();cancelMoveSounds();session.prepareShutdown();voice.disconnect();usage.flushForShutdown();companion.disable();learning.shutdown();audio.stopAll();session.cancelWork();try? store.save(session.state)}
 }

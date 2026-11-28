@@ -15,6 +15,10 @@ enum AppSymbol:String,CaseIterable {
     case flipBoard="arrow.up.arrow.down",library="square.grid.2x2",microphone="mic",microphoneOff="mic.slash",stopSpeaking="stop.fill"
     // Window and settings
     case sidebar="sidebar.left",inspector="sidebar.right",settings="gearshape",board="checkerboard.rectangle",sound="speaker.wave.2",voice="waveform",connections="cable.connector",usage="chart.bar",about="info.circle"
+    // Polgar v2 profiles, islands and tracks
+    case profileSwitch="chevron.up.chevron.down",addProfile="plus.circle.fill",starFilled="star.fill",starOutline="star"
+    case trackToday="sun.max.fill",trackIslands="sparkles",trackVision="eye.fill",trackMiniatures="flame.fill",trackEndgames="crown.fill",trackOpenings="book.fill",trackSparring="figure.fencing",trackCabinet="tray.full.fill",trackDiagnostics="chart.xyaxis.line"
+    case microBack="chevron.left",microStalemate="hands.clap.fill",microNext="arrow.right.circle.fill"
     var image:Image {Image(systemName:rawValue)}
     func nsImage(_ description:String?=nil)->NSImage? {NSImage(systemSymbolName:rawValue,accessibilityDescription:description)}
 }

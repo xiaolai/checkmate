@@ -31,8 +31,16 @@
     "description": "After a finished exercise, try the same board again or start the next one; or leave to the training library at any time.",
     "readOnly": false
   },
+  "get_error_cabinet": {
+    "description": "Read personal Error Cards sliced from severe blunders (WDL loss >= 0.18), optionally filtered by geometric motif tag.",
+    "readOnly": true
+  },
   "get_legal_moves": {
     "description": "List legal practice-game moves for the observed revision. Unavailable in quizzes and partial teaching positions.",
+    "readOnly": true
+  },
+  "get_position_facts": {
+    "description": "Read deterministic PositionFactSheet truth (material, hanging pieces, attack/defense counts, pins, forks, skewers, removing-defender, back-rank weakness, king escapes, passed pawns) for the displayed board.",
     "readOnly": true
   },
   "get_review": {
@@ -45,6 +53,10 @@
   },
   "get_session": {
     "description": "Read the current board, role, revision and supported capabilities. Start here. No hidden quiz answers or future lesson text.",
+    "readOnly": true
+  },
+  "get_training_diagnostics": {
+    "description": "Read active learner profile, FSRS-5 due review count, blunder rate trend, Woodpecker speedup ratios, top error motifs, and calibrated Maia Elo trajectory.",
     "readOnly": true
   },
   "get_turn_brief": {

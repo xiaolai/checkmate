@@ -10,8 +10,8 @@ import CheckmateCore
 /// profile; replies are checked before commit; failures pause the game; stale or cancelled replies never land; a
 /// pending reply is asked for again on resume, never replayed.
 @MainActor final class TrainingOpponentLifecycleTests:XCTestCase {
-    // Increment B is gated behind its preview flags; these tests exercise it as development does.
-    override func setUp(){setEnvironment(["CHECKMATE_TRAINING_ENABLED":"1","CHECKMATE_TRAINING_B":"1"])}
+    // Increment B legacy defender tests exercise the movetime budget with position games explicitly off.
+    override func setUp(){setEnvironment(["CHECKMATE_TRAINING_ENABLED":"1","CHECKMATE_TRAINING_B":"1","CHECKMATE_POSITION_GAMES":"0"])}
     private let start="8/8/8/8/K7/3Q4/8/k7 w - - 0 1"
     private func fixture(_ defender:ScriptedDefender)throws -> (GameSession,LearningPlayer,TrainingController) {try TrainingEndgameTests.fixture([TrainingEndgameTests.ending(start)],defender:defender)}
     func testRequestsCarryTheWholeHistoryAndAnExplicitProfile()async throws {

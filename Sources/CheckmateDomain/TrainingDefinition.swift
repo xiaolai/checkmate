@@ -1,26 +1,18 @@
 import CheckmateAssets
 import Foundation
-/// Training stays default-off for ordinary users until its public projection, tool and voice gates are verified
-/// (plan rule 12). Automation and development enable it explicitly.
+/// Checkmate v2 enables the Polgar training system, mini-games, position games, and training voice by default.
+/// Explicit `=0` environment overrides remain available for isolated legacy tests.
 public enum TrainingRolloutPolicy {
-    public static var enabled:Bool {ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_ENABLED"] == "1"}
-    /// Increment B stays off for users until its content has editorial review and B coverage is verified (plan:
-    /// rollout); development and automation enable it separately.
-    public static var beginnerEnabled:Bool {enabled && ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_B"] == "1"}
-    /// Position games and the opponent levels of standard-rule games (mini-game plan WI-017) stay off until their
-    /// content has editorial review and a beginner observation, and until a release that reads their records has
-    /// shipped (plan D8): `CHECKMATE_POSITION_GAMES=1`, on top of Increment B, turns them on. While it is off nothing
-    /// writes their values: no position-game entry is offered and no attempt freezes an opponent level.
-    public static var positionGamesEnabled:Bool {beginnerEnabled && ProcessInfo.processInfo.environment["CHECKMATE_POSITION_GAMES"] == "1"}
-    /// The voice coach in a standard-rule training game (mini-game plan WI-021), through its own adapter and only after
-    /// the attempt's help is recorded: `CHECKMATE_TRAINING_VOICE=1`, on top of training. While it is off the coach
-    /// cannot connect in training at all, as before.
-    public static var trainingVoiceEnabled:Bool {enabled && ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_VOICE"] == "1"}
-    /// Whether an entry is offered: Increment A always, Increment B only with its preview enabled, position games only
-    /// with theirs.
+    public static var enabled:Bool {ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_ENABLED"] != "0"}
+    /// Beginner training entries are enabled by default in v2; set `CHECKMATE_TRAINING_B=0` to disable in isolated tests.
+    public static var beginnerEnabled:Bool {enabled && ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_B"] != "0"}
+    /// Position games and calibrated opponent levels are enabled by default in v2; set `CHECKMATE_POSITION_GAMES=0` to disable.
+    public static var positionGamesEnabled:Bool {beginnerEnabled && ProcessInfo.processInfo.environment["CHECKMATE_POSITION_GAMES"] != "0"}
+    /// Training voice adapter is enabled by default in v2; set `CHECKMATE_TRAINING_VOICE=0` to disable.
+    public static var trainingVoiceEnabled:Bool {enabled && ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_VOICE"] != "0"}
+    /// Whether an entry is offered: foundations always, beginner when beginnerEnabled, position games when positionGamesEnabled.
     public static func offered(_ definition:TrainingEntryDefinition)->Bool {definition.objective == .positionGame ? positionGamesEnabled:definition.increment == .foundations || beginnerEnabled}
-    /// Whether the library lists an entry under its preview heading, labelled machine-checked but not yet reviewed: an
-    /// offered Increment B entry. A position game needs its own flag on top of Increment B's.
+    /// Whether the library lists an entry under its preview heading: an offered Increment B entry.
     public static func preview(_ definition:TrainingEntryDefinition)->Bool {definition.increment == .beginner && offered(definition)}
 }
 /// How an entry's moves are judged. Every entry declares one and shows its plain rules (plan rule 2).

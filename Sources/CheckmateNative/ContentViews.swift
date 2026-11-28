@@ -92,7 +92,28 @@ struct SidebarContent:View {
             if let next=continueAt {Button{model.lesson(next)}label:{Label("Continue Learning",symbol:.continueLearning)}.disabled(participating).help(participating ? FairnessPolicy.destinationUnavailable:String(localized:"Open \(learning.localizedTitle(index:next))",bundle:.checkmate)).accessibilityIdentifier("sidebar-continue-learning")}
             ForEach(Array(learning.library.lessons.enumerated()),id:\.element.id){i,l in let status=learning.status(index:i),here=i==continueAt;Label {HStack(spacing:Metrics.smallGap){Text(learning.localizedTitle(index:i));if here{AppSymbol.continueHere.image.foregroundStyle(participating ? AnyShapeStyle(ClosedRowStyle.color):AnyShapeStyle(.tint)).help("Continue here").accessibilityHidden(true)}}} icon:{AppSymbol.lesson.image}.badge(status.title.map{Text($0)}).accessibilityValue(Self.lessonValue(status:status.title ?? String(localized:"Not started",bundle:.checkmate),here:here,closedReason:closedReason)).padding(.leading,l.isPractice ? Metrics.practiceIndent:0).accessibilityHint(participating ? FairnessPolicy.destinationUnavailable:practiceHint(l)).accessibilityIdentifier("sidebar-lesson-"+l.id).tag("lesson:\(i)").closedRow(participating)}
         } header:{HStack{Text("Learn & explore");Spacer();Text(progress.text).monospacedDigit().accessibilityLabel("\(progress.explored) of \(progress.total) lessons explored")}.accessibilityElement(children:.combine).accessibilityIdentifier("sidebar-course-progress")}
-    }.listStyle(.sidebar).scrollContentBackground(.hidden).overlay(alignment:.bottom){if model.importingReview{VStack{ProgressView("Loading review…");Button("Cancel Import"){model.cancelReviewImport()}}.padding().background(.regularMaterial)}}}
+    }.listStyle(.sidebar).scrollContentBackground(.hidden).safeAreaInset(edge:.top,spacing:0){
+        Button {model.profileSheetPresented=true} label: {
+            HStack(spacing:8) {
+                Image(systemName:model.activeProfile.avatar.symbolName)
+                    .font(.title3)
+                    .foregroundStyle(model.activeProfile.mode == .kid ? Color.orange : Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:1) {
+                    Text(model.activeProfile.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(model.activeProfile.mode.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength:4)
+                AppSymbol.profileSwitch.image.font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal,10)
+            .padding(.vertical,6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar-profile-switcher")
+        .sheet(isPresented:$model.profileSheetPresented) {ProfileSwitcherSheet(model:model)}
+    }.overlay(alignment:.bottom){if model.importingReview{VStack{ProgressView("Loading review…");Button("Cancel Import"){model.cancelReviewImport()}}.padding().background(.regularMaterial)}}}
 }
 struct DetailContent:View {
     @ObservedObject var session:GameSession

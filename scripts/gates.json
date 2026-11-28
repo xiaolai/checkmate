@@ -397,6 +397,41 @@
    ]
   },
   {
+   "name": "polgar-v2-pointer",
+   "run": "python3 scripts/test-polgar-v2-pointer.py",
+   "result": "polgar-v2-pointer-results.json",
+   "key": "polgarV2Pointer",
+   "prebuilt": true,
+   "requires": [
+    "trainingEnabledByDefault",
+    "profileSwitcherAndKidAdventureMap",
+    "islandDrillEntryAndReturn",
+    "polgarWorkbenchTracksVerified",
+    "diagnosticsViewVerified",
+    "silent"
+   ],
+   "inputs": [
+    "scripts/test-polgar-v2-pointer.py",
+    "scripts/app_driver.py",
+    "Tools/pointer-helper.swift",
+    "Tools/ax-helper.swift",
+    "Sources/CheckmateNative/PolgarTrainingHubView.swift",
+    "Sources/CheckmateNative/AdventureMapView.swift",
+    "Sources/CheckmateNative/ProfileSwitcherSheet.swift",
+    "Sources/CheckmateNative/SkillDiagnosticsView.swift",
+    "Sources/CheckmateNative/IconPromotionPicker.swift",
+    "Sources/CheckmateNative/TrainingLibraryView.swift",
+    "Sources/CheckmateNative/BoardView.swift",
+    "Sources/CheckmateNative/ContentViews.swift",
+    "Sources/CheckmateNative/NativeModel.swift",
+    "Sources/CheckmateApplication/Polgar*.swift",
+    "Sources/CheckmateApplication/LearnerStore.swift",
+    "Sources/CheckmateApplication/MicroDrillSession.swift",
+    "Sources/CheckmateCore/Resources/micro_drills.json",
+    "Sources/CheckmateCore/Resources/polgar_5334.sqlite"
+   ]
+  },
+  {
    "name": "pawn-duel",
    "builds": true,
    "run": "bash scripts/test-pawn-duel.sh",
@@ -696,7 +731,10 @@
     "scripts/gate_check.py",
     "Content/*",
     "scripts/test-fairness-inventory.py",
-    "Tools/host-access.swift"
+    "Tools/host-access.swift",
+    "Tools/audit-micro-drills.py",
+    "Tools/build-micro-drills.py",
+    "Tools/audit-coach-grounding.py"
    ]
   },
   {
@@ -782,6 +820,7 @@
   "Tools/lan-vm.swift": "LAN-play spike (e): installs and boots macOS virtual machines on a test host, run by hand",
   "Tools/lan-vm.sh": "LAN-play spike (e) packaging, signs Tools/lan-vm.swift with the virtualization entitlement",
   "Tools/lan-vm-input.swift": "LAN-play spike (e): real clicks and keys into a virtual machine's window, run by hand",
-  "scripts/prepare-bonjour.sh": "prepares a host once for the Bonjour gates (LAN-play plan D14), by hand; run-gates.py checks the evidence it writes"
+  "scripts/prepare-bonjour.sh": "prepares a host once for the Bonjour gates (LAN-play plan D14), by hand; run-gates.py checks the evidence it writes",
+  "Tools/build-maia-coreml.py": "offline ML converter for Maia-2 PyTorch -> ONNX (Android) + CoreML .mlpackage/.mlmodelc (macOS)"
  }
 }

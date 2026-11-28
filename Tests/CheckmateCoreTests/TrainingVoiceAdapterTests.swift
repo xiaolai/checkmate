@@ -318,7 +318,7 @@ import CheckmateCore
     /// With `CHECKMATE_TRAINING_VOICE` off nothing changes: the adapter offers nothing, the coach cannot connect to a
     /// training game, and practice voice still refuses training.
     func testWithTheFlagOffNothingChanges()throws {
-        unsetenv("CHECKMATE_TRAINING_VOICE")
+        setenv("CHECKMATE_TRAINING_VOICE","0",1)
         let f=try fixture()
         XCTAssertFalse(f.adapter.connectable);XCTAssertFalse(f.voice.trainingVoiceAvailable)
         f.voice.connectTraining();XCTAssertTrue(f.voice.connectRequests.isEmpty)
@@ -341,9 +341,13 @@ import CheckmateCore
         return EngineAnalysis(bestMove:rules.moves().map(\.uci).sorted().first)
     }
     func analyzeHistory(startFEN:String,moves:[String],profile:OpponentProfile,limit:EngineSearchLimit,multiPv:Int)async throws -> EngineAnalysis {
-        guard case .movetime(let budget)=limit else{throw CheckmateError.unavailable("time only")};return try await analyzeHistory(startFEN:startFEN,moves:moves,profile:profile,budget:budget,multiPv:multiPv,searchMoves:[])
+        let budget:Int
+        switch limit {case .movetime(let ms):budget=ms;case .nodes:budget=0}
+        return try await analyzeHistory(startFEN:startFEN,moves:moves,profile:profile,budget:budget,multiPv:multiPv,searchMoves:[])
     }
     func analyzeHistory(startFEN:String,moves:[String],profile:OpponentProfile,limit:EngineSearchLimit,multiPv:Int,searchMoves:[String])async throws -> EngineAnalysis {
-        guard case .movetime(let budget)=limit else{throw CheckmateError.unavailable("time only")};return try await analyzeHistory(startFEN:startFEN,moves:moves,profile:profile,budget:budget,multiPv:multiPv,searchMoves:searchMoves)
+        let budget:Int
+        switch limit {case .movetime(let ms):budget=ms;case .nodes:budget=0}
+        return try await analyzeHistory(startFEN:startFEN,moves:moves,profile:profile,budget:budget,multiPv:multiPv,searchMoves:searchMoves)
     }
 }

@@ -3,12 +3,27 @@ import CheckmateSupport
 import CheckmateAssets
 import Foundation
 import AVFoundation
+public enum MicroSFXKind:String,CaseIterable,Sendable {
+    case starCollect
+    case islandClear
+    case elasticBounce
+    case lavaOops
+    case guardrailWarning
+}
+
 public struct AudioPolicy {public let automation:Bool;public init(automation:Bool){self.automation=automation};public func mayPlay(enabled:Bool,volume:Double)->Bool {!automation && enabled && volume>0}
     /// Whether the learner's settings let narration (lessons and the Settings preview) be heard at all.
     public static func narrationAudible(_ settings:AppSettings)->Bool {settings.narration && settings.volume>0}}
 @MainActor public final class NativeAudio:NarrationService {
     public let policy:AudioPolicy
     private var narration:AVAudioPlayer?,effect:AVAudioPlayer?
+    private let speechSynthesizer=AVSpeechSynthesizer()
+    private lazy var kidCues:[String:[String:String]]={
+        guard let data=try? Data(contentsOf:NativeResources.url("kid_cues.json")),
+              let obj=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let cues=obj["cues"] as? [String:[String:String]] else {return [:]}
+        return cues
+    }()
     private let scores:[String:[Tone]]
     public private(set) var error:String?
     public private(set) var narrationFailure:String?
@@ -36,7 +51,46 @@ public struct AudioPolicy {public let automation:Bool;public init(automation:Boo
     /// played; automation and muted sounds never do.
     @discardableResult public func lowTime(settings:AppSettings)->Bool {guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return false}
         do{let p=try AVAudioPlayer(data:Self.wave([Tone(at:0,duration:0.09,from:880,to:880,gain:0.05,wave:"sine"),Tone(at:0.14,duration:0.09,from:880,to:880,gain:0.05,wave:"sine")]));p.volume=Float(settings.effectsVolume);p.play();effect=p;return true}catch{self.error=String(localized:"The low-time warning could not play.",bundle:.checkmate);return false}}
-    public func stopAll(){stop();effect?.stop();effect=nil}
+    /// Playful procedural micro-SFX for Stage 0/1 discovery (F-11); strictly silent in automation and tests.
+    @discardableResult public func playMicroSFX(_ kind:MicroSFXKind,settings:AppSettings)->Bool {
+        guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else {return false}
+        let tones:[Tone]
+        switch kind {
+        case .starCollect:
+            tones=[Tone(at:0,duration:0.07,from:660,to:784,gain:0.055,wave:"sine"),Tone(at:0.06,duration:0.10,from:880,to:1046,gain:0.05,wave:"sine")]
+        case .islandClear:
+            tones=[Tone(at:0,duration:0.09,from:523,to:523,gain:0.05,wave:"sine"),Tone(at:0.09,duration:0.09,from:659,to:659,gain:0.05,wave:"sine"),Tone(at:0.18,duration:0.12,from:784,to:784,gain:0.05,wave:"sine"),Tone(at:0.30,duration:0.22,from:1046,to:1046,gain:0.055,wave:"sine")]
+        case .elasticBounce:
+            tones=[Tone(at:0,duration:0.08,from:240,to:340,gain:0.045,wave:"triangle"),Tone(at:0.07,duration:0.07,from:320,to:260,gain:0.035,wave:"sine")]
+        case .lavaOops:
+            tones=[Tone(at:0,duration:0.12,from:440,to:220,gain:0.05,wave:"triangle"),Tone(at:0.11,duration:0.14,from:240,to:140,gain:0.045,wave:"sine")]
+        case .guardrailWarning:
+            tones=[Tone(at:0,duration:0.09,from:520,to:420,gain:0.045,wave:"sine")]
+        }
+        do {
+            let player=try AVAudioPlayer(data:Self.wave(tones))
+            player.volume=Float(settings.effectsVolume)
+            player.play()
+            effect=player
+            return true
+        } catch {
+            return false
+        }
+    }
+    /// Non-blocking optional <=4s playful spoken cue for 5-6y learners (F-11); completely silent under NativePolicy.silent.
+    @discardableResult public func speakKidCue(key:String,language:String="en",enabled:Bool,settings:AppSettings)->Bool {
+        guard enabled,policy.mayPlay(enabled:settings.narration,volume:settings.volume) else {return false}
+        let lang=language.hasPrefix("zh") ? "zh" : "en"
+        guard let phrase=kidCues[key]?[lang] ?? kidCues[key]?["en"],!phrase.isEmpty else {return false}
+        if speechSynthesizer.isSpeaking {speechSynthesizer.stopSpeaking(at:.immediate)}
+        let utterance=AVSpeechUtterance(string:phrase)
+        utterance.voice=AVSpeechSynthesisVoice(language:lang == "zh" ? "zh-CN" : "en-US")
+        utterance.rate=AVSpeechUtteranceDefaultSpeechRate * 0.95
+        utterance.volume=Float(settings.volume)
+        speechSynthesizer.speak(utterance)
+        return true
+    }
+    public func stopAll(){stop();effect?.stop();effect=nil;if speechSynthesizer.isSpeaking{speechSynthesizer.stopSpeaking(at:.immediate)}}
     public func move(_ move:MoveRecord?,settings:AppSettings,undo:Bool=false){guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return};var tones:[Tone]=[],at=0.0
         func piece(_ type:String,_ time:Double){for t in scores[type] ?? [] {tones.append(Tone(at:time+t.at,duration:t.duration,from:t.from,to:t.to,gain:t.gain,wave:t.wave))}}
         if undo{tones=[Tone(at:0,duration:0.065,from:300,to:210,gain:0.055,wave:"sine")]}else if let m=move {

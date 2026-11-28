@@ -1,0 +1,2212 @@
+{
+  "schemaVersion": 1,
+  "islands": [
+    {
+      "id": "island-1-rook",
+      "order": 1,
+      "title": "Rook",
+      "pieceCode": "wr",
+      "symbolName": "square.grid.2x2.fill",
+      "themeColor": "blue",
+      "drills": [
+        {
+          "id": "i1-rook-01",
+          "islandId": "island-1-rook",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "Rook ★",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "a7"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "rook_go"
+        },
+        {
+          "id": "i1-rook-02",
+          "islandId": "island-1-rook",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "Slide ★",
+          "piece": "wr",
+          "start": "a4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "g4"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "rook_go"
+        },
+        {
+          "id": "i1-rook-03",
+          "islandId": "island-1-rook",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "2 Stars",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "a7",
+            "g7"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "star_two"
+        },
+        {
+          "id": "i1-rook-04",
+          "islandId": "island-1-rook",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "3 Stars",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "a6",
+            "f6",
+            "f1"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "star_many"
+        },
+        {
+          "id": "i1-rook-05",
+          "islandId": "island-1-rook",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "Go Around",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "a4": "wp",
+            "b4": "wp"
+          },
+          "stars": [
+            "a7"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i1-rook-06",
+          "islandId": "island-1-rook",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "Smash!",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "a4": "bp"
+          },
+          "stars": [
+            "a8"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i1-rook-07",
+          "islandId": "island-1-rook",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "4 Stars",
+          "piece": "wr",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d8",
+            "h8",
+            "h1",
+            "a1"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-2-bishop",
+      "order": 2,
+      "title": "Bishop",
+      "pieceCode": "wb",
+      "symbolName": "diamond.fill",
+      "themeColor": "teal",
+      "drills": [
+        {
+          "id": "i2-bishop-01",
+          "islandId": "island-2-bishop",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "Bishop ★",
+          "piece": "wb",
+          "start": "c1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "h6"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "bishop_go"
+        },
+        {
+          "id": "i2-bishop-02",
+          "islandId": "island-2-bishop",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "Slant ★",
+          "piece": "wb",
+          "start": "f1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "a6"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "bishop_go"
+        },
+        {
+          "id": "i2-bishop-03",
+          "islandId": "island-2-bishop",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "Bounce ★",
+          "piece": "wb",
+          "start": "c1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "f4",
+            "c7"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i2-bishop-04",
+          "islandId": "island-2-bishop",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "3 Stars",
+          "piece": "wb",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "g7",
+            "b6",
+            "e1"
+          ],
+          "optimalMoves": 5,
+          "maxMoves": 7,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i2-bishop-05",
+          "islandId": "island-2-bishop",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "Go Around",
+          "piece": "wb",
+          "start": "c1",
+          "fen": null,
+          "pieces": {
+            "e3": "wp"
+          },
+          "stars": [
+            "g5"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i2-bishop-06",
+          "islandId": "island-2-bishop",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "Capture!",
+          "piece": "wb",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d4": "bp"
+          },
+          "stars": [
+            "g7"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i2-bishop-07",
+          "islandId": "island-2-bishop",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "4 Stars",
+          "piece": "wb",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "c3",
+            "a5",
+            "d8",
+            "h4"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-3-queen",
+      "order": 3,
+      "title": "Queen",
+      "pieceCode": "wq",
+      "symbolName": "crown.fill",
+      "themeColor": "purple",
+      "drills": [
+        {
+          "id": "i3-queen-01",
+          "islandId": "island-3-queen",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "Queen ★",
+          "piece": "wq",
+          "start": "d1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d8"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "queen_go"
+        },
+        {
+          "id": "i3-queen-02",
+          "islandId": "island-3-queen",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "Slant ★",
+          "piece": "wq",
+          "start": "d1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "h5"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i3-queen-03",
+          "islandId": "island-3-queen",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "2 Stars",
+          "piece": "wq",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "a7",
+            "g1"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i3-queen-04",
+          "islandId": "island-3-queen",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "3 Stars",
+          "piece": "wq",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d8",
+            "h4",
+            "a4"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i3-queen-05",
+          "islandId": "island-3-queen",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "Wall!",
+          "piece": "wq",
+          "start": "d1",
+          "fen": null,
+          "pieces": {
+            "c2": "wp",
+            "d2": "wp",
+            "e2": "wp"
+          },
+          "stars": [
+            "d6"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i3-queen-06",
+          "islandId": "island-3-queen",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "4 Stars",
+          "piece": "wq",
+          "start": "e4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e8",
+            "a8",
+            "a4",
+            "d1"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i3-queen-07",
+          "islandId": "island-3-queen",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "5 Stars",
+          "piece": "wq",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d7",
+            "g7",
+            "g4",
+            "c8",
+            "a6"
+          ],
+          "optimalMoves": 5,
+          "maxMoves": 7,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-4-pawn",
+      "order": 4,
+      "title": "Pawn",
+      "pieceCode": "wp",
+      "symbolName": "arrow.up.circle.fill",
+      "themeColor": "green",
+      "drills": [
+        {
+          "id": "i4-pawn-01",
+          "islandId": "island-4-pawn",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "Step ★",
+          "piece": "wp",
+          "start": "e3",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e4"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "pawn_go"
+        },
+        {
+          "id": "i4-pawn-02",
+          "islandId": "island-4-pawn",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "2 Steps!",
+          "piece": "wp",
+          "start": "e2",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e4"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "pawn_boost"
+        },
+        {
+          "id": "i4-pawn-03",
+          "islandId": "island-4-pawn",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "Side Bite",
+          "piece": "wp",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e5"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "pawn_bite"
+        },
+        {
+          "id": "i4-pawn-04",
+          "islandId": "island-4-pawn",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "March!",
+          "piece": "wp",
+          "start": "c2",
+          "fen": null,
+          "pieces": {
+            "d5": "bp"
+          },
+          "stars": [
+            "d5"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i4-pawn-05",
+          "islandId": "island-4-pawn",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "Zigzag ★",
+          "piece": "wp",
+          "start": "d3",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e4",
+            "d5",
+            "e6"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i4-pawn-06",
+          "islandId": "island-4-pawn",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "Dodge!",
+          "piece": "wp",
+          "start": "e3",
+          "fen": null,
+          "pieces": {
+            "e4": "wp",
+            "f4": "bp"
+          },
+          "stars": [
+            "f5"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i4-pawn-07",
+          "islandId": "island-4-pawn",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "To Top!",
+          "piece": "wp",
+          "start": "d5",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d8"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-5-king",
+      "order": 5,
+      "title": "King",
+      "pieceCode": "wk",
+      "symbolName": "shield.fill",
+      "themeColor": "orange",
+      "drills": [
+        {
+          "id": "i5-king-01",
+          "islandId": "island-5-king",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "King ★",
+          "piece": "wk",
+          "start": "e4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e5"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "king_go"
+        },
+        {
+          "id": "i5-king-02",
+          "islandId": "island-5-king",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "Corner ★",
+          "piece": "wk",
+          "start": "e4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "f5"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i5-king-03",
+          "islandId": "island-5-king",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "2 Stars",
+          "piece": "wk",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e5",
+            "f5"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i5-king-04",
+          "islandId": "island-5-king",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "Walk!",
+          "piece": "wk",
+          "start": "d4",
+          "fen": null,
+          "pieces": {
+            "d5": "wp",
+            "e5": "wp"
+          },
+          "stars": [
+            "d6"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i5-king-05",
+          "islandId": "island-5-king",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "3 Stars",
+          "piece": "wk",
+          "start": "c3",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d4",
+            "e5",
+            "f4"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i5-king-06",
+          "islandId": "island-5-king",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "Safe Step",
+          "piece": "wk",
+          "start": "d4",
+          "fen": null,
+          "pieces": {
+            "e8": "br"
+          },
+          "stars": [
+            "c5"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i5-king-07",
+          "islandId": "island-5-king",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "4 Stars",
+          "piece": "wk",
+          "start": "b2",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "c3",
+            "d3",
+            "e4",
+            "e5"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-6-knight",
+      "order": 6,
+      "title": "Knight",
+      "pieceCode": "wn",
+      "symbolName": "hare.fill",
+      "themeColor": "indigo",
+      "drills": [
+        {
+          "id": "i6-knight-01",
+          "islandId": "island-6-knight",
+          "order": 1,
+          "kind": "starCapture",
+          "caption": "Jump! ★",
+          "piece": "wn",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "e6"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "knight_go"
+        },
+        {
+          "id": "i6-knight-02",
+          "islandId": "island-6-knight",
+          "order": 2,
+          "kind": "starCapture",
+          "caption": "Hop Wall!",
+          "piece": "wn",
+          "start": "d4",
+          "fen": null,
+          "pieces": {
+            "d5": "wp",
+            "e5": "wp",
+            "e4": "wp",
+            "c5": "wp"
+          },
+          "stars": [
+            "e6"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "knight_hop"
+        },
+        {
+          "id": "i6-knight-03",
+          "islandId": "island-6-knight",
+          "order": 3,
+          "kind": "starCapture",
+          "caption": "2 Hops",
+          "piece": "wn",
+          "start": "b1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "c3",
+            "d5"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i6-knight-04",
+          "islandId": "island-6-knight",
+          "order": 4,
+          "kind": "starCapture",
+          "caption": "Corner!",
+          "piece": "wn",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "c2",
+            "e3"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i6-knight-05",
+          "islandId": "island-6-knight",
+          "order": 5,
+          "kind": "starCapture",
+          "caption": "Fence!",
+          "piece": "wn",
+          "start": "b2",
+          "fen": null,
+          "pieces": {
+            "a3": "wp",
+            "b3": "wp",
+            "c3": "wp",
+            "d3": "wp"
+          },
+          "stars": [
+            "c4"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i6-knight-06",
+          "islandId": "island-6-knight",
+          "order": 6,
+          "kind": "starCapture",
+          "caption": "3 Hops",
+          "piece": "wn",
+          "start": "d4",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "f5",
+            "e7",
+            "c6"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i6-knight-07",
+          "islandId": "island-6-knight",
+          "order": 7,
+          "kind": "starCapture",
+          "caption": "Fast Hop",
+          "piece": "wn",
+          "start": "a1",
+          "fen": null,
+          "pieces": {},
+          "stars": [
+            "d4"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-7-lava",
+      "order": 7,
+      "title": "Lava",
+      "pieceCode": "br",
+      "symbolName": "flame.fill",
+      "themeColor": "red",
+      "drills": [
+        {
+          "id": "i7-lava-01",
+          "islandId": "island-7-lava",
+          "order": 1,
+          "kind": "dangerAvoidance",
+          "caption": "Lava! ★",
+          "piece": "wk",
+          "start": "c3",
+          "fen": null,
+          "pieces": {
+            "d8": "br",
+            "d2": "wp"
+          },
+          "stars": [
+            "e3"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "lava_watch"
+        },
+        {
+          "id": "i7-lava-02",
+          "islandId": "island-7-lava",
+          "order": 2,
+          "kind": "dangerAvoidance",
+          "caption": "Rook Ray",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "h8": "br",
+            "a5": "wp"
+          },
+          "stars": [
+            "g5"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-03",
+          "islandId": "island-7-lava",
+          "order": 3,
+          "kind": "dangerAvoidance",
+          "caption": "Slant Ray",
+          "piece": "wk",
+          "start": "b2",
+          "fen": null,
+          "pieces": {
+            "f6": "bb",
+            "a5": "bb"
+          },
+          "stars": [
+            "d4"
+          ],
+          "optimalMoves": 7,
+          "maxMoves": 9,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-04",
+          "islandId": "island-7-lava",
+          "order": 4,
+          "kind": "dangerAvoidance",
+          "caption": "Pawn Bite",
+          "piece": "wk",
+          "start": "d3",
+          "fen": null,
+          "pieces": {
+            "e5": "bp",
+            "c5": "bp"
+          },
+          "stars": [
+            "d6"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-05",
+          "islandId": "island-7-lava",
+          "order": 5,
+          "kind": "dangerAvoidance",
+          "caption": "Horse Trap",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "e3": "bn"
+          },
+          "stars": [
+            "f1",
+            "f6"
+          ],
+          "optimalMoves": 5,
+          "maxMoves": 7,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-06",
+          "islandId": "island-7-lava",
+          "order": 6,
+          "kind": "dangerAvoidance",
+          "caption": "Twin Rays",
+          "piece": "wk",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "b8": "br",
+            "h3": "br",
+            "b4": "wp",
+            "d3": "wp"
+          },
+          "stars": [
+            "e5"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-07",
+          "islandId": "island-7-lava",
+          "order": 7,
+          "kind": "dangerAvoidance",
+          "caption": "Queen Ray",
+          "piece": "wn",
+          "start": "b1",
+          "fen": null,
+          "pieces": {
+            "d4": "bq"
+          },
+          "stars": [
+            "f5"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-08",
+          "islandId": "island-7-lava",
+          "order": 8,
+          "kind": "dangerAvoidance",
+          "caption": "Safe Path",
+          "piece": "wb",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d8": "br",
+            "h4": "br"
+          },
+          "stars": [
+            "g7"
+          ],
+          "optimalMoves": 1,
+          "maxMoves": 3,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-09",
+          "islandId": "island-7-lava",
+          "order": 9,
+          "kind": "dangerAvoidance",
+          "caption": "Lava Maze",
+          "piece": "wk",
+          "start": "a2",
+          "fen": null,
+          "pieces": {
+            "c8": "br",
+            "c4": "wp",
+            "f5": "bb"
+          },
+          "stars": [
+            "e6"
+          ],
+          "optimalMoves": 6,
+          "maxMoves": 8,
+          "showLavaZones": true,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-10",
+          "islandId": "island-7-lava",
+          "order": 10,
+          "kind": "dangerAvoidance",
+          "caption": "Look! ★",
+          "piece": "wk",
+          "start": "b2",
+          "fen": null,
+          "pieces": {
+            "c8": "br",
+            "c3": "wp"
+          },
+          "stars": [
+            "d2"
+          ],
+          "optimalMoves": 2,
+          "maxMoves": 4,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": "lava_hidden"
+        },
+        {
+          "id": "i7-lava-11",
+          "islandId": "island-7-lava",
+          "order": 11,
+          "kind": "dangerAvoidance",
+          "caption": "Bishop?",
+          "piece": "wk",
+          "start": "a2",
+          "fen": null,
+          "pieces": {
+            "f6": "bb"
+          },
+          "stars": [
+            "d2"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-12",
+          "islandId": "island-7-lava",
+          "order": 12,
+          "kind": "dangerAvoidance",
+          "caption": "Pawns?",
+          "piece": "wn",
+          "start": "b1",
+          "fen": null,
+          "pieces": {
+            "d4": "bp",
+            "b4": "bp"
+          },
+          "stars": [
+            "c5"
+          ],
+          "optimalMoves": 3,
+          "maxMoves": 5,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-13",
+          "islandId": "island-7-lava",
+          "order": 13,
+          "kind": "dangerAvoidance",
+          "caption": "Knight?",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d3": "bn"
+          },
+          "stars": [
+            "e1",
+            "e5"
+          ],
+          "optimalMoves": 5,
+          "maxMoves": 7,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-14",
+          "islandId": "island-7-lava",
+          "order": 14,
+          "kind": "dangerAvoidance",
+          "caption": "2 Rooks?",
+          "piece": "wk",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "b8": "br",
+            "b2": "wp",
+            "h3": "br",
+            "e3": "wp"
+          },
+          "stars": [
+            "d4"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-15",
+          "islandId": "island-7-lava",
+          "order": 15,
+          "kind": "dangerAvoidance",
+          "caption": "X-Rays?",
+          "piece": "wk",
+          "start": "d1",
+          "fen": null,
+          "pieces": {
+            "a6": "bb",
+            "g6": "bb"
+          },
+          "stars": [
+            "d5"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-16",
+          "islandId": "island-7-lava",
+          "order": 16,
+          "kind": "dangerAvoidance",
+          "caption": "Queen?",
+          "piece": "wn",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d5": "bq"
+          },
+          "stars": [
+            "f6"
+          ],
+          "optimalMoves": 4,
+          "maxMoves": 6,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-17",
+          "islandId": "island-7-lava",
+          "order": 17,
+          "kind": "dangerAvoidance",
+          "caption": "Stealth",
+          "piece": "wr",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d4": "bb",
+            "f8": "bp"
+          },
+          "stars": [
+            "a7",
+            "g7"
+          ],
+          "optimalMoves": 7,
+          "maxMoves": 9,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i7-lava-18",
+          "islandId": "island-7-lava",
+          "order": 18,
+          "kind": "dangerAvoidance",
+          "caption": "Boss ★",
+          "piece": "wk",
+          "start": "a1",
+          "fen": null,
+          "pieces": {
+            "d8": "br",
+            "d3": "wp",
+            "h4": "bb",
+            "e6": "bp"
+          },
+          "stars": [
+            "f5"
+          ],
+          "optimalMoves": 8,
+          "maxMoves": 10,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-8-king-safety",
+      "order": 8,
+      "title": "Save King",
+      "pieceCode": "wk",
+      "symbolName": "exclamationmark.shield.fill",
+      "themeColor": "pink",
+      "drills": [
+        {
+          "id": "i8-run-01",
+          "islandId": "island-8-king-safety",
+          "order": 1,
+          "kind": "checkEscape",
+          "caption": "Run!",
+          "piece": null,
+          "start": null,
+          "fen": "4r2k/8/8/8/8/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1d1",
+            "e1d2",
+            "e1f1",
+            "e1f2"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "king_run"
+        },
+        {
+          "id": "i8-run-02",
+          "islandId": "island-8-king-safety",
+          "order": 2,
+          "kind": "checkEscape",
+          "caption": "Step Out",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/1b6/8/8/8/5K2 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "f1e1",
+            "f1f2",
+            "f1g1",
+            "f1g2"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-run-03",
+          "islandId": "island-8-king-safety",
+          "order": 3,
+          "kind": "checkEscape",
+          "caption": "Dodge Q",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/4q3/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1d1",
+            "e1d2",
+            "e1f1",
+            "e1f2"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-run-04",
+          "islandId": "island-8-king-safety",
+          "order": 4,
+          "kind": "checkEscape",
+          "caption": "Dodge N",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/8/3n4/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1d1",
+            "e1d2",
+            "e1e2",
+            "e1f1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-block-01",
+          "islandId": "island-8-king-safety",
+          "order": 5,
+          "kind": "checkEscape",
+          "caption": "Block!",
+          "piece": null,
+          "start": null,
+          "fen": "6rk/8/8/8/8/R7/5P1P/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "a3g3",
+            "g1f1",
+            "g1h1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "king_block"
+        },
+        {
+          "id": "i8-block-02",
+          "islandId": "island-8-king-safety",
+          "order": 6,
+          "kind": "checkEscape",
+          "caption": "Shield!",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/8/3B4/5PPP/r5K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d3b1",
+            "d3f1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-block-03",
+          "islandId": "island-8-king-safety",
+          "order": 7,
+          "kind": "checkEscape",
+          "caption": "Pawn Wall",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/2b5/8/8/4P1PP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e2e3",
+            "g1f1",
+            "g1h1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-block-04",
+          "islandId": "island-8-king-safety",
+          "order": 8,
+          "kind": "checkEscape",
+          "caption": "Queen Save",
+          "piece": null,
+          "start": null,
+          "fen": "6qk/8/8/8/8/3Q4/5P1P/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d3g3",
+            "d3g6",
+            "g1f1",
+            "g1h1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-zap-01",
+          "islandId": "island-8-king-safety",
+          "order": 9,
+          "kind": "checkEscape",
+          "caption": "Zap!",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/4R3/8/8/5PPP/4r1K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e5e1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "king_zap"
+        },
+        {
+          "id": "i8-zap-02",
+          "islandId": "island-8-king-safety",
+          "order": 10,
+          "kind": "checkEscape",
+          "caption": "Take B!",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/3b4/8/6PP/3R2K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d1d4",
+            "g1f1",
+            "g1h1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-zap-03",
+          "islandId": "island-8-king-safety",
+          "order": 11,
+          "kind": "checkEscape",
+          "caption": "Take N!",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/8/5n2/5PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "g1f1",
+            "g1h1",
+            "g2f3"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-zap-04",
+          "islandId": "island-8-king-safety",
+          "order": 12,
+          "kind": "checkEscape",
+          "caption": "Take Q!",
+          "piece": null,
+          "start": null,
+          "fen": "7k/8/8/8/8/8/5qPP/5RK1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "f1f2",
+            "g1f2",
+            "g1h1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-status-01",
+          "islandId": "island-8-king-safety",
+          "order": 13,
+          "kind": "checkmateVsStalemate",
+          "caption": "Mate?",
+          "piece": null,
+          "start": null,
+          "fen": "3R2k1/5ppp/8/8/8/8/8/6K1 b - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": "checkmate",
+          "voiceCueKey": "mate_or_draw"
+        },
+        {
+          "id": "i8-status-02",
+          "islandId": "island-8-king-safety",
+          "order": 14,
+          "kind": "checkmateVsStalemate",
+          "caption": "Draw?",
+          "piece": null,
+          "start": null,
+          "fen": "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": "stalemate",
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-status-03",
+          "islandId": "island-8-king-safety",
+          "order": 15,
+          "kind": "checkmateVsStalemate",
+          "caption": "Mate?",
+          "piece": null,
+          "start": null,
+          "fen": "7k/6Q1/6K1/8/8/8/8/8 b - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": "checkmate",
+          "voiceCueKey": null
+        },
+        {
+          "id": "i8-status-04",
+          "islandId": "island-8-king-safety",
+          "order": 16,
+          "kind": "checkmateVsStalemate",
+          "caption": "Draw?",
+          "piece": null,
+          "start": null,
+          "fen": "k7/2Q5/1K6/8/8/8/8/8 b - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [],
+          "expectedStatus": "stalemate",
+          "voiceCueKey": null
+        }
+      ]
+    },
+    {
+      "id": "island-9-magic",
+      "order": 9,
+      "title": "Magic",
+      "pieceCode": "wq",
+      "symbolName": "wand.and.stars",
+      "themeColor": "yellow",
+      "drills": [
+        {
+          "id": "i9-free-01",
+          "islandId": "island-9-magic",
+          "order": 1,
+          "kind": "freeCapture",
+          "caption": "Free! ★",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/3r4/8/8/5PPP/3R2K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d1d5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "free_lunch"
+        },
+        {
+          "id": "i9-free-02",
+          "islandId": "island-9-magic",
+          "order": 2,
+          "kind": "freeCapture",
+          "caption": "Free Q!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/4q3/8/8/1B3PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "b2e5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-free-03",
+          "islandId": "island-9-magic",
+          "order": 3,
+          "kind": "freeCapture",
+          "caption": "Free B!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/8/4b3/2N5/5PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "c3e4"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-free-04",
+          "islandId": "island-9-magic",
+          "order": 4,
+          "kind": "freeCapture",
+          "caption": "Free N!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/5n2/4P3/8/5PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e4f5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-guard-01",
+          "islandId": "island-9-magic",
+          "order": 5,
+          "kind": "freeCapture",
+          "caption": "Guard!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/3r4/8/3N4/1B3PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "b2e5",
+            "b2a3",
+            "d3e1",
+            "d3b4",
+            "d3c1",
+            "d3f4",
+            "d3c5",
+            "d3e5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "guard_friend"
+        },
+        {
+          "id": "i9-guard-02",
+          "islandId": "island-9-magic",
+          "order": 6,
+          "kind": "freeCapture",
+          "caption": "Protect!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/4r3/4N3/8/3P1PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d2d3",
+            "f2f3",
+            "e4c3",
+            "e4g3",
+            "e4c5",
+            "e4d6",
+            "e4f6",
+            "e4g5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-guard-03",
+          "islandId": "island-9-magic",
+          "order": 7,
+          "kind": "freeCapture",
+          "caption": "Back Up!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/2b5/8/4R3/2P2PPP/6K1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e3e8",
+            "e3e7",
+            "e3e6",
+            "e3e5",
+            "e3e4",
+            "e3e2",
+            "e3e1",
+            "e3a3",
+            "e3b3",
+            "e3c3",
+            "e3d3",
+            "e3f3",
+            "e3g3",
+            "e3h3"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-guard-04",
+          "islandId": "island-9-magic",
+          "order": 8,
+          "kind": "freeCapture",
+          "caption": "Help!",
+          "piece": null,
+          "start": null,
+          "fen": "6k1/5ppp/8/7q/4N3/8/5PPP/5RK1 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "f2f3",
+            "e4g3",
+            "e4c3",
+            "e4c5",
+            "e4d6",
+            "e4f6",
+            "e4g5"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-promo-01",
+          "islandId": "island-9-magic",
+          "order": 9,
+          "kind": "specialMove",
+          "caption": "Crown! ★",
+          "piece": null,
+          "start": null,
+          "fen": "7k/4P3/8/8/8/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e7e8q",
+            "e7e8r",
+            "e7e8b",
+            "e7e8n"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "promo_crown"
+        },
+        {
+          "id": "i9-promo-02",
+          "islandId": "island-9-magic",
+          "order": 10,
+          "kind": "specialMove",
+          "caption": "Promote!",
+          "piece": null,
+          "start": null,
+          "fen": "5r1k/4P3/8/8/8/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e7f8q",
+            "e7f8r",
+            "e7f8b",
+            "e7f8n",
+            "e7e8q",
+            "e7e8r",
+            "e7e8b",
+            "e7e8n"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-promo-03",
+          "islandId": "island-9-magic",
+          "order": 11,
+          "kind": "specialMove",
+          "caption": "New Queen",
+          "piece": null,
+          "start": null,
+          "fen": "7k/P7/8/8/8/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "a7a8q",
+            "a7a8r",
+            "a7a8b",
+            "a7a8n"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-promo-04",
+          "islandId": "island-9-magic",
+          "order": 12,
+          "kind": "specialMove",
+          "caption": "Side Crown",
+          "piece": null,
+          "start": null,
+          "fen": "3n3k/2P5/8/8/8/8/8/4K3 w - - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "c7d8q",
+            "c7d8r",
+            "c7d8b",
+            "c7d8n",
+            "c7c8q",
+            "c7c8r",
+            "c7c8b",
+            "c7c8n"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-castle-01",
+          "islandId": "island-9-magic",
+          "order": 13,
+          "kind": "specialMove",
+          "caption": "Castle! ★",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/8/8/8/5PPP/4K2R w K - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1g1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "castle_go"
+        },
+        {
+          "id": "i9-castle-02",
+          "islandId": "island-9-magic",
+          "order": 14,
+          "kind": "specialMove",
+          "caption": "Long O-O-O",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/8/8/8/PPP5/R3K3 w Q - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1c1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-castle-03",
+          "islandId": "island-9-magic",
+          "order": 15,
+          "kind": "specialMove",
+          "caption": "Safe King",
+          "piece": null,
+          "start": null,
+          "fen": "r3k2r/ppp2ppp/8/8/8/8/PPP2PPP/4K2R w Kkq - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1g1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-castle-04",
+          "islandId": "island-9-magic",
+          "order": 16,
+          "kind": "specialMove",
+          "caption": "Big Castle",
+          "piece": null,
+          "start": null,
+          "fen": "r3k2r/ppp2ppp/8/8/8/8/PPP2PPP/R3K3 w Qkq - 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e1c1"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-ep-01",
+          "islandId": "island-9-magic",
+          "order": 17,
+          "kind": "specialMove",
+          "caption": "Magic Bite",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "e5d6"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": "ep_magic"
+        },
+        {
+          "id": "i9-ep-02",
+          "islandId": "island-9-magic",
+          "order": 18,
+          "kind": "specialMove",
+          "caption": "Sneak!",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "d5e6"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-ep-03",
+          "islandId": "island-9-magic",
+          "order": 19,
+          "kind": "specialMove",
+          "caption": "Side Zap",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/1pP5/8/8/8/4K3 w - b6 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "c5b6"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        },
+        {
+          "id": "i9-ep-04",
+          "islandId": "island-9-magic",
+          "order": 20,
+          "kind": "specialMove",
+          "caption": "Ghost Tag",
+          "piece": null,
+          "start": null,
+          "fen": "4k3/8/8/5Pp1/8/8/8/4K3 w - g6 0 1",
+          "pieces": {},
+          "stars": [],
+          "optimalMoves": 1,
+          "maxMoves": 1,
+          "showLavaZones": false,
+          "expectedMoves": [
+            "f5g6"
+          ],
+          "expectedStatus": null,
+          "voiceCueKey": null
+        }
+      ]
+    }
+  ]
+}

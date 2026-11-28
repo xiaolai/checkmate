@@ -31,6 +31,7 @@ struct BoardPalette {
         case "green":return BoardPalette(lightSquare:rgb(0.933,0.933,0.824),darkSquare:rgb(0.463,0.588,0.337),ink:rgb(0.14,0.23,0.12),protection:rgb(0.08,0.23,0.17),danger:rgb(0.35,0.10,0.09))
         case "blue":return BoardPalette(lightSquare:rgb(0.871,0.89,0.902),darkSquare:rgb(0.471,0.561,0.616),ink:rgb(0.15,0.22,0.27),protection:rgb(0.08,0.23,0.21),danger:rgb(0.35,0.10,0.15))
         case "neutral":return BoardPalette(lightSquare:rgb(0.898,0.898,0.898),darkSquare:rgb(0.549,0.549,0.549),ink:rgb(0.20,0.20,0.20),protection:rgb(0.10,0.23,0.18),danger:rgb(0.35,0.12,0.12))
+        case "eink":return BoardPalette(lightSquare:rgb(0.97,0.97,0.97),darkSquare:rgb(0.62,0.62,0.62),ink:rgb(0.05,0.05,0.05),protection:rgb(0.08,0.22,0.14),danger:rgb(0.32,0.08,0.08))
         default:return BoardPalette(lightSquare:rgb(0.91,0.824,0.682),darkSquare:rgb(0.647,0.467,0.314),ink:rgb(0.23,0.14,0.08),protection:rgb(0.10,0.23,0.15),danger:rgb(0.35,0.10,0.08))
         }
     }

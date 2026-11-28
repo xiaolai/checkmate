@@ -14,7 +14,7 @@ import CheckmateCore
     override func setUpWithError()throws{try isolateDataDirectory(["CHECKMATE_TRAINING_ENABLED":"1"])}
     private func quiet(_ model:NativeModel)async throws {var settings=model.session.state.settings;settings.pieceDuration=0;model.session.updateSettings(settings);try await Task.sleep(for:.milliseconds(100))}
     func testTheFlagOffHidesTrainingAndRefusesItsNavigation()throws {
-        unsetenv("CHECKMATE_TRAINING_ENABLED")
+        setenv("CHECKMATE_TRAINING_ENABLED","0",1)
         let model=try NativeModel();defer{model.shutdown()}
         XCTAssertNil(model.training);let before=model.session.activity
         model.trainingLibrary();model.startTraining("reach-target");model.playTrainingGame(.pawnDuel)

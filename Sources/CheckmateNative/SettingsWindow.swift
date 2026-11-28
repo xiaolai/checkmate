@@ -101,7 +101,7 @@ private struct SettingsForm:View {
         case .voice:
             VoiceSettingsContent(session:session,voice:voice,voiceAudio:voiceAudio,preview:preview,model:model)
         case .board:
-            Section("Appearance"){Picker("Board theme",selection:session.binding(\.boardTheme)){ForEach(["wood","green","blue","neutral"],id:\.self){Text(AppSettings.themes[$0]!).tag($0)}}}
+            Section("Appearance"){Picker("Board theme",selection:session.binding(\.boardTheme)){ForEach(["wood","green","blue","neutral","eink"],id:\.self){Text(AppSettings.themes[$0]!).tag($0)}}}
             Section("Animation"){Picker("Piece movement",selection:session.binding(\.pieceDuration)){Text("Off").tag(0);Text("Fast").tag(300);Text("Medium").tag(500);Text("Slow").tag(700)}}
         case .sound:
             Section("Move sounds"){Toggle("Piece and move sounds",isOn:session.binding(\.moveSounds));Slider(value:session.binding(\.effectsVolume),in:0...1){Text("Effects volume")}.disabled(!session.state.settings.moveSounds)}

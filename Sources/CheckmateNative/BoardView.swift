@@ -103,6 +103,21 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     private(set) var sketchPreview:BoardSketch.Mark?
     private var rightPress:(square:String,brush:BoardSketch.Brush)?
     var destinations:[String]=[],attacked:[String]=[],highlights:[Highlight]=[],counts:[String]=[],explicitMotion:PieceMotion?,theme="wood"
+    /// Zero-reading Stage 0/1 visual overlays (F-04): golden target stars, crimson lava zones/lasers,
+    /// pulsing check threat rays, 0.4s illegal-drop legal track flash, and hanging-piece guardrail halo.
+    var starSquares:Set<String>=[] {didSet{if starSquares != oldValue{updateBreathing()}}}
+    var lavaZones:Set<String>=[] {didSet{if lavaZones != oldValue{needsDisplay=true}}}
+    var lavaRays:[(from:String,to:String)]=[] {didSet{needsDisplay=true}}
+    var checkThreatRays:[(from:String,to:String)]=[] {didSet{updateBreathing()}}
+    var flashTrackSquares:Set<String>=[] {didSet{if flashTrackSquares != oldValue{needsDisplay=true}}}
+    var guardrailWarningSquare:String? {didSet{if guardrailWarningSquare != oldValue{updateBreathing()}}}
+    /// When true, illegal drags play an elastic spring-back animation and flash legal destinations for 0.4s.
+    var elasticIllegalBounceEnabled=false
+    /// When true, suppresses move animation rendering (for Stage 3 blindfold mental calculation mode, F-15).
+    var blindfoldHideMotion=false
+    private var bounceState:(piece:String,fromPoint:NSPoint,toSquare:String,start:TimeInterval,duration:TimeInterval)?
+    private var bounceTimer:Timer?
+    private var flashTimer:Timer?
     var focus="e2" {didSet{if focus != oldValue{noteFocusRingMaskChanged()}}}
     var arrows:[[String]]=[] {didSet{if arrows != oldValue{arrowElapsed=0;arrowStart=ProcessInfo.processInfo.systemUptime;updateBreathing()}}}
     var primaryMoveArrow:[String]? {arrows.first{$0.count==2 && ChessRules.validSquare($0[0]) && ChessRules.validSquare($0[1]) && $0[0] != $0[1]}}
@@ -234,7 +249,7 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
         for name in [NSWindow.didBecomeKeyNotification,NSWindow.didResignKeyNotification,NSWindow.didMiniaturizeNotification,NSWindow.didDeminiaturizeNotification,NSWindow.willCloseNotification]{NotificationCenter.default.addObserver(self,selector:#selector(windowActivityChanged(_:)),name:name,object:nil)}
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(displayOptionsChanged),name:NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,object:nil)
     }
-    deinit {overlayTimer?.invalidate();timer?.invalidate();NotificationCenter.default.removeObserver(self);NSWorkspace.shared.notificationCenter.removeObserver(self)}
+    deinit {overlayTimer?.invalidate();timer?.invalidate();bounceTimer?.invalidate();flashTimer?.invalidate();NotificationCenter.default.removeObserver(self);NSWorkspace.shared.notificationCenter.removeObserver(self)}
     override func viewDidMoveToWindow(){super.viewDidMoveToWindow();updateBreathing()}
     override var isHidden:Bool {didSet{updateBreathing()}}
     override func becomeFirstResponder()->Bool {let result=super.becomeFirstResponder();if NSApp.currentEvent?.type == .keyDown{keyboardFocusVisible=true};needsDisplay=true;return result}
@@ -245,9 +260,38 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     @objc private func windowActivityChanged(_ notification:Notification){guard notification.object as? NSWindow === window else{return};updateBreathing(closing:notification.name == NSWindow.willCloseNotification)}
     @objc private func displayOptionsChanged(){if shouldReduceMotion{cancelAnimation()};updateBreathing()}
     func updateBreathing(closing:Bool=false){
-        let active = !closing && (selected != nil || (primaryMoveArrow != nil && relationshipMode==nil)) && window?.isKeyWindow == true && window?.isVisible == true && window?.isMiniaturized == false && !isHiddenOrHasHiddenAncestor && !shouldReduceMotion
+        let hasPulse = selected != nil || !starSquares.isEmpty || !checkThreatRays.isEmpty || guardrailWarningSquare != nil || (primaryMoveArrow != nil && relationshipMode==nil)
+        let active = !closing && hasPulse && window?.isKeyWindow == true && window?.isVisible == true && window?.isMiniaturized == false && !isHiddenOrHasHiddenAncestor && !shouldReduceMotion
         if !active {overlayTimer?.invalidate();overlayTimer=nil}
         else if overlayTimer==nil {breathStart=ProcessInfo.processInfo.systemUptime;arrowStart=breathStart-arrowElapsed;let timer=Timer(timeInterval:BoardOverlay.refreshInterval,repeats:true){[weak self] _ in guard let self=self else{return};if self.animatingArrow{self.arrowElapsed=ProcessInfo.processInfo.systemUptime-self.arrowStart};self.needsDisplay=true};overlayTimer=timer;RunLoop.main.add(timer,forMode:.common)}
+        needsDisplay=true
+    }
+
+    /// Triggers an elastic spring-back animation from an illegal drop point and flashes legal destinations for 0.4s (F-04).
+    func triggerIllegalBounce(from square:String,droppedAt point:NSPoint?=nil,legalDestinations:[String]) {
+        flashTimer?.invalidate()
+        flashTrackSquares=Set(legalDestinations)
+        flashTimer=Timer.scheduledTimer(withTimeInterval:0.40,repeats:false){[weak self] _ in
+            self?.flashTrackSquares=[]
+        }
+        guard !shouldReduceMotion,let piece=position[square],let dropPoint=point else {
+            needsDisplay=true
+            return
+        }
+        bounceTimer?.invalidate()
+        bounceState=(piece:piece,fromPoint:dropPoint,toSquare:square,start:ProcessInfo.processInfo.systemUptime,duration:0.28)
+        let timer=Timer(timeInterval:Metrics.frameInterval,repeats:true){[weak self] t in
+            guard let self,let state=self.bounceState else {t.invalidate();return}
+            let elapsed=ProcessInfo.processInfo.systemUptime - state.start
+            if elapsed >= state.duration {
+                self.bounceState=nil
+                self.bounceTimer=nil
+                t.invalidate()
+            }
+            self.needsDisplay=true
+        }
+        bounceTimer=timer
+        RunLoop.main.add(timer,forMode:.common)
         needsDisplay=true
     }
     /// The selected piece's breathing halo.
@@ -277,7 +321,13 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
         guard let press=press else{return};let target=square(at:point)
         guard let drag=drag else{if target != nil{activate?(press.square)};return}
         // A drop anywhere but a playable destination snaps back and keeps the piece selected.
-        guard let target=target,target != drag.from,selected==drag.from,dropsAnywhere || destinationsPlayable && destinations.contains(target) else{if let target,target != drag.from{refusedDrop?(drag.from,target)};return}
+        guard let target=target,target != drag.from,selected==drag.from,dropsAnywhere || destinationsPlayable && destinations.contains(target) else{
+            if let target,target != drag.from{
+                if elasticIllegalBounceEnabled {triggerIllegalBounce(from:drag.from,droppedAt:point,legalDestinations:destinations)}
+                refusedDrop?(drag.from,target)
+            }
+            return
+        }
         focus=target;droppedMove=(drag.from,target);activate?(target);droppedMove=nil
     }
     // The right button only draws (B-11): it never selects, plays or drags, and a press during a left-button press or
@@ -296,7 +346,7 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     /// before the move is derived from `landing` by undoing the drawn moves and captures, so the animation runs only
     /// while the displayed board follows that transition (`MoveTransition`): a move whose landing board is unknown, or
     /// that does not belong to the board now shown, is not animated at all.
-    func animate(_ m:MoveRecord,landing:Position?=nil,duration:Double){cancelAnimation();guard duration>0,!shouldReduceMotion,!isDropped(m),let landing=landing ?? TrainingMaterial.board(fen:m.after) else{return}
+    func animate(_ m:MoveRecord,landing:Position?=nil,duration:Double){cancelAnimation();guard !blindfoldHideMotion,duration>0,!shouldReduceMotion,!isDropped(m),let landing=landing ?? TrainingMaterial.board(fen:m.after) else{return}
         var drawn=[(piece:m.color+m.piece,from:m.from,to:m.to)],taken:[String:String]=[:]
         if m.isCastle{let rank=String(m.from.suffix(1));drawn.append((m.color+"r",(m.flags.contains("k") ? "h":"a")+rank,(m.flags.contains("k") ? "f":"d")+rank))}
         if let p=m.captured{taken[m.flags.contains("e") ? String(m.to.prefix(1))+String(m.from.suffix(1)):m.to]=(m.color=="w" ? "b":"w")+p}
@@ -309,7 +359,98 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     /// Layers draw bottom to top: squares and their marks, guard lines and relationships, arrows, pieces, the learner's
     /// own marks, coordinates, then the review's evaluation bar in the margin.
     override func draw(_ dirty:NSRect){let s=boardRect.width/8;guard s>0 else{return}
-        let palette=self.palette;drawSquares(palette,side:s);drawRelationships(palette,side:s);drawArrows(palette,side:s);drawPieces(side:s);BoardSketch.draw(sketch.marks+(sketchPreview.map{[$0]} ?? []),on:self,side:s);drawLabels(palette,side:s);drawEvaluation(palette)
+        let palette=self.palette;drawSquares(palette,side:s);drawZeroReadingOverlays(side:s);drawRelationships(palette,side:s);drawArrows(palette,side:s);drawPieces(side:s);BoardSketch.draw(sketch.marks+(sketchPreview.map{[$0]} ?? []),on:self,side:s);drawLabels(palette,side:s);drawEvaluation(palette)
+    }
+
+    /// Draws Stage 0/1 zero-reading visuals: crimson lava heat tiles & laser beams, pulsing check threat beams,
+    /// glowing 5-point target stars, 0.4s legal-track flash rings, and hanging-piece guardrail warnings (F-04).
+    private func drawZeroReadingOverlays(side s:CGFloat) {
+        let pulse=BoardOverlay.breath(at:ProcessInfo.processInfo.systemUptime - breathStart)
+
+        // 1. Translucent crimson lava danger zones.
+        for sq in lavaZones where ChessRules.validSquare(sq) {
+            let rect=squareRect(sq)
+            NSColor(srgbRed:0.95,green:0.16,blue:0.12,alpha:0.24 + 0.08 * pulse).setFill()
+            rect.fill()
+            let inset=s * 0.08
+            let inner=NSBezierPath(roundedRect:rect.insetBy(dx:inset,dy:inset),xRadius:s*0.14,yRadius:s*0.14)
+            NSColor(srgbRed:0.90,green:0.12,blue:0.10,alpha:0.55).setStroke()
+            inner.lineWidth=max(1.5,s * 0.025)
+            inner.stroke()
+        }
+
+        // 2. Lava laser rays emanating from enemy pieces.
+        for ray in lavaRays where ChessRules.validSquare(ray.from) && ChessRules.validSquare(ray.to) {
+            let a=squareRect(ray.from),b=squareRect(ray.to)
+            let path=NSBezierPath()
+            path.move(to:NSPoint(x:a.midX,y:a.midY))
+            path.line(to:NSPoint(x:b.midX,y:b.midY))
+            path.lineCapStyle = .round
+            path.lineWidth=max(2,s * 0.045)
+            NSColor(srgbRed:0.96,green:0.18,blue:0.14,alpha:0.30).setStroke()
+            path.stroke()
+        }
+
+        // 3. Pulsing check threat rays from checking enemy pieces to the king.
+        for ray in checkThreatRays where ChessRules.validSquare(ray.from) && ChessRules.validSquare(ray.to) {
+            let a=squareRect(ray.from),b=squareRect(ray.to)
+            let path=NSBezierPath()
+            path.move(to:NSPoint(x:a.midX,y:a.midY))
+            path.line(to:NSPoint(x:b.midX,y:b.midY))
+            path.lineCapStyle = .round
+            path.lineWidth=max(3,s * 0.065)
+            let dash:[CGFloat]=[s * 0.14,s * 0.09]
+            path.setLineDash(dash,count:dash.count,phase:0)
+            NSColor(srgbRed:0.98,green:0.12,blue:0.10,alpha:0.75 + 0.20 * pulse).setStroke()
+            path.stroke()
+        }
+
+        // 4. 0.4s bright legal-track flash after an illegal drop (zero text popup!).
+        for sq in flashTrackSquares where ChessRules.validSquare(sq) {
+            let rect=squareRect(sq)
+            NSColor(srgbRed:0.18,green:0.76,blue:0.42,alpha:0.35).setFill()
+            let oval=NSBezierPath(ovalIn:rect.insetBy(dx:s*0.22,dy:s*0.22))
+            oval.fill()
+            NSColor(srgbRed:0.10,green:0.60,blue:0.30,alpha:0.90).setStroke()
+            oval.lineWidth=max(2,s * 0.045)
+            oval.stroke()
+        }
+
+        // 5. Stage 1 hanging-piece guardrail caution ring.
+        if let warnSq=guardrailWarningSquare,ChessRules.validSquare(warnSq) {
+            let rect=squareRect(warnSq)
+            let ring=NSBezierPath(ovalIn:rect.insetBy(dx:s*0.06,dy:s*0.06))
+            NSColor(srgbRed:1.0,green:0.36,blue:0.12,alpha:0.22 + 0.15 * pulse).setFill()
+            ring.fill()
+            NSColor(srgbRed:0.95,green:0.20,blue:0.10,alpha:0.92).setStroke()
+            ring.lineWidth=max(3,s * 0.06)
+            ring.stroke()
+        }
+
+        // 6. Luminous golden 5-pointed target stars.
+        for sq in starSquares where ChessRules.validSquare(sq) {
+            let rect=squareRect(sq)
+            let center=NSPoint(x:rect.midX,y:rect.midY)
+            let outerR=s * (0.31 + 0.03 * pulse)
+            let innerR=outerR * 0.44
+            let haloRect=NSRect(x:center.x - outerR*1.15,y:center.y - outerR*1.15,width:outerR*2.3,height:outerR*2.3)
+            NSColor(srgbRed:1.0,green:0.84,blue:0.12,alpha:0.24 + 0.14 * pulse).setFill()
+            NSBezierPath(ovalIn:haloRect).fill()
+
+            let star=NSBezierPath()
+            for i in 0..<10 {
+                let angle = (.pi / 2.0) + Double(i) * (.pi / 5.0)
+                let r = (i % 2 == 0) ? outerR : innerR
+                let pt=NSPoint(x:center.x + CGFloat(cos(angle)) * r,y:center.y + CGFloat(sin(angle)) * r)
+                if i == 0 {star.move(to:pt)} else {star.line(to:pt)}
+            }
+            star.close()
+            NSColor(srgbRed:1.0,green:0.80,blue:0.08,alpha:1.0).setFill()
+            star.fill()
+            NSColor(srgbRed:0.62,green:0.38,blue:0.0,alpha:0.95).setStroke()
+            star.lineWidth=max(1.5,s * 0.03)
+            star.stroke()
+        }
     }
     private func drawSquares(_ palette:BoardPalette,side s:CGFloat){
         for sq in ChessRules.squares {let rect=squareRect(sq),parity=(Int(sq.utf8.first!-97)+Int(sq.suffix(1))!-1)%2; (parity==0 ? palette.darkSquare:palette.lightSquare).setFill();rect.fill()
@@ -372,8 +513,17 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
         let progress=animationProgress,ease=progress*progress*(3-2*progress)
         // Routes sit beneath the pieces, preserving both silhouettes and endpoint identity.
         for sq in ChessRules.squares {let rect=squareRect(sq)
-            if let piece=position[sq],!moves.contains(where:{$0.to==sq}),explicitMotion?.from != sq {PieceArtwork.draw(piece,in:rect,alpha:drag?.from==sq ? BoardOverlay.dragOriginOpacity:1)}
+            if let piece=position[sq],!moves.contains(where:{$0.to==sq}),explicitMotion?.from != sq,bounceState?.toSquare != sq {PieceArtwork.draw(piece,in:rect,alpha:drag?.from==sq ? BoardOverlay.dragOriginOpacity:1)}
             if let piece=captured[sq],progress<1{PieceArtwork.draw(piece,in:rect,alpha:CGFloat(1-progress))}
+        }
+        if let b=bounceState {
+            let raw=min(1.0,max(0.0,(ProcessInfo.processInfo.systemUptime - b.start) / b.duration))
+            // Smooth spring overshoot curve back to origin square.
+            let t = 1.0 - pow(1.0 - raw, 3.0) * cos(raw * .pi * 2.0)
+            let dst=squareRect(b.toSquare)
+            let x=b.fromPoint.x + (dst.midX - b.fromPoint.x) * CGFloat(t)
+            let y=b.fromPoint.y + (dst.midY - b.fromPoint.y) * CGFloat(t)
+            PieceArtwork.draw(b.piece,in:NSRect(x:x - s/2,y:y - s/2,width:s,height:s),alpha:1)
         }
         for m in moves {let a=squareRect(m.from),b=squareRect(m.to);PieceArtwork.draw(m.piece,in:NSRect(x:a.minX+(b.minX-a.minX)*ease,y:a.minY+(b.minY-a.minY)*ease,width:s,height:s))}
         if let m=explicitMotion,let piece=position[m.from]{let a=squareRect(m.from),b=squareRect(m.to),t=m.t*m.t*(3-2*m.t);PieceArtwork.draw(piece,in:NSRect(x:a.minX+(b.minX-a.minX)*t,y:a.minY+(b.minY-a.minY)*t,width:s,height:s))}

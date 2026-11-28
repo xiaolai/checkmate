@@ -6,7 +6,7 @@ import XCTest
 final class PositionGameRulesTests:XCTestCase {
     override func tearDown(){unsetenv("CHECKMATE_TRAINING_ENABLED");unsetenv("CHECKMATE_TRAINING_B");unsetenv("CHECKMATE_POSITION_GAMES")}
     private func positionGames(_ on:Bool){
-        for name in ["CHECKMATE_TRAINING_ENABLED","CHECKMATE_TRAINING_B","CHECKMATE_POSITION_GAMES"]{if on{setenv(name,"1",1)}else{unsetenv(name)}}
+        for name in ["CHECKMATE_TRAINING_ENABLED","CHECKMATE_TRAINING_B","CHECKMATE_POSITION_GAMES"]{setenv(name,on ? "1":"0",1)}
     }
     private func move(_ uci:String,color:String,captured:String?=nil,promotion:String?=nil,flags:String="n")->MoveOutcome {
         MoveOutcome(from:String(uci.prefix(2)),to:String(uci.dropFirst(2).prefix(2)),piece:"p",color:color,san:uci,flags:flags,after:"",captured:captured,promotion:promotion,check:false,checkmate:false,stalemate:false)
@@ -168,10 +168,10 @@ final class PositionGameRulesTests:XCTestCase {
     func testOnlyAPositionGameEntryNeedsItsOwnFlag(){
         let entry=TrainingEntryDefinition(id:"pawn-race",title:"Pawn race",summary:"s",rules:["r"],objective:.positionGame,increment:.beginner,delivery:.pilot,origin:.new,skills:[.convertingWin],variants:["kpk"],lessonLinks:[],tiers:1)
         XCTAssertNoThrow(try entry.validate())
-        setenv("CHECKMATE_TRAINING_ENABLED","1",1);setenv("CHECKMATE_TRAINING_B","1",1)
-        XCTAssertFalse(TrainingRolloutPolicy.offered(entry),"default off");XCTAssertFalse(TrainingRolloutPolicy.positionGamesEnabled)
+        setenv("CHECKMATE_TRAINING_ENABLED","1",1);setenv("CHECKMATE_TRAINING_B","1",1);setenv("CHECKMATE_POSITION_GAMES","0",1)
+        XCTAssertFalse(TrainingRolloutPolicy.offered(entry),"explicit opt-out disables position games");XCTAssertFalse(TrainingRolloutPolicy.positionGamesEnabled)
         setenv("CHECKMATE_POSITION_GAMES","1",1);XCTAssertTrue(TrainingRolloutPolicy.offered(entry))
-        unsetenv("CHECKMATE_TRAINING_B");XCTAssertFalse(TrainingRolloutPolicy.offered(entry),"on top of Increment B")
+        setenv("CHECKMATE_TRAINING_B","0",1);XCTAssertFalse(TrainingRolloutPolicy.offered(entry),"on top of Increment B")
         XCTAssertEqual(TrainingCheck.focused(.positionGame,variant:"kpk"),.positionGame);XCTAssertEqual(TrainingCheck.positionGame.task,.game)
     }
 }

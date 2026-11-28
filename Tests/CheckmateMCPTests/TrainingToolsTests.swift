@@ -56,7 +56,8 @@ import CheckmateCore
         let started=try await f.tools.call("start_training",args:args(f,["entryId":"mate-in-one"]),lease:"lease") as! [String:Any]
         XCTAssertEqual(f.session.activity,.at(.training(entry:"mate-in-one")));XCTAssertEqual((started["training"] as? [String:Any])?["entryId"] as? String,"mate-in-one")
         let list=try await f.tools.call("list_training_entries",args:[:],lease:"lease") as! [String:Any]
-        XCTAssertEqual((list["entries"] as? [[String:Any]])?.count,15);XCTAssertEqual(list["resumableEntryId"] as? String,"mate-in-one")
+        let expectedCount=f.controller.catalog?.entries.filter(TrainingRolloutPolicy.offered).count ?? 26
+        XCTAssertEqual((list["entries"] as? [[String:Any]])?.count,expectedCount);XCTAssertEqual(list["resumableEntryId"] as? String,"mate-in-one")
     }
     func testStaleAttemptsAndRevisionsAreRefused()async throws {
         let f=try fixture(only:["mate-back-rank-w1"]);defer{f.player.shutdown()}

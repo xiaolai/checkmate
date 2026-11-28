@@ -35,7 +35,7 @@ public struct AppSettings:Codable,Equatable {
     public var miniLearnerSides:[String:String]?
     public static let reasoningEfforts=["minimal","low","medium","high","xhigh"]
     public static let voices=["marin","cedar","alloy","ash","ballad","coral","echo","sage","shimmer","verse"]
-    public static let themes=["wood":String(localized:"Walnut",bundle:.checkmate),"green":String(localized:"Sage",bundle:.checkmate),"blue":String(localized:"Slate",bundle:.checkmate),"neutral":String(localized:"Graphite",bundle:.checkmate)]
+    public static let themes=["wood":String(localized:"Walnut",bundle:.checkmate),"green":String(localized:"Sage",bundle:.checkmate),"blue":String(localized:"Slate",bundle:.checkmate),"neutral":String(localized:"Graphite",bundle:.checkmate),"eink":String(localized:"High Contrast",bundle:.checkmate)]
     public init() {}
     public init(raw:[String:Any]) {
         func choice(_ k:String,_ allowed:[String],_ fallback:String)->String {let v=raw[k] as? String ?? fallback;return allowed.contains(v) ? v:fallback}
@@ -72,7 +72,7 @@ public struct AppSettings:Codable,Equatable {
 }
 /// Any JSON value. A 64-bit whole number a `Double` cannot hold exactly (beyond 2^53) is kept as `integer`, or as
 /// `unsigned` above `Int64.max`, so it is written back unchanged; every other number is `number`.
-public enum JSONValue:Codable,Equatable {
+public enum JSONValue:Codable,Equatable,Sendable {
     case null,bool(Bool),number(Double),string(String),array([JSONValue]),object([String:JSONValue])
     case integer(Int64),unsigned(UInt64)
     public init(from decoder:Decoder) throws {let c=try decoder.singleValueContainer();if c.decodeNil(){self = .null}else if let b=try? c.decode(Bool.self){self = .bool(b)}else if let i=try? c.decode(Int64.self),Double(exactly:i)==nil{self = .integer(i)}else if let u=try? c.decode(UInt64.self),Double(exactly:u)==nil{self = .unsigned(u)}else if let n=try? c.decode(Double.self){self = .number(n)}else if let s=try? c.decode(String.self){self = .string(s)}else if let a=try? c.decode([JSONValue].self){self = .array(a)}else{self = .object(try c.decode([String:JSONValue].self))}}

@@ -93,7 +93,7 @@ import CheckmateCore
     func testThePositionGamesAreOfferedOnlyBehindAllThreeFlags()throws {
         let positions=try TrainingCatalog.bundled().entries.filter{$0.objective == .positionGame}
         for on in 0...Self.flags.count {
-            for (index,name) in Self.flags.enumerated(){if index<on{setenv(name,"1",1)}else{unsetenv(name)}}
+            for (index,name) in Self.flags.enumerated(){setenv(name,index<on ? "1":"0",1)}
             XCTAssertEqual(positions.map(TrainingRolloutPolicy.offered),Array(repeating:on==Self.flags.count,count:positions.count),"\(on) of the flags on")
         }
         XCTAssertTrue(positions.allSatisfy{TrainingRolloutPolicy.preview($0)})
