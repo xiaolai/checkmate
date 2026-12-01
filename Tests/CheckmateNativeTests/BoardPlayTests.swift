@@ -5,6 +5,7 @@ import CheckmateCore
 @testable import CheckmateDomain
 @testable import CheckmateRules
 @testable import CheckmateApplication
+@testable import CheckmateMacPlatform
 
 /// Wave 2 board and play: Flip Board everywhere (B-6), the Game menu's Hint and shortcuts (B-17), coordinates on two
 /// edges (B-14), the check glow and last-move tint (B-15) and the New Game choices (B-18).
@@ -99,17 +100,40 @@ import CheckmateCore
         func distance(_ a:NSColor,_ b:NSColor)->CGFloat {let x=a.usingColorSpace(.sRGB)!,y=b.usingColorSpace(.sRGB)!;return sqrt(pow(x.redComponent-y.redComponent,2)+pow(x.greenComponent-y.greenComponent,2)+pow(x.blueComponent-y.blueComponent,2))}
         XCTAssertGreaterThanOrEqual(BoardPalette.check.usingColorSpace(.sRGB)!.saturationComponent,0.8,"the check glow is saturated")
         XCTAssertGreaterThan(BoardOverlay.checkGlow,BoardOverlay.annotationFill,"stronger than an ordinary mark")
-        for theme in AppSettings.themes.keys.sorted() {
-            let p=BoardPalette.theme(theme)
+        // Studio Light, Studio Dark, High Contrast and High Contrast in a dark window.
+        XCTAssertEqual(AppSettings.themes.keys.sorted(),["eink","studio"])
+        for theme in AppSettings.themes.keys.sorted() {for dark in [false,true] {
+            let p=BoardPalette.theme(theme,dark:dark),name="\(theme), dark \(dark)"
             for square in [p.lightSquare,p.darkSquare] {
-                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.checkRing,square),3,"\(theme): the check ring against the square")
-                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.checkRing,over(square,BoardPalette.check,BoardOverlay.checkGlow)),3,"\(theme): the check ring against its glow")
+                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.checkRing,square),3,"\(name): the check ring against the square")
+                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.checkRing,over(square,BoardPalette.check,BoardOverlay.checkGlow)),3,"\(name): the check ring against its glow")
                 let tinted=over(square,BoardPalette.lastMove,BoardOverlay.lastMoveTint)
-                XCTAssertGreaterThanOrEqual(distance(tinted,square),0.15,"\(theme): the last move is plainly tinted")
-                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.darkPiece,tinted),4.5,"\(theme): a black piece stays readable on the tint")
-                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.pieceOutline,tinted),4.5,"\(theme): a white piece's outline stays readable on the tint")
+                XCTAssertGreaterThanOrEqual(distance(tinted,square),0.15,"\(name): the last move is plainly tinted")
+                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.darkPiece,tinted),4.5,"\(name): a black piece stays readable on the tint")
+                XCTAssertGreaterThanOrEqual(contrast(BoardPalette.pieceOutline,tinted),4.5,"\(name): a white piece's outline stays readable on the tint")
             }
+        }}
+    }
+    /// The Studio kit: three sounds, each for one kind of move, every one audible and short; the owned-position chime is
+    /// its own sound; and nothing plays in automation or with move sounds off.
+    func testStudioSoundKitClassifiesMovesAndStaysSilentInAutomation(){
+        func record(_ san:String,captured:String?=nil,flags:String="n")->MoveRecord {MoveRecord(color:"w",from:"e2",to:"e4",piece:"p",flags:flags,san:san,before:"",after:"",captured:captured,promotion:nil)}
+        XCTAssertEqual(StudioSound.of(record("e4")),.place);XCTAssertEqual(StudioSound.of(record("O-O",flags:"k")),.place,"castling places")
+        XCTAssertEqual(StudioSound.of(record("exd5",captured:"p",flags:"c")),.capture)
+        XCTAssertEqual(StudioSound.of(record("Bb5+")),.check);XCTAssertEqual(StudioSound.of(record("Qxf7#",captured:"p",flags:"c")),.check,"check and mate outrank a capture")
+        let kits=StudioSound.allCases.map(\.tones)+[StudioSound.undoTones,StudioSound.ownedChime]
+        XCTAssertEqual(Set(kits.map{$0.map{"\($0.from)-\($0.wave)"}}).count,kits.count,"every sound is distinct")
+        for tones in kits {
+            XCTAssertFalse(tones.isEmpty);XCTAssertLessThanOrEqual(tones.map{$0.at+$0.duration}.max() ?? 0,1,"short")
+            let data=NativeAudio.wave(tones),samples=stride(from:44,to:data.count-1,by:2).map{Int16(bitPattern:UInt16(data[$0])|UInt16(data[$0+1])<<8)}
+            XCTAssertEqual(data.prefix(4),Data("RIFF".utf8));let peak=samples.map{abs(Int($0))}.max() ?? 0
+            XCTAssertGreaterThan(peak,300,"audible");XCTAssertLessThan(peak,Int(Int16.max)/4,"well clear of clipping")
         }
+        for wave in ["wood","chime"] {XCTAssertTrue((0..<2000).allSatisfy{abs(NativeAudio.sample(wave,phase:Double($0)*0.01,time:Double($0)/24000))<=1},"\(wave) stays in range")}
+        var settings=AppSettings();settings.effectsVolume=1
+        XCTAssertFalse(NativeAudio(automation:true,scores:[:]).playPositionOwnedChime(settings:settings),"automation never plays")
+        settings.moveSounds=false;XCTAssertFalse(NativeAudio(automation:false,scores:[:]).playPositionOwnedChime(settings:settings),"sounds off")
+        settings.moveSounds=true;settings.effectsVolume=0;XCTAssertFalse(NativeAudio(automation:false,scores:[:]).playPositionOwnedChime(settings:settings),"muted")
     }
     /// B-18: the New Game sheet offers White, Black or a random side, and the opponent strengths Settings offers.
     func testNewGameChoicesOfferRandomSideAndStrength(){

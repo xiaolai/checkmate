@@ -91,24 +91,56 @@ public struct AudioPolicy {public let automation:Bool;public init(automation:Boo
         return true
     }
     public func stopAll(){stop();effect?.stop();effect=nil;if speechSynthesizer.isSpeaking{speechSynthesizer.stopSpeaking(at:.immediate)}}
-    public func move(_ move:MoveRecord?,settings:AppSettings,undo:Bool=false){guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return};var tones:[Tone]=[],at=0.0
-        func piece(_ type:String,_ time:Double){for t in scores[type] ?? [] {tones.append(Tone(at:time+t.at,duration:t.duration,from:t.from,to:t.to,gain:t.gain,wave:t.wave))}}
-        if undo{tones=[Tone(at:0,duration:0.065,from:300,to:210,gain:0.055,wave:"sine")]}else if let m=move {
-            if m.captured != nil {tones.append(Tone(at:0,duration:0.045,from:1050,to:170,gain:0.055,wave:"triangle"));at=0.035}
-            if m.isCastle{piece("k",at);piece("r",at+0.11)}else if m.promotion != nil{piece("p",at);tones.append(Tone(at:at+0.09,duration:0.12,from:550,to:550,gain:0.05,wave:"sine"));tones.append(Tone(at:at+0.2,duration:0.16,from:740,to:740,gain:0.045,wave:"sine"))}else{piece(m.piece,at)}
-            let end=(tones.map{$0.at+$0.duration}.max() ?? 0)+0.035
-            if m.san.contains("#"){for (i,f) in [520.0,650,780].enumerated(){tones.append(Tone(at:end+Double(i)*0.11,duration:i==2 ? 0.22:0.12,from:f,to:f,gain:0.04,wave:"sine"))}}else if m.san.contains("+"){tones.append(Tone(at:end,duration:0.12,from:740,to:740,gain:0.035,wave:"sine"))}
-        }
+    /// A move's sound from the Studio kit, or the undo knock; ducked under narration. Silent in automation and when move
+    /// sounds are off or muted.
+    public func move(_ move:MoveRecord?,settings:AppSettings,undo:Bool=false){guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return}
+        let tones=undo ? StudioSound.undoTones:move.map{StudioSound.of($0).tones} ?? []
         do{let p=try AVAudioPlayer(data:Self.wave(tones));p.volume=Float(settings.effectsVolume*(narration?.isPlaying==true ? 0.35:1));p.play();effect=p}catch{self.error=String(localized:"Move sound could not play.",bundle:.checkmate)}
+    }
+    /// A warm harmonic chime when a position becomes owned: distinct from every move sound and micro-SFX, under the
+    /// move-sound settings. Returns whether it played; automation and muted sounds never do.
+    @discardableResult public func playPositionOwnedChime(settings:AppSettings)->Bool {guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return false}
+        do{let p=try AVAudioPlayer(data:Self.wave(StudioSound.ownedChime));p.volume=Float(settings.effectsVolume*(narration?.isPlaying==true ? 0.35:1));p.play();effect=p;return true}catch{self.error=String(localized:"The position chime could not play.",bundle:.checkmate);return false}
+    }
+    /// One sample of a waveform at `phase`, `time` seconds into its tone, peaking near 1. "wood" is a struck bar: its
+    /// fundamental with the bar's inharmonic overtones (2.76 and 5.40 times it) dying away fast, a warm knock. "chime" is
+    /// harmonic: overtones at 2, 3 and 4 times the fundamental, ringing a little shorter than it.
+    static func sample(_ wave:String,phase:Double,time:Double)->Double {
+        switch wave {
+        case "triangle":return 2/Double.pi*asin(sin(phase))
+        case "wood":return (sin(phase)+0.42*sin(2.76*phase)*exp(-60*time)+0.18*sin(5.40*phase)*exp(-140*time))/1.6
+        case "chime":return (sin(phase)+0.5*sin(2*phase)*exp(-6*time)+0.25*sin(3*phase)*exp(-10*time)+0.12*sin(4*phase)*exp(-16*time))/1.87
+        default:return sin(phase)
+        }
     }
     public static func wave(_ tones:[Tone])->Data {
         let rate=24000,count=Int(((tones.map{$0.at+$0.duration}.max() ?? 0)+0.01)*Double(rate));var samples=[Double](repeating:0,count:count)
         for t in tones {let start=Int(t.at*Double(rate)),n=Int(t.duration*Double(rate));var phase=0.0
-            for i in 0..<n where start+i<count {let time=Double(i)/Double(rate),ratio=min(1,time/(t.duration*0.75)),frequency=t.from*pow(t.to/t.from,ratio);phase+=2*Double.pi*frequency/Double(rate);let envelope=time<0.004 ? time/0.004:pow(0.00001/max(t.gain,0.00001),(time-0.004)/max(0.001,t.duration-0.004));let value=t.wave=="triangle" ? 2/Double.pi*asin(sin(phase)):sin(phase);samples[start+i]+=value*t.gain*envelope}
+            for i in 0..<n where start+i<count {let time=Double(i)/Double(rate),ratio=min(1,time/(t.duration*0.75)),frequency=t.from*pow(t.to/t.from,ratio);phase+=2*Double.pi*frequency/Double(rate);let envelope=time<0.004 ? time/0.004:pow(0.00001/max(t.gain,0.00001),(time-0.004)/max(0.001,t.duration-0.004));let value=Self.sample(t.wave,phase:phase,time:time);samples[start+i]+=value*t.gain*envelope}
         }
         var payload=Data();for x in samples {var value=Int16(max(-1,min(1,x))*32767).littleEndian;withUnsafeBytes(of:&value){payload.append(contentsOf:$0)}}
         var data=Data("RIFF".utf8)
         func append<T:FixedWidthInteger>(_ value:T){var v=value.littleEndian;withUnsafeBytes(of:&v){data.append(contentsOf:$0)}}
         append(UInt32(payload.count+36));data.append(Data("WAVEfmt ".utf8));append(UInt32(16));append(UInt16(1));append(UInt16(1));append(UInt32(rate));append(UInt32(rate*2));append(UInt16(2));append(UInt16(16));data.append(Data("data".utf8));append(UInt32(payload.count));data.append(payload);return data
     }
+}
+/// The Studio move-sound kit: three warm, damped sounds, each saying one thing. A placement is a woody knock, a capture a
+/// higher clack into a deeper thunk, and a check the knock with a soft bell over it.
+public enum StudioSound:String,CaseIterable,Sendable {
+    case place,capture,check
+    /// The sound a move makes: check (mate included) outranks a capture, which outranks a plain placement. Castling and
+    /// promotion place.
+    public static func of(_ move:MoveRecord)->StudioSound {move.san.contains("+") || move.san.contains("#") ? .check:move.captured != nil ? .capture:.place}
+    private static let knock=[Tone(at:0,duration:0.11,from:360,to:330,gain:0.07,wave:"wood"),Tone(at:0,duration:0.018,from:1900,to:1700,gain:0.018,wave:"wood")]
+    public var tones:[Tone] {
+        switch self {
+        case .place:return Self.knock
+        case .capture:return [Tone(at:0,duration:0.05,from:520,to:470,gain:0.05,wave:"wood"),Tone(at:0.028,duration:0.14,from:250,to:215,gain:0.075,wave:"wood"),Tone(at:0.028,duration:0.016,from:2100,to:1800,gain:0.02,wave:"wood")]
+        case .check:return Self.knock+[Tone(at:0.06,duration:0.26,from:659.25,to:659.25,gain:0.04,wave:"chime"),Tone(at:0.06,duration:0.26,from:987.77,to:987.77,gain:0.018,wave:"chime")]
+        }
+    }
+    /// Undo is the placement knock, lower and softer: a piece lifted back.
+    public static let undoTones=knock.map{Tone(at:$0.at,duration:$0.duration,from:$0.from*0.8,to:$0.to*0.8,gain:$0.gain*0.6,wave:$0.wave)}
+    /// A rising G-major arpeggio to the octave on harmonic chimes, for a position the learner now owns.
+    public static let ownedChime=[(0.0,783.99,0.5,0.035),(0.09,987.77,0.5,0.035),(0.18,1174.66,0.5,0.035),(0.27,1567.98,0.7,0.04)].map{Tone(at:$0.0,duration:$0.2,from:$0.1,to:$0.1,gain:$0.3,wave:"chime")}
 }
