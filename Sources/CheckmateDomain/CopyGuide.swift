@@ -38,9 +38,9 @@ public enum CopyGuide {
 /// British spellings. Matching is case-insensitive and whole-word, with or without accents.
 public enum CopyDenylist {
     public static let terms:[String]=[
-        "FSRS","WDL","KPK","Maia","Woodpecker","Commit-Line","transcript",
+        "FSRS","WDL","KPK","Maia","Woodpecker","Commit-Line","transcript", // not localized: denylist terms, never shown
         "Verified board facts", // not localized: denylist term, never shown
-        "Polgár","Practise",
+        "Polgár","Practise", // not localized: denylist terms, never shown
     ]
     /// One alternation of every term (or its plural), accent-folded, bounded so a term never matches inside a longer word.
     public static let pattern:String="(?<![\\p{L}\\p{N}])(?:"+terms.map{NSRegularExpression.escapedPattern(for:fold($0))}.joined(separator:"|")+")s?(?![\\p{L}\\p{N}])"

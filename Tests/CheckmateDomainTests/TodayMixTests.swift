@@ -44,7 +44,7 @@ final class TodayMixTests:XCTestCase {
         XCTAssertEqual(Array(full.prefix(2)),[.yesterdaysMoment(moment(scheduled:5)),.mistake(mistake)])
     }
     func testTheMomentIsOfferedOnlyTheMorningAfterAndUntilSolved()throws {
-        let puzzles=try CourseLibrary().puzzles,all=Dictionary(uniqueKeysWithValues:puzzles.map{($0.id,solved(on:1))})
+        let puzzles=try CourseLibrary().puzzles,all=Dictionary(uniqueKeysWithValues:puzzles.map{($0.id,solved(on:4))})
         XCTAssertEqual(TodayMix.unifiedQueue(moment:moment(scheduled:5),cards:[],puzzles:puzzles,progress:all,explored:[],at:day(5)),[.yesterdaysMoment(moment(scheduled:5))])
         XCTAssertEqual(TodayMix.unifiedQueue(moment:moment(scheduled:6),cards:[],puzzles:puzzles,progress:all,explored:[],at:day(5)),[],"not before its morning")
         XCTAssertEqual(TodayMix.unifiedQueue(moment:moment(scheduled:3),cards:[],puzzles:puzzles,progress:all,explored:[],at:day(5)),[],"only the day after the game")
