@@ -7,7 +7,8 @@ import Foundation
 /// Stage 0 micro-drill stars, FSRS-5 scheduling, Woodpecker cycles, personal error card cabinet,
 /// opening repertoire SRS trees, sparring game logs, and lossless cross-platform export/import.
 public final class LearnerStore {
-    public static let schemaVersion=1
+    /// 2 adds `yesterday_moments` (Yesterday's Moment); every version-1 table is unchanged.
+    public static let schemaVersion=2
     public let url:URL
     private var database:SQLiteDatabase
     private let lock=NSLock()
@@ -28,8 +29,12 @@ public final class LearnerStore {
 
     private static func openOrRecover(url:URL,recovered:inout Bool)throws -> SQLiteDatabase {
         if FileManager.default.fileExists(atPath:url.path) {
-            if let existing=try? SQLiteDatabase(url:url,readOnly:false),existing.integrityOK() {
-                return existing
+            do {
+                let existing=try SQLiteDatabase(url:url,readOnly:false)
+                if existing.integrityOK() {return existing}
+                NativeLog.storage.error("The learner database failed its integrity check and is quarantined")
+            } catch {
+                NativeLog.storage.error("The learner database could not be opened and is quarantined: \(String(describing:error),privacy:.public)")
             }
             // Quarantine unreadable database files rather than crashing or silently losing forensic evidence.
             let stamp=Int(Date().timeIntervalSince1970)
@@ -50,23 +55,30 @@ public final class LearnerStore {
         let current=database.userVersion
         guard current < Self.schemaVersion else {return}
         try database.inTransaction {
-            try database.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL, mode TEXT NOT NULL, coach_persona TEXT NOT NULL, current_stage INTEGER NOT NULL, estimated_elo INTEGER NOT NULL, preferences_json TEXT NOT NULL, created_at REAL NOT NULL, last_active_at REAL NOT NULL);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS micro_drill_progress (profile_id TEXT NOT NULL, drill_id TEXT NOT NULL, stars INTEGER NOT NULL, best_moves INTEGER NOT NULL, attempts INTEGER NOT NULL, last_played_at REAL NOT NULL, PRIMARY KEY (profile_id, drill_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS fsrs_cards (profile_id TEXT NOT NULL, card_id TEXT NOT NULL, source_type TEXT NOT NULL, source_ref TEXT NOT NULL, state INTEGER NOT NULL, stability REAL NOT NULL, difficulty REAL NOT NULL, elapsed_days REAL NOT NULL, scheduled_days REAL NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, due_at REAL NOT NULL, last_review_at REAL, average_time_ms INTEGER NOT NULL, PRIMARY KEY (profile_id, card_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE INDEX IF NOT EXISTS idx_fsrs_due ON fsrs_cards(profile_id, due_at);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_cycles (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, pack_id TEXT NOT NULL, title TEXT NOT NULL, puzzle_ids_json TEXT NOT NULL, target_seconds INTEGER NOT NULL, created_at REAL NOT NULL, completed_at REAL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_rounds (id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL, round_number INTEGER NOT NULL, started_at REAL NOT NULL, completed_at REAL, active_ms INTEGER NOT NULL, solved_first_try INTEGER NOT NULL, total_count INTEGER NOT NULL, median_ms INTEGER NOT NULL, FOREIGN KEY (cycle_id) REFERENCES woodpecker_cycles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_attempts (id TEXT PRIMARY KEY, round_id TEXT NOT NULL, puzzle_id INTEGER NOT NULL, elapsed_ms INTEGER NOT NULL, first_try INTEGER NOT NULL, hints_used INTEGER NOT NULL, completed_at REAL NOT NULL, FOREIGN KEY (round_id) REFERENCES woodpecker_rounds(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS error_cards (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, source_game_id TEXT NOT NULL, fen TEXT NOT NULL, side_to_move TEXT NOT NULL, blunder_uci TEXT NOT NULL, blunder_san TEXT NOT NULL, best_uci TEXT NOT NULL, best_san TEXT NOT NULL, refutation_json TEXT NOT NULL, wdl_loss REAL NOT NULL, motif_tags_json TEXT NOT NULL, maia_probability REAL, created_at REAL NOT NULL, resolved_count INTEGER NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE INDEX IF NOT EXISTS idx_error_cards_profile ON error_cards(profile_id, created_at);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS opening_nodes (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, repertoire_name TEXT NOT NULL, side TEXT NOT NULL, parent_id TEXT, fen TEXT NOT NULL, move_uci TEXT NOT NULL, move_san TEXT NOT NULL, eco TEXT, opening_name TEXT, note TEXT NOT NULL, is_mainline INTEGER NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE INDEX IF NOT EXISTS idx_opening_nodes_profile ON opening_nodes(profile_id, repertoire_name);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS sparring_games (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, opponent_kind TEXT NOT NULL, opponent_elo INTEGER NOT NULL, time_control TEXT NOT NULL, thematic_tag TEXT, result TEXT NOT NULL, pgn TEXT NOT NULL, moves_count INTEGER NOT NULL, blunders_count INTEGER NOT NULL, wdl_accuracy REAL NOT NULL, played_at REAL NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
-            try database.execute("CREATE INDEX IF NOT EXISTS idx_sparring_profile ON sparring_games(profile_id, played_at);") // not localized: SQL schema
-            try database.execute("CREATE TABLE IF NOT EXISTS profile_extras (profile_id TEXT NOT NULL, field_key TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY (profile_id, field_key), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+            if current < 1 {
+                try database.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL, mode TEXT NOT NULL, coach_persona TEXT NOT NULL, current_stage INTEGER NOT NULL, estimated_elo INTEGER NOT NULL, preferences_json TEXT NOT NULL, created_at REAL NOT NULL, last_active_at REAL NOT NULL);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS micro_drill_progress (profile_id TEXT NOT NULL, drill_id TEXT NOT NULL, stars INTEGER NOT NULL, best_moves INTEGER NOT NULL, attempts INTEGER NOT NULL, last_played_at REAL NOT NULL, PRIMARY KEY (profile_id, drill_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS fsrs_cards (profile_id TEXT NOT NULL, card_id TEXT NOT NULL, source_type TEXT NOT NULL, source_ref TEXT NOT NULL, state INTEGER NOT NULL, stability REAL NOT NULL, difficulty REAL NOT NULL, elapsed_days REAL NOT NULL, scheduled_days REAL NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, due_at REAL NOT NULL, last_review_at REAL, average_time_ms INTEGER NOT NULL, PRIMARY KEY (profile_id, card_id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE INDEX IF NOT EXISTS idx_fsrs_due ON fsrs_cards(profile_id, due_at);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_cycles (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, pack_id TEXT NOT NULL, title TEXT NOT NULL, puzzle_ids_json TEXT NOT NULL, target_seconds INTEGER NOT NULL, created_at REAL NOT NULL, completed_at REAL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_rounds (id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL, round_number INTEGER NOT NULL, started_at REAL NOT NULL, completed_at REAL, active_ms INTEGER NOT NULL, solved_first_try INTEGER NOT NULL, total_count INTEGER NOT NULL, median_ms INTEGER NOT NULL, FOREIGN KEY (cycle_id) REFERENCES woodpecker_cycles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS woodpecker_attempts (id TEXT PRIMARY KEY, round_id TEXT NOT NULL, puzzle_id INTEGER NOT NULL, elapsed_ms INTEGER NOT NULL, first_try INTEGER NOT NULL, hints_used INTEGER NOT NULL, completed_at REAL NOT NULL, FOREIGN KEY (round_id) REFERENCES woodpecker_rounds(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS error_cards (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, source_game_id TEXT NOT NULL, fen TEXT NOT NULL, side_to_move TEXT NOT NULL, blunder_uci TEXT NOT NULL, blunder_san TEXT NOT NULL, best_uci TEXT NOT NULL, best_san TEXT NOT NULL, refutation_json TEXT NOT NULL, wdl_loss REAL NOT NULL, motif_tags_json TEXT NOT NULL, maia_probability REAL, created_at REAL NOT NULL, resolved_count INTEGER NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE INDEX IF NOT EXISTS idx_error_cards_profile ON error_cards(profile_id, created_at);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS opening_nodes (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, repertoire_name TEXT NOT NULL, side TEXT NOT NULL, parent_id TEXT, fen TEXT NOT NULL, move_uci TEXT NOT NULL, move_san TEXT NOT NULL, eco TEXT, opening_name TEXT, note TEXT NOT NULL, is_mainline INTEGER NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE INDEX IF NOT EXISTS idx_opening_nodes_profile ON opening_nodes(profile_id, repertoire_name);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS sparring_games (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, opponent_kind TEXT NOT NULL, opponent_elo INTEGER NOT NULL, time_control TEXT NOT NULL, thematic_tag TEXT, result TEXT NOT NULL, pgn TEXT NOT NULL, moves_count INTEGER NOT NULL, blunders_count INTEGER NOT NULL, wdl_accuracy REAL NOT NULL, played_at REAL NOT NULL, FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE INDEX IF NOT EXISTS idx_sparring_profile ON sparring_games(profile_id, played_at);") // not localized: SQL schema
+                try database.execute("CREATE TABLE IF NOT EXISTS profile_extras (profile_id TEXT NOT NULL, field_key TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY (profile_id, field_key), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+            }
+            if current < 2 {
+                try database.execute("CREATE TABLE IF NOT EXISTS yesterday_moments (profile_id TEXT NOT NULL, id TEXT NOT NULL, source_game_id TEXT NOT NULL, move_number INTEGER NOT NULL, side TEXT NOT NULL, fen_before TEXT NOT NULL, played_san TEXT NOT NULL, best_san TEXT NOT NULL, best_uci TEXT NOT NULL, wdl_loss REAL NOT NULL, scheduled_for REAL NOT NULL, solved_at REAL, PRIMARY KEY (profile_id, id), FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE);") // not localized: SQL schema
+                try database.execute("CREATE INDEX IF NOT EXISTS idx_yesterday_moments_scheduled ON yesterday_moments(profile_id, scheduled_for);") // not localized: SQL schema
+            }
+            // Set in the same transaction, with its failure thrown, so a schema is never half-recorded.
+            try database.execute("PRAGMA user_version = \(Self.schemaVersion);") // not localized: SQL pragma
         }
-        database.userVersion=Self.schemaVersion
     }
 
     private func ensureDefaultProfiles()throws {
@@ -204,7 +216,7 @@ public final class LearnerStore {
         return rows.compactMap {decodeFSRSCard(row:$0,profileId:profileId)}
     }
 
-    public func dueFSRSCards(profileId:String,asOf now:Date=Date(),limit:Int=15)throws -> [FSRSCard] {
+    public func dueFSRSCards(profileId:String,asOf now:Date=Date(),limit:Int=FSRSScheduler.defaultDailyReviewCap)throws -> [FSRSCard] {
         lock.lock();defer {lock.unlock()}
         let cap=max(1,min(50,limit))
         let rows=try database.query("SELECT card_id, source_type, source_ref, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review_at, average_time_ms FROM fsrs_cards WHERE profile_id = ? AND due_at <= ? ORDER BY due_at ASC LIMIT ?;",bindings:[.text(profileId),.real(now.timeIntervalSince1970),.integer(Int64(cap))]) // not localized: SQL
@@ -238,6 +250,37 @@ public final class LearnerStore {
         )
     }
 
+    /// How many positions the profile owns (`FSRSScheduler.isPositionOwned`): the one number of the unified queue.
+    public func ownedPositionsCount(profileId:String)throws -> Int {
+        FSRSScheduler.ownedPositionsCount(in:try allFSRSCards(profileId:profileId))
+    }
+
+    /// Brings the profile's earlier progress into the unified FSRS queue: the course record, course puzzle ladder and
+    /// mini-game tallies of `state`, and the Woodpecker cycles and attempts kept here. Only missing cards are written, in
+    /// one transaction, so a second run writes nothing and a card with its own history is never overwritten; no legacy
+    /// record is changed or deleted. Throws, writing nothing, if any piece of progress would be left without a card.
+    @discardableResult
+    public func migrateLegacyProgress(profileId:String,state:ApplicationState,at now:Date=Date())throws -> UnifiedProgressMigrationReport {
+        lock.lock();defer {lock.unlock()}
+        return try database.inTransaction {
+            let existing=try fsrsCardsUnlocked(profileId:profileId)
+            let legacy=LegacyProgress(state:state,woodpeckerCycles:try woodpeckerCyclesUnlocked(profileId:profileId),woodpeckerAttempts:try woodpeckerAttemptsUnlocked(profileId:profileId))
+            let added=ProgressMigration.unifiedCards(from:legacy,existing:existing,profileId:profileId,at:now)
+            for card in added {try saveFSRSCardUnlocked(card)}
+            let missing=ProgressMigration.unaccounted(legacy,cards:try fsrsCardsUnlocked(profileId:profileId))
+            guard missing.isEmpty else {
+                NativeLog.storage.error("Unified progress migration left \(missing.count) records without a card: \(missing.joined(separator:", "),privacy:.public)")
+                throw CheckmateError.invalid(String(localized:"Your earlier progress could not be brought into review. Nothing was changed.",bundle:.checkmate))
+            }
+            return UnifiedProgressMigrationReport(added:added.count,kept:existing.count,references:legacy.references.count)
+        }
+    }
+
+    private func fsrsCardsUnlocked(profileId:String)throws -> [FSRSCard] {
+        let rows=try database.query("SELECT card_id, source_type, source_ref, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review_at, average_time_ms FROM fsrs_cards WHERE profile_id = ? ORDER BY card_id ASC;",bindings:[.text(profileId)]) // not localized: SQL
+        return rows.compactMap {decodeFSRSCard(row:$0,profileId:profileId)}
+    }
+
     // MARK: - Woodpecker Cycles
 
     public func woodpeckerCycles(profileId:String)throws -> [WoodpeckerCycle] {
@@ -250,7 +293,7 @@ public final class LearnerStore {
         var result:[WoodpeckerCycle]=[]
         for row in rows {
             guard let id=row.string(0),let packId=row.string(1),let title=row.string(2),let idsRaw=row.string(3),let target=row.int(4),let created=row.double(5) else {continue}
-            let puzzleIds=(try? decoder.decode([Int].self,from:Data(idsRaw.utf8))) ?? []
+            let puzzleIds=try decoder.decode([Int].self,from:Data(idsRaw.utf8))
             let rounds=try woodpeckerRoundsUnlocked(cycleId:id)
             result.append(WoodpeckerCycle(id:id,profileId:profileId,packId:packId,title:title,puzzleIds:puzzleIds,targetSecondsPerPuzzle:target,createdAt:Date(timeIntervalSince1970:created),completedAt:row.double(6).map {Date(timeIntervalSince1970:$0)},rounds:rounds))
         }
@@ -310,6 +353,11 @@ public final class LearnerStore {
     public func woodpeckerAttempts(roundId:String)throws -> [WoodpeckerAttempt] {
         lock.lock();defer {lock.unlock()}
         let rows=try database.query("SELECT id, round_id, puzzle_id, elapsed_ms, first_try, hints_used, completed_at FROM woodpecker_attempts WHERE round_id = ? ORDER BY completed_at ASC;",bindings:[.text(roundId)]) // not localized: SQL
+        return rows.compactMap(decodeWoodpeckerAttempt)
+    }
+
+    private func woodpeckerAttemptsUnlocked(profileId:String)throws -> [WoodpeckerAttempt] {
+        let rows=try database.query("SELECT a.id, a.round_id, a.puzzle_id, a.elapsed_ms, a.first_try, a.hints_used, a.completed_at FROM woodpecker_attempts a JOIN woodpecker_rounds r ON a.round_id = r.id JOIN woodpecker_cycles c ON r.cycle_id = c.id WHERE c.profile_id = ? ORDER BY a.completed_at ASC, a.id ASC;",bindings:[.text(profileId)]) // not localized: SQL
         return rows.compactMap(decodeWoodpeckerAttempt)
     }
 
@@ -446,7 +494,8 @@ public final class LearnerStore {
         let topMotifs=motifStats.map {MotifErrorCount(motif:$0.key,openCount:$0.value.open,resolvedCount:$0.value.resolved)}
             .sorted {($0.openCount + $0.resolvedCount) > ($1.openCount + $1.resolvedCount)}
             .prefix(5)
-        var runningElo=Double((try? listProfiles().first(where:{$0.id == profileId})?.estimatedElo) ?? 800)
+        let startingElo=try listProfiles().first(where:{$0.id == profileId})?.estimatedElo
+        var runningElo=Double(startingElo ?? 800)
         var trajectory:[EloTrajectoryPoint]=[]
         for g in games {
             let score:Double = g.result == "1-0" ? 1.0 : g.result == "1/2-1/2" ? 0.5 : 0.0
@@ -455,6 +504,63 @@ public final class LearnerStore {
             trajectory.append(EloTrajectoryPoint(date:g.playedAt,estimatedElo:Int(runningElo.rounded())))
         }
         return LearnerDiagnosticsSnapshot(blunderTrend:blunderTrend,woodpeckerCycles:cycles,topErrorMotifs:Array(topMotifs),eloTrajectory:trajectory)
+    }
+
+    // MARK: - Yesterday's Moment
+
+    /// Saves a moment. Saving one already kept updates what was found but never clears its solve, so finding the same
+    /// game's moment again cannot bring a solved position back.
+    public func saveYesterdayMoment(_ moment:YesterdayMoment,profileId:String)throws {
+        lock.lock();defer {lock.unlock()}
+        try saveYesterdayMomentUnlocked(moment,profileId:profileId)
+    }
+
+    private func saveYesterdayMomentUnlocked(_ moment:YesterdayMoment,profileId:String)throws {
+        try database.run(
+            "INSERT INTO yesterday_moments (profile_id, id, source_game_id, move_number, side, fen_before, played_san, best_san, best_uci, wdl_loss, scheduled_for, solved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(profile_id, id) DO UPDATE SET source_game_id = excluded.source_game_id, move_number = excluded.move_number, side = excluded.side, fen_before = excluded.fen_before, played_san = excluded.played_san, best_san = excluded.best_san, best_uci = excluded.best_uci, wdl_loss = excluded.wdl_loss, scheduled_for = excluded.scheduled_for, solved_at = COALESCE(yesterday_moments.solved_at, excluded.solved_at);", // not localized: SQL
+            bindings:[.text(profileId),.text(moment.id),.text(moment.sourceGameId),.integer(Int64(moment.moveNumber)),.text(moment.side),.text(moment.fenBefore),.text(moment.playedSan),.text(moment.bestSan),.text(moment.bestUci),.real(moment.wdlLoss),.real(moment.scheduledFor.timeIntervalSince1970),moment.solvedAt.map {.real($0.timeIntervalSince1970)} ?? .null]
+        )
+    }
+
+    /// Every moment kept for the profile, the latest morning first.
+    public func yesterdayMoments(profileId:String)throws -> [YesterdayMoment] {
+        lock.lock();defer {lock.unlock()}
+        return try yesterdayMomentsUnlocked(profileId:profileId)
+    }
+
+    private func yesterdayMomentsUnlocked(profileId:String)throws -> [YesterdayMoment] {
+        let rows=try database.query("SELECT id, source_game_id, move_number, side, fen_before, played_san, best_san, best_uci, wdl_loss, scheduled_for, solved_at FROM yesterday_moments WHERE profile_id = ? ORDER BY scheduled_for DESC, wdl_loss DESC, id ASC;",bindings:[.text(profileId)]) // not localized: SQL
+        return rows.compactMap(decodeYesterdayMoment)
+    }
+
+    /// The moment offered at `now` (`YesterdayMoment.isOffered`): of several games yesterday, the costliest move.
+    public func yesterdayMoment(profileId:String,asOf now:Date=Date())throws -> YesterdayMoment? {
+        try yesterdayMoments(profileId:profileId).filter {$0.isOffered(at:now)}.max {($0.wdlLoss,$1.id) < ($1.wdlLoss,$0.id)}
+    }
+
+    /// Records the moment solved and promotes its card in the unified queue (`YesterdayMoment.solvedCard`): a clean solve
+    /// makes it a position the learner owns. Solving it again changes nothing and returns the card as it stands.
+    @discardableResult
+    public func markYesterdayMomentSolved(profileId:String,id:String,firstTry:Bool,hintsUsed:Int,at now:Date=Date())throws -> FSRSCard {
+        lock.lock();defer {lock.unlock()}
+        return try database.inTransaction {
+            guard var moment=try yesterdayMomentsUnlocked(profileId:profileId).first(where:{$0.id == id}) else {
+                throw CheckmateError.invalid(String(localized:"That moment from yesterday’s game was not found.",bundle:.checkmate))
+            }
+            let cardID=moment.progressRef.cardID
+            let existing=try fsrsCardsUnlocked(profileId:profileId).first {$0.id == cardID}
+            if moment.isSolved,let existing {return existing}
+            let card=moment.solvedCard(existing:existing,profileId:profileId,firstTry:firstTry,hintsUsed:hintsUsed,at:now)
+            moment.solvedAt=moment.solvedAt ?? now
+            try saveYesterdayMomentUnlocked(moment,profileId:profileId)
+            try saveFSRSCardUnlocked(card)
+            return card
+        }
+    }
+
+    private func decodeYesterdayMoment(_ row:SQLiteRow)->YesterdayMoment? {
+        guard let id=row.string(0),let game=row.string(1),let move=row.int(2),let side=row.string(3),let fen=row.string(4),let played=row.string(5),let bestSan=row.string(6),let bestUci=row.string(7),let loss=row.double(8),let scheduled=row.double(9) else {return nil}
+        return YesterdayMoment(id:id,sourceGameId:game,moveNumber:move,side:side,fenBefore:fen,playedSan:played,bestSan:bestSan,bestUci:bestUci,wdlLoss:loss,scheduledFor:Date(timeIntervalSince1970:scheduled),solvedAt:row.double(10).map {Date(timeIntervalSince1970:$0)})
     }
 
     // MARK: - Cross-Platform Lossless Export / Import (G-COMPAT-01)
@@ -489,9 +595,8 @@ public final class LearnerStore {
         let extraRows=try database.query("SELECT field_key, value_json FROM profile_extras WHERE profile_id = ?;",bindings:[.text(profileId)]) // not localized: SQL
         var extras:[String:JSONValue]=[:]
         for row in extraRows {
-            if let k=row.string(0),let v=row.string(1),let parsed=try? decoder.decode(JSONValue.self,from:Data(v.utf8)) {
-                extras[k]=parsed
-            }
+            guard let k=row.string(0),let v=row.string(1) else {continue}
+            extras[k]=try decoder.decode(JSONValue.self,from:Data(v.utf8))
         }
         return LearnerExportBundle(
             schemaVersion:LearnerExportBundle.currentSchemaVersion,
@@ -562,6 +667,16 @@ public final class LearnerStore {
         return String(decoding:data,as:UTF8.self)
     }
 
+    /// A JSON column read by a row decoder that keeps the row when one column is damaged: the failure is logged with
+    /// the column it came from, never swallowed, and the caller supplies the documented fallback.
+    private func decodeLogged<T:Decodable>(_ type:T.Type,from raw:String,field:String)->T? {
+        do {return try decoder.decode(type,from:Data(raw.utf8))}
+        catch {
+            NativeLog.storage.error("A learner record's \(field,privacy:.public) could not be read: \(String(describing:error),privacy:.public)")
+            return nil
+        }
+    }
+
     private func decodeProfile(_ row:SQLiteRow)->LearnerProfile? {
         guard let id=row.string(0),
               let name=row.string(1),
@@ -573,7 +688,7 @@ public final class LearnerStore {
               let prefRaw=row.string(7),
               let created=row.double(8),
               let active=row.double(9) else {return nil}
-        let prefs=(try? decoder.decode(LearnerPreferences.self,from:Data(prefRaw.utf8))) ?? .defaults(for:mode)
+        let prefs=decodeLogged(LearnerPreferences.self,from:prefRaw,field:"preferences") ?? .defaults(for:mode) // not localized: log field name
         return LearnerProfile(id:id,name:name,avatar:avatar,mode:mode,coachPersona:persona,currentStage:stage,estimatedElo:elo,preferences:prefs,createdAt:Date(timeIntervalSince1970:created),lastActiveAt:Date(timeIntervalSince1970:active))
     }
 
@@ -601,8 +716,8 @@ public final class LearnerStore {
 
     private func decodeErrorCard(row:SQLiteRow,profileId:String)->ErrorCard? {
         guard let id=row.string(0),let gameId=row.string(1),let fen=row.string(2),let side=row.string(3),let bUci=row.string(4),let bSan=row.string(5),let bestUci=row.string(6),let bestSan=row.string(7),let refRaw=row.string(8),let wdl=row.double(9),let tagsRaw=row.string(10),let created=row.double(12),let resolved=row.int(13) else {return nil}
-        let ref=(try? decoder.decode([String].self,from:Data(refRaw.utf8))) ?? []
-        let tags=(try? decoder.decode([String].self,from:Data(tagsRaw.utf8))) ?? []
+        let ref=decodeLogged([String].self,from:refRaw,field:"refutation") ?? [] // not localized: log field name
+        let tags=decodeLogged([String].self,from:tagsRaw,field:"motif tags") ?? [] // not localized: log field name
         return ErrorCard(id:id,profileId:profileId,sourceGameId:gameId,fen:fen,sideToMove:side,blunderUci:bUci,blunderSan:bSan,bestUci:bestUci,bestSan:bestSan,refutationUci:ref,wdlLoss:wdl,motifTags:tags,maiaHumanProbability:row.double(11),createdAt:Date(timeIntervalSince1970:created),resolvedCount:resolved)
     }
 
@@ -615,4 +730,11 @@ public final class LearnerStore {
         guard let id=row.string(0),let kind=row.string(1),let elo=row.int(2),let tc=row.string(3),let result=row.string(5),let pgn=row.string(6),let moves=row.int(7),let blunders=row.int(8),let acc=row.double(9),let played=row.double(10) else {return nil}
         return SparringGameRecord(id:id,profileId:profileId,opponentKind:kind,opponentElo:elo,timeControl:tc,thematicTag:row.string(4),result:result,pgn:pgn,movesCount:moves,blundersCount:blunders,wdlAccuracy:acc,playedAt:Date(timeIntervalSince1970:played))
     }
+}
+
+/// What one run of `LearnerStore.migrateLegacyProgress` did: `added` cards written, `kept` cards that were already there
+/// and left alone, and the `references` (pieces of earlier progress) that now all have a card.
+public struct UnifiedProgressMigrationReport:Equatable,Sendable {
+    public let added:Int,kept:Int,references:Int
+    public init(added:Int,kept:Int,references:Int) {self.added=added;self.kept=kept;self.references=references}
 }

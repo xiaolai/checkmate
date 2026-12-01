@@ -84,3 +84,209 @@ public enum ProgressMigration {
         return .object(object)
     }
 }
+
+// MARK: - Unified progress (one FSRS queue)
+
+/// What one FSRS card stands for in the unified queue. Course lessons, course puzzles, mini-game tallies and Yesterday's
+/// Moments share the card table with Polgar puzzles, error cards and opening lines; each gets a namespaced reference
+/// inside an existing source type, so no saved card changes meaning and older builds read the table unchanged.
+public enum UnifiedProgressRef:Hashable,Sendable {
+    /// A course lesson, as a check-in: explored, practised or answered without help.
+    case lesson(String)
+    /// A course puzzle by its library identifier.
+    case coursePuzzle(String)
+    /// One mini-game at one level against the computer.
+    case miniGame(kind:String,level:String)
+    /// A Polgar puzzle by number (the Woodpecker and drill card).
+    case polgarPuzzle(Int)
+    /// A Yesterday's Moment by its identifier.
+    case moment(String)
+
+    static let lessonPrefix="lesson:",puzzlePrefix="puzzle:",miniGamePrefix="minigame:",momentPrefix="moment:" // not localized: card references
+
+    public var sourceType:FSRSCardSourceType {
+        switch self {
+        case .lesson,.coursePuzzle,.miniGame:return .microDrill
+        case .polgarPuzzle:return .polgar
+        case .moment:return .errorCard
+        }
+    }
+
+    public var sourceRef:String {
+        switch self {
+        case .lesson(let id):return Self.lessonPrefix+id
+        case .coursePuzzle(let id):return Self.puzzlePrefix+id
+        case .miniGame(let kind,let level):return Self.miniGamePrefix+kind+"@"+level // not localized: card reference
+        case .polgarPuzzle(let number):return String(number)
+        case .moment(let id):return Self.momentPrefix+id
+        }
+    }
+
+    public var cardID:String {FSRSCard.cardID(sourceType:sourceType,sourceRef:sourceRef)}
+
+    /// A position on a board the learner can be asked to find again. A lesson check-in and a mini-game tally are
+    /// progress, not positions, so they never count among the positions the learner owns.
+    public var isPosition:Bool {
+        switch self {
+        case .lesson,.miniGame:return false
+        case .coursePuzzle,.polgarPuzzle,.moment:return true
+        }
+    }
+
+    /// The reference a card stands for; nil for a card outside the unified kinds (an error card from the cabinet, an
+    /// opening line, a micro-drill), which keeps its own meaning.
+    public init?(sourceType:FSRSCardSourceType,sourceRef ref:String) {
+        switch sourceType {
+        case .microDrill:
+            if let id=Self.suffix(ref,after:Self.lessonPrefix) {self = .lesson(id)}
+            else if let id=Self.suffix(ref,after:Self.puzzlePrefix) {self = .coursePuzzle(id)}
+            else if let rest=Self.suffix(ref,after:Self.miniGamePrefix),let at=rest.lastIndex(of:"@") {
+                let kind=String(rest[..<at]),level=String(rest[rest.index(after:at)...])
+                guard !kind.isEmpty,!level.isEmpty else {return nil}
+                self = .miniGame(kind:kind,level:level)
+            }
+            else {return nil}
+        case .polgar:
+            guard let number=Int(ref) else {return nil}
+            self = .polgarPuzzle(number)
+        case .errorCard:
+            guard let id=Self.suffix(ref,after:Self.momentPrefix) else {return nil}
+            self = .moment(id)
+        case .openingNode:
+            return nil
+        }
+    }
+
+    public init?(card:FSRSCard) {self.init(sourceType:card.sourceType,sourceRef:card.sourceRef)}
+
+    private static func suffix(_ ref:String,after prefix:String)->String? {
+        guard ref.hasPrefix(prefix),ref.count>prefix.count else {return nil}
+        return String(ref.dropFirst(prefix.count))
+    }
+}
+
+/// Every kind of progress a learner kept before the unified queue: the course record and puzzle ladder and the
+/// mini-game tallies from the saved state, and the Woodpecker cycles and attempts from the learner database.
+public struct LegacyProgress {
+    public var course:CourseProgress
+    public var puzzles:[String:PuzzleProgress]
+    public var miniGameRecords:[String:MiniGameRecord]
+    public var woodpeckerCycles:[WoodpeckerCycle]
+    public var woodpeckerAttempts:[WoodpeckerAttempt]
+
+    public init(course:CourseProgress=CourseProgress(),puzzles:[String:PuzzleProgress]=[:],miniGameRecords:[String:MiniGameRecord]=[:],woodpeckerCycles:[WoodpeckerCycle]=[],woodpeckerAttempts:[WoodpeckerAttempt]=[]) {
+        self.course=course
+        self.puzzles=puzzles
+        self.miniGameRecords=miniGameRecords
+        self.woodpeckerCycles=woodpeckerCycles
+        self.woodpeckerAttempts=woodpeckerAttempts
+    }
+
+    public init(state:ApplicationState,woodpeckerCycles:[WoodpeckerCycle]=[],woodpeckerAttempts:[WoodpeckerAttempt]=[]) {
+        self.init(course:state.course,puzzles:state.puzzles,miniGameRecords:state.miniGameRecords ?? [:],woodpeckerCycles:woodpeckerCycles,woodpeckerAttempts:woodpeckerAttempts)
+    }
+
+    /// Every lesson with any progress: explored to the end, practised, answered without help, or with an exercise record.
+    public var lessonIDs:[String] {
+        let course=self.course
+        let all=Set(course.completed).union(course.practised ?? []).union(course.unaided ?? []).union((course.exercises ?? [:]).keys)
+        return all.sorted()
+    }
+
+    /// Every reference the unified queue must hold a card for: what makes the consolidation lossless.
+    public var references:[UnifiedProgressRef] {
+        var refs=lessonIDs.map {UnifiedProgressRef.lesson($0)}
+        refs+=puzzles.keys.sorted().map {UnifiedProgressRef.coursePuzzle($0)}
+        for kind in miniGameRecords.keys.sorted() {
+            guard let record=miniGameRecords[kind] else {continue}
+            for level in record.levels.keys.sorted() where (record.levels[level].map(ProgressMigration.games) ?? 0)>0 {
+                refs.append(.miniGame(kind:kind,level:level))
+            }
+        }
+        refs+=Set(woodpeckerAttempts.map(\.puzzleId)).sorted().map {UnifiedProgressRef.polgarPuzzle($0)}
+        return refs
+    }
+}
+
+extension ProgressMigration {
+    /// The cards that bring `legacy` into the unified FSRS queue, for every reference `existing` does not already hold.
+    /// A card already present (a Polgar puzzle drilled since, or an earlier run of this migration) keeps its own
+    /// history, so running the migration again adds nothing, and nothing is ever deleted: the legacy records stay
+    /// where they are and remain the source of their own screens.
+    public static func unifiedCards(from legacy:LegacyProgress,existing:[FSRSCard],profileId:String,at now:Date)->[FSRSCard] {
+        let held=Set(existing.map(\.id))
+        let course=legacy.course
+        var cards:[FSRSCard]=[]
+        func add(_ ref:UnifiedProgressRef,_ make:(FSRSCard)->FSRSCard) {
+            guard !held.contains(ref.cardID),!cards.contains(where:{$0.id == ref.cardID}) else {return}
+            cards.append(make(FSRSCard(id:ref.cardID,profileId:profileId,sourceType:ref.sourceType,sourceRef:ref.sourceRef,dueAt:now)))
+        }
+        for id in legacy.lessonIDs {
+            let exercise=course.exercises?[id]
+            let clean=(course.unaided ?? []).contains(id) || exercise?.firstTry == true || exercise?.hints == 0
+            let helped=(course.practised ?? []).contains(id) && !clean
+            add(.lesson(id)) {FSRSScheduler.review($0,rating:helped ? .hard : .good,at:now)}
+        }
+        for id in legacy.puzzles.keys.sorted() {
+            guard let progress=legacy.puzzles[id] else {continue}
+            add(.coursePuzzle(id)) {puzzleCard($0,progress:progress,at:now)}
+        }
+        for kind in legacy.miniGameRecords.keys.sorted() {
+            guard let record=legacy.miniGameRecords[kind] else {continue}
+            for level in record.levels.keys.sorted() {
+                guard let tally=record.levels[level],games(tally)>0 else {continue}
+                add(.miniGame(kind:kind,level:level)) {card in
+                    var next=FSRSScheduler.review(card,rating:tally.wins>tally.losses ? .good : .hard,at:now)
+                    next.reps=games(tally)
+                    next.lapses=tally.losses
+                    return next
+                }
+            }
+        }
+        var targets:[String:Int]=[:]
+        for cycle in legacy.woodpeckerCycles {for round in cycle.rounds {targets[round.id]=cycle.targetSecondsPerPuzzle*1000}}
+        let byPuzzle=Dictionary(grouping:legacy.woodpeckerAttempts,by:\.puzzleId)
+        for number in byPuzzle.keys.sorted() {
+            let attempts=(byPuzzle[number] ?? []).sorted {($0.completedAt,$0.id) < ($1.completedAt,$1.id)}
+            add(.polgarPuzzle(number)) {card in
+                attempts.reduce(card) {card,attempt in
+                    let rating=FSRSScheduler.inferredRating(solvedFirstTry:attempt.firstTry,hintsUsed:attempt.hintsUsed,elapsedMs:attempt.elapsedMs,targetMs:targets[attempt.roundId] ?? 15_000)
+                    return FSRSScheduler.review(card,rating:rating,elapsedMs:attempt.elapsedMs,at:attempt.completedAt)
+                }
+            }
+        }
+        return cards
+    }
+
+    /// The references in `legacy` that `cards` hold no card for, as card identifiers: empty after a lossless migration.
+    public static func unaccounted(_ legacy:LegacyProgress,cards:[FSRSCard])->[String] {
+        let held=Set(cards.map(\.id))
+        return legacy.references.map(\.cardID).filter {!held.contains($0)}
+    }
+
+    static func games(_ tally:MiniGameTally)->Int {tally.wins+tally.draws+tally.losses}
+
+    /// A course puzzle's Leitner record as an FSRS card. The box's interval becomes the stability, so a puzzle in box 3
+    /// or higher (seven days or more) is a position the learner already owns; one queued for review is relearning.
+    static func puzzleCard(_ card:FSRSCard,progress:PuzzleProgress,at now:Date)->FSRSCard {
+        guard progress.attempts>0 else {
+            var fresh=card
+            fresh.dueAt=progress.dueAt ?? now
+            return fresh
+        }
+        let last=progress.lastAttempt ?? now
+        let rating:FSRSRating=progress.solvedFirstTime && !progress.review ? .good : progress.countsAsSolved ? .hard : .again
+        var next=FSRSScheduler.review(card,rating:rating,at:last)
+        if let box=progress.box {
+            let days=Double(PuzzleProgress.boxDays[min(max(box,1),PuzzleProgress.maximumBox)-1])
+            next.stability=days
+            next.scheduledDays=days
+        }
+        next.state=progress.countsAsSolved ? (progress.review ? .relearning : .review) : .learning
+        next.reps=progress.attempts
+        next.lapses=progress.review ? 1 : 0
+        next.lastReviewAt=last
+        next.dueAt=progress.dueAt ?? (progress.review ? now : last.addingTimeInterval(next.scheduledDays*86_400))
+        return next
+    }
+}

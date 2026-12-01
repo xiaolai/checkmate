@@ -1,5 +1,6 @@
 import CheckmateAssets
 import CheckmateDomain
+import CheckmateRules
 import CheckmateSupport
 import Foundation
 import Combine
@@ -32,6 +33,29 @@ public struct ReviewMoment:Codable,Identifiable {public let id:Int,expectationLo
     public func exportedAnalysis(_ document:GameDocument)->(evaluations:[Int:AnalysisScore],grades:[Int:MoveGrade]) {
         guard fairness.engineHelpAllowed,batchDocument==document.id else{return ([:],[:])}
         return (evaluations,Dictionary(uniqueKeysWithValues:document.nodes.indices.dropFirst().compactMap{node in grade(node).map{(node,$0)}}))
+    }
+    /// Yesterday's Moment from this game's finished analysis: none while engine help is off (D8), and none from another
+    /// game's analysis.
+    public func yesterdaysMoment(_ document:GameDocument,learnerSide:String,finishedAt:Date,calendar:Calendar = .current)throws -> YesterdayMoment? {
+        guard fairness.engineHelpAllowed,batchDocument==document.id else{return nil}
+        return try Self.extractBiggestSwing(from:document,evaluations:evaluations,losses:losses,learnerSide:learnerSide,bestMoves:bestMoves,finishedAt:finishedAt,calendar:calendar)
+    }
+    /// The learner's single costliest mainline move: of the moves `learnerSide` played that were evaluated, gave up at
+    /// least `YesterdayMoment.minimumSwing` and have the engine's choice in the position before them (`bestMoves`, by
+    /// parent node), the one that gave up the most; an earlier move wins a tie. Nil when no move qualifies. It is
+    /// offered the morning after `finishedAt`. Throws when the engine's choice is not a legal move there, since the
+    /// analysis then does not belong to this game.
+    public nonisolated static func extractBiggestSwing(from document:GameDocument,evaluations:[Int:AnalysisScore],losses:[Int:Double],learnerSide:String,bestMoves:[Int:String],finishedAt:Date,calendar:Calendar = .current)throws -> YesterdayMoment? {
+        var pick:(node:GameNode,loss:Double,best:String)?
+        for id in document.mainline {
+            let node=document.nodes[id]
+            guard node.side==learnerSide,evaluations[id] != nil,let loss=losses[id],loss>=YesterdayMoment.minimumSwing,let parent=node.parent,let best=bestMoves[parent],best != node.uci else{continue}
+            if pick.map({loss>$0.loss}) ?? true {pick=(node,loss,best)}
+        }
+        guard let pick,let played=pick.node.san,let parent=pick.node.parent else{return nil}
+        let bestSan=try document.rules(at:parent).move(uci:pick.best).san
+        let gameID=document.id.uuidString
+        return YesterdayMoment(id:YesterdayMoment.identifier(sourceGameId:gameID,moveNumber:pick.node.fullmove,side:pick.node.side),sourceGameId:gameID,moveNumber:pick.node.fullmove,side:pick.node.side,fenBefore:pick.node.beforeFEN,playedSan:played,bestSan:bestSan,bestUci:pick.best,wdlLoss:pick.loss,scheduledFor:YesterdayMoment.nextMorning(after:finishedAt,calendar:calendar))
     }
     /// The threads and hash each review search asks for (R-5).
     public var resources=EngineResources.review()

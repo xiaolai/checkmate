@@ -69,3 +69,96 @@ final class ProgressMigrationTests:XCTestCase {
         for id in ids.union(MiniGameKind.allCases.map(\.rawValue)) {XCTAssertNil(ProgressMigration.lessons[ProgressMigration.digest(id)],id);XCTAssertNil(ProgressMigration.miniGames[ProgressMigration.digest(id)],id)}
     }
 }
+
+/// The unified FSRS queue: every kind of earlier progress gets one card, losslessly and idempotently, and only stable
+/// positions count as positions the learner owns.
+final class UnifiedProgressMigrationTests:XCTestCase {
+    private var calendar:Calendar {var c=Calendar(identifier:.gregorian);c.timeZone=TimeZone(identifier:"UTC")!;return c}
+    private func day(_ n:Int)->Date {calendar.date(from:DateComponents(year:2026,month:3,day:n,hour:10))!}
+
+    /// Course, puzzle ladder, mini-game, and Woodpecker progress of one learner.
+    private func legacy()->LegacyProgress {
+        var course=CourseProgress()
+        course.completed=["intro","pawn"];course.practised=["pawn","rook"];course.unaided=["pawn"]
+        course.exercises=["rook":ExerciseProgress(firstTry:false,hints:1),"knight":ExerciseProgress(firstTry:true,hints:0)]
+        var owned=PuzzleProgress();owned.record(correct:true,at:day(1),calendar:calendar);owned.record(correct:true,at:day(4),calendar:calendar)
+        var missed=PuzzleProgress();missed.record(correct:false,at:day(2),calendar:calendar)
+        var record=MiniGameRecord();record.levels=["1":MiniGameTally(wins:3,draws:0,losses:1),"2":MiniGameTally()]
+        let round=WoodpeckerRoundRecord(id:"r1",cycleId:"c1",roundNumber:1,startedAt:day(1))
+        let cycle=WoodpeckerCycle(id:"c1",profileId:"p",packId:"pack",title:"Pack",puzzleIds:[307,308,309],targetSecondsPerPuzzle:5,createdAt:day(1),completedAt:nil,rounds:[round])
+        let attempts=[
+            WoodpeckerAttempt(id:"a1",roundId:"r1",puzzleId:307,elapsedMs:2_000,firstTry:true,hintsUsed:0,completedAt:day(1)),
+            WoodpeckerAttempt(id:"a2",roundId:"r1",puzzleId:307,elapsedMs:1_500,firstTry:true,hintsUsed:0,completedAt:day(3)),
+            WoodpeckerAttempt(id:"a3",roundId:"r1",puzzleId:308,elapsedMs:9_000,firstTry:false,hintsUsed:1,completedAt:day(2)),
+        ]
+        return LegacyProgress(course:course,puzzles:["course:pawn:1":owned,"course:pawn:2":missed],miniGameRecords:["pawn-duel":record],woodpeckerCycles:[cycle],woodpeckerAttempts:attempts)
+    }
+
+    func testEveryPieceOfProgressGetsOneCardAndASecondRunAddsNothing()throws {
+        let progress=legacy(),now=day(5)
+        let cards=ProgressMigration.unifiedCards(from:progress,existing:[],profileId:"p",at:now)
+        XCTAssertEqual(Set(cards.map(\.id)),[
+            "microDrill:lesson:intro","microDrill:lesson:pawn","microDrill:lesson:rook","microDrill:lesson:knight",
+            "microDrill:puzzle:course:pawn:1","microDrill:puzzle:course:pawn:2","microDrill:minigame:pawn-duel@1",
+            "polgar:307","polgar:308",
+        ],"a mini-game level never played gets no card; a Woodpecker puzzle never attempted is not progress")
+        XCTAssertEqual(cards.count,progress.references.count)
+        XCTAssertEqual(ProgressMigration.unaccounted(progress,cards:cards),[])
+        XCTAssertTrue(cards.allSatisfy {$0.profileId=="p"})
+        XCTAssertEqual(ProgressMigration.unifiedCards(from:progress,existing:cards,profileId:"p",at:day(9)),[],"idempotent: a second run adds nothing")
+
+        let byID=Dictionary(uniqueKeysWithValues:cards.map {($0.id,$0)})
+        let ladder=try XCTUnwrap(byID["microDrill:puzzle:course:pawn:1"])
+        XCTAssertEqual(ladder.state,.review);XCTAssertEqual(ladder.stability,7);XCTAssertEqual(ladder.reps,2);XCTAssertEqual(ladder.lapses,0)
+        XCTAssertEqual(ladder.dueAt,progress.puzzles["course:pawn:1"]?.dueAt,"the ladder's own due day carries over")
+        XCTAssertEqual(byID["microDrill:puzzle:course:pawn:2"]?.state,.learning)
+        let game=try XCTUnwrap(byID["microDrill:minigame:pawn-duel@1"])
+        XCTAssertEqual(game.reps,4);XCTAssertEqual(game.lapses,1)
+        let woodpecker=try XCTUnwrap(byID["polgar:307"])
+        XCTAssertEqual(woodpecker.reps,2);XCTAssertEqual(woodpecker.lastReviewAt,day(3),"attempts replay in time order")
+        XCTAssertEqual(byID["polgar:308"]?.state,.learning)
+        XCTAssertEqual(byID["microDrill:lesson:rook"]?.difficulty ?? 0,FSRSScheduler.review(FSRSCard(id:"x",profileId:"p",sourceType:.microDrill,sourceRef:"x"),rating:.hard,at:now).difficulty,accuracy:1e-9,"a lesson practised only with help is rated hard")
+
+        XCTAssertEqual(FSRSScheduler.ownedPositionsCount(in:cards),2,"the box-3 puzzle and the fast Woodpecker puzzle; lessons and mini-games are not positions")
+    }
+
+    func testAnExistingCardKeepsItsHistory() {
+        let kept=FSRSCard(id:"polgar:307",profileId:"p",sourceType:.polgar,sourceRef:"307",state:.relearning,stability:1.25,difficulty:7,reps:9,lapses:3,dueAt:day(6))
+        let cards=ProgressMigration.unifiedCards(from:legacy(),existing:[kept],profileId:"p",at:day(5))
+        XCTAssertFalse(cards.contains {$0.id=="polgar:307"},"a card drilled since keeps its own history")
+        XCTAssertEqual(ProgressMigration.unaccounted(legacy(),cards:cards+[kept]),[])
+        XCTAssertEqual(ProgressMigration.unaccounted(legacy(),cards:cards),["polgar:307"],"the audit names what has no card")
+    }
+
+    func testReferencesRoundTripThroughTheirCards() {
+        let refs:[UnifiedProgressRef]=[.lesson("fork"),.coursePuzzle("course:fork:1"),.miniGame(kind:"pawn-duel",level:"2"),.polgarPuzzle(42),.moment("game#14w")]
+        for ref in refs {
+            let card=FSRSCard(id:ref.cardID,profileId:"p",sourceType:ref.sourceType,sourceRef:ref.sourceRef)
+            XCTAssertEqual(UnifiedProgressRef(card:card),ref)
+        }
+        XCTAssertEqual(refs.map(\.isPosition),[false,true,false,true,true])
+        XCTAssertNil(UnifiedProgressRef(sourceType:.errorCard,sourceRef:"err1"),"a cabinet error card keeps its own meaning")
+        XCTAssertNil(UnifiedProgressRef(sourceType:.microDrill,sourceRef:"island1-01"),"a micro-drill keeps its own meaning")
+        XCTAssertNil(UnifiedProgressRef(sourceType:.openingNode,sourceRef:"op1"))
+        XCTAssertNil(UnifiedProgressRef(sourceType:.microDrill,sourceRef:"minigame:pawn-duel@"))
+    }
+
+    func testOwnershipNeedsReviewStateARepAndAWeekOfStability() {
+        func card(_ state:FSRSState,stability:Double,reps:Int)->FSRSCard {FSRSCard(id:"polgar:1",profileId:"p",sourceType:.polgar,sourceRef:"1",state:state,stability:stability,reps:reps)}
+        XCTAssertEqual(FSRSScheduler.ownedStabilityDays,7)
+        XCTAssertTrue(FSRSScheduler.isPositionOwned(card(.review,stability:7,reps:1)))
+        XCTAssertFalse(FSRSScheduler.isPositionOwned(card(.review,stability:6.99,reps:1)))
+        XCTAssertFalse(FSRSScheduler.isPositionOwned(card(.review,stability:30,reps:0)))
+        XCTAssertFalse(FSRSScheduler.isPositionOwned(card(.relearning,stability:30,reps:4)))
+        let fresh=FSRSCard(id:"polgar:2",profileId:"p",sourceType:.polgar,sourceRef:"2")
+        XCTAssertTrue(FSRSScheduler.isPositionOwned(FSRSScheduler.review(fresh,rating:.easy,at:day(1))),"a clean first solve is owned")
+        XCTAssertFalse(FSRSScheduler.isPositionOwned(FSRSScheduler.review(fresh,rating:.good,at:day(1))))
+    }
+
+    func testTheDailyQueueHoldsTenByDefaultAndNeverMoreThanFifteen() {
+        let due=(0..<40).map {FSRSCard(id:"polgar:\($0)",profileId:"p",sourceType:.polgar,sourceRef:"\($0)",dueAt:day(1))}
+        XCTAssertEqual(FSRSScheduler.defaultDailyReviewCap,10)
+        XCTAssertEqual(FSRSScheduler.dueQueue(from:due,asOf:day(2)).count,10)
+        XCTAssertEqual(FSRSScheduler.dueQueue(from:due,asOf:day(2),dailyCap:40).count,FSRSScheduler.maximumDailyReviewCap)
+    }
+}
