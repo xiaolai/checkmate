@@ -740,25 +740,27 @@ enum PlaySideChoice:String,CaseIterable,Identifiable,Sendable {
     private let session:GameSession
     private let learnerStore:LearnerStore?
     private var activeProfile:LearnerProfile?
-    private let onBeforeStart:(()->Void)?
+    private let onBeforeStart:(()->Bool)?
     private let onStarted:((Int,String)->Void)?
 
     convenience init(model:NativeModel) {
         self.init(
             session:model.session,
-            learnerStore:model.learnerStore,
             activeProfile:model.activeProfile,
             onBeforeStart:{[weak model] in
-                if model?.session.mode != .practice || model?.review.active == true || model?.reviewWorkspace == true {
-                    model?.practice()
-                }
+                guard let model,model.fairness.engineHelpAllowed else{return false}
+                return model.navigate(.practice)
             },
             onStarted:{[weak model] strength,_ in
-                guard let model else {return}
+                guard let model else{return}
                 var updated=model.activeProfile
                 updated.preferences.targetMaiaElo=strength
-                try? model.learnerStore.saveProfile(updated)
-                model.activeProfile=updated
+                do {
+                    try model.learnerStore.saveProfile(updated)
+                    model.activeProfile=updated
+                } catch {
+                    model.storageError=userFacingMessage(error,fallback:NativeModel.progressSaveFailure)
+                }
             }
         )
     }
@@ -767,7 +769,7 @@ enum PlaySideChoice:String,CaseIterable,Identifiable,Sendable {
         session:GameSession,
         learnerStore:LearnerStore?=nil,
         activeProfile:LearnerProfile?=nil,
-        onBeforeStart:(()->Void)?=nil,
+        onBeforeStart:(()->Bool)?=nil,
         onStarted:((Int,String)->Void)?=nil
     ) {
         self.session=session
@@ -810,7 +812,7 @@ enum PlaySideChoice:String,CaseIterable,Identifiable,Sendable {
     }
 
     func startNewGame(coin:()->Bool={Bool.random()}) {
-        onBeforeStart?()
+        guard onBeforeStart?() != false else{return}
         let chosenStrength=mappedStrength
         let side=sideChoice.resolvedSide(coin:coin)
 

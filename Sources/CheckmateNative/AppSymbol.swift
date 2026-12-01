@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import CheckmateCore
 /// Every SF Symbol the app draws, named by what it means (D-18). A raw value may appear once, so the compiler refuses
 /// a second meaning for one symbol; views name the meaning and never a symbol string.
 enum AppSymbol:String,CaseIterable {
@@ -19,6 +20,8 @@ enum AppSymbol:String,CaseIterable {
     case profileSwitch="chevron.up.chevron.down",addProfile="plus.circle.fill",starFilled="star.fill",starOutline="star"
     case trackToday="sun.max.fill",trackIslands="sparkles",trackVision="eye.fill",trackMiniatures="flame.fill",trackEndgames="crown.fill",trackOpenings="book.fill",trackSparring="figure.fencing",trackCabinet="tray.full.fill",trackDiagnostics="chart.xyaxis.line"
     case microBack="chevron.left",microStalemate="hands.clap.fill",microNext="arrow.right.circle.fill"
+    case avatarStar="star.circle.fill",avatarRocket="paperplane.circle.fill",avatarOwl="bird.circle.fill",avatarShield="shield.lefthalf.filled",avatarFlame="flame.circle.fill",avatarLeaf="leaf.circle.fill",avatarBolt="bolt.circle.fill"
+    static func avatar(_ avatar:LearnerAvatar)->AppSymbol {AppSymbol(rawValue:avatar.symbolName) ?? .avatarStar}
     var image:Image {Image(systemName:rawValue)}
     func nsImage(_ description:String?=nil)->NSImage? {NSImage(systemSymbolName:rawValue,accessibilityDescription:description)}
 }

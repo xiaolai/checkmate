@@ -20,6 +20,21 @@ import CheckmateCore
         model.openReview(try PGNImporter.parse(Data("1. e4 e5 *".utf8))[0],draft:true);try model.review.select(1);try model.review.beginBranch();try model.review.playBranch("c7c5")
     }
 
+    func testPlaySheetHonorsCancelWhenLeavingADraft()throws {
+        let model=try NativeModel();defer{model.shutdown()}
+        try draftWithIdea(model)
+        let fen=model.session.rules.fen,settings=model.session.state.settings
+        model.askAboutDraft={_ in .cancel}
+        model.openPlaySheet()
+        let play=try XCTUnwrap(model.playSheet)
+        play.setStrength(900)
+        play.startNewGame()
+        XCTAssertTrue(model.review.active)
+        XCTAssertEqual(model.review.branch?.moves,["c7c5"])
+        XCTAssertEqual(model.session.rules.fen,fen)
+        XCTAssertEqual(model.session.state.settings.opponentElo,settings.opponentElo)
+    }
+
     /// Continue opens the next lesson from its start, even when that lesson has a saved position further on.
     func testContinueOpensTheNextLessonFromItsStart()throws {
         let model=try NativeModel();defer{model.shutdown()}
