@@ -21,7 +21,7 @@ enum LaunchRecoveryChoice:CaseIterable {case startFresh,restoreBackup,export,qui
 struct Metrics {
     static let promotionIconSize:CGFloat=24
     /// The lesson and review progress line: the system accent at a height that reads as progress (D-26).
-    static let playbackLineHeight:CGFloat=4,turnIndicatorSize:CGFloat=12,turnIndicatorOutline:CGFloat=1
+    static let captionStripHeight:CGFloat=42,playbackLineHeight:CGFloat=4,turnIndicatorSize:CGFloat=12,turnIndicatorOutline:CGFloat=1
     static let core:CGFloat=780,minimum:CGFloat=600,minimumFitted:CGFloat=320,left:CGFloat=216,right:CGFloat=320,header:CGFloat=52
     static let practiceIndent:CGFloat=16
     static let lessonInspectionMinimum:CGFloat=120,lessonInspectionMaximum:CGFloat=220

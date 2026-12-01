@@ -37,7 +37,7 @@ import CheckmateCore
     // D-3, D-7, R-14, R-15: File holds the documents and the progress items; Close (⌘W) lives here, not in Window.
     func testFileHoldsCloseExportShareRecentsAndProgress()throws {try withMenus{_,_,_ in
         let titles=try XCTUnwrap(top("File")).items.filter{!$0.isSeparatorItem}.map(\.title)
-        XCTAssertEqual(titles,["Open…","Open Recent","Paste PGN or FEN","Close","Save Review","Export…","Share","Review Current Game","Review Previous Game","Import Progress…","Export Progress…","Show Backups…"])
+        XCTAssertEqual(titles,["Play a Friend Nearby…","Open…","Open Recent","Paste PGN or FEN","Close","Save Review","Export…","Share","Review Current Game","Review Previous Game","Import Progress…","Export Progress…","Show Backups…"])
         let close=try XCTUnwrap(item("Close",in:"File"));XCTAssertEqual(close.action,#selector(NSWindow.performClose(_:)));XCTAssertEqual(close.keyEquivalent,"w");XCTAssertEqual(modifiers(close),.command)
         let export=try XCTUnwrap(item("Export…",in:"File"));XCTAssertEqual(export.keyEquivalent,"e");XCTAssertEqual(modifiers(export),[.command,.shift])
         XCTAssertNotNil(item("Open Recent",in:"File")?.submenu)
@@ -63,6 +63,13 @@ import CheckmateCore
         let sidebar=try XCTUnwrap(top("View")?.items.first{$0.action == #selector(NSSplitViewController.toggleSidebar(_:))});XCTAssertEqual(sidebar.keyEquivalent,"s");XCTAssertEqual(modifiers(sidebar),[.command,.control])
         let details=try XCTUnwrap(top("View")?.items.first{$0.action == #selector(NSSplitViewController.toggleInspector(_:))});XCTAssertEqual(details.keyEquivalent,"i");XCTAssertEqual(modifiers(details),[.command,.option])
         let full=try XCTUnwrap(item("Enter Full Screen",in:"View"));XCTAssertEqual(full.action,#selector(NSWindow.toggleFullScreen(_:)));XCTAssertEqual(full.keyEquivalent,"f");XCTAssertEqual(modifiers(full),[.command,.control])
+        let palette=try XCTUnwrap(item("Command Palette",in:"View"))
+        XCTAssertEqual(palette.action,#selector(AppDelegate.openCommandPalette))
+        XCTAssertEqual(palette.keyEquivalent,"k");XCTAssertEqual(modifiers(palette),.command)
+        let newGame=try XCTUnwrap(item(UnifiedVerb.newGame.title,in:"Game"))
+        XCTAssertEqual(newGame.keyEquivalent,UnifiedVerb.newGame.keyEquivalent);XCTAssertEqual(modifiers(newGame),.command)
+        let takeBack=try XCTUnwrap(top("Edit")?.items.first{$0.action==NSSelectorFromString("undo:")})
+        XCTAssertEqual(takeBack.keyEquivalent,UnifiedVerb.takeBack.keyEquivalent);XCTAssertEqual(modifiers(takeBack),.command)
         func chord(_ item:NSMenuItem)->String {let key=item.keyEquivalent,shift=key != key.lowercased();return "\(item.keyEquivalentModifierMask.union(shift ? .shift:[]).intersection(.deviceIndependentFlagsMask).rawValue)-\(key.lowercased())"}
         let chords=items(NSApp.mainMenu).filter{!$0.keyEquivalent.isEmpty}.map(chord)
         XCTAssertEqual(chords.count,Set(chords).count,"a chord is used twice: \(chords.sorted())")

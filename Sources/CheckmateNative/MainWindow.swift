@@ -62,8 +62,9 @@ final class BoardTitleView:NSView {
     private(set) var controlsHeight:NSLayoutConstraint!
     /// Where the bar last laid out each control and its status, in the bar's coordinates (layout acceptance).
     private(set) var barFrames:[String:CGRect]=[:]
-    var sidebarItem:NSSplitViewItem!,boardItem:NSSplitViewItem!,inspectorItem:NSSplitViewItem!,controls:NSHostingView<TransportContent>!,welcome:NSHostingView<WelcomeContent>!,puzzles:NSHostingView<PuzzleLibraryContent>!
-    private var playbackLineView:NSView?
+    var sidebarItem:NSSplitViewItem!,boardItem:NSSplitViewItem!,inspectorItem:NSSplitViewItem!,controls:NSHostingView<TransportContent>!,placeView:NSHostingView<PlacePageContent>!,puzzles:NSHostingView<PuzzleLibraryContent>!
+    private(set) var playbackLineView:NSHostingView<LessonProgressContent>?
+    private var playbackHeight:NSLayoutConstraint!
     private(set) var reviewWorkspaceView:NSHostingView<ReviewWorkspaceContent>!
     private var workspaceAboveControls:NSLayoutConstraint!,workspaceFill:NSLayoutConstraint!
     private(set) var trainingLibraryView:NSHostingView<TrainingLibraryHost>!
@@ -96,7 +97,7 @@ final class BoardTitleView:NSView {
     init(model:NativeModel){self.model=model
         let w=BoardWindow(contentRect:NSRect(x:0,y:0,width:Metrics.core,height:Metrics.core),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         super.init(window:w);w.title=String(localized:"Checkmate",bundle:.checkmate);w.isMovableByWindowBackground=true;w.titleVisibility = .hidden;w.titlebarSeparatorStyle = .none;w.titlebarAppearsTransparent=true;w.isReleasedWhenClosed=false;w.isRestorable=false;w.delegate=self;w.autorecalculatesKeyViewLoop=true;w.identifier=NSUserInterfaceItemIdentifier("main");w.collectionBehavior=[.fullScreenPrimary];w.tabbingMode = .disallowed
-        main.view=BackgroundView();navigation=NSHostingController(rootView:SidebarContent(session:model.session,learning:model.learning,model:model,network:model.network));inspector=ToolbarInsetHostingController(rootView:DetailContent(session:model.session,learning:model.learning,model:model,voice:model.voice,relationships:relationships,history:history,inspect:{[weak self] mode in self?.toggleRelationship(mode)}))
+        main.view=BackgroundView();navigation=NSHostingController(rootView:SidebarContent(model:model));inspector=ToolbarInsetHostingController(rootView:DetailContent(session:model.session,learning:model.learning,model:model,voice:model.voice,relationships:relationships,history:history,inspect:{[weak self] mode in self?.toggleRelationship(mode)}))
         split.drawerOpen={[unowned self] in $0 ? desiredLeft:desiredRight};split.toggleDrawer={[unowned self] in $0 ? toggleLeft():toggleRight()}
         _ = split.view;split.splitView.autoresizingMask=[.width,.height];split.splitView.isVertical=true;split.splitView.dividerStyle = .thin
         sidebarItem=NSSplitViewItem(sidebarWithViewController:navigation);boardItem=NSSplitViewItem(viewController:main);inspectorItem=NSSplitViewItem(inspectorWithViewController:inspector)
@@ -115,27 +116,167 @@ final class BoardTitleView:NSView {
     /// Board input and the model's navigation and import callbacks.
     private func installBoardCallbacks(){
         // A lesson or review just opened starts clean, with its guidance showing.
-        let opened={[weak self] in guard let self else{return};self.relationships.dismiss();self.board.cancelAnimation();self.showDetails();self.refresh()}
+        let opened={[weak self] in guard let self else{return};self.relationships.dismiss();self.board.cancelAnimation();self.refresh()}
         model.learning.onLessonOpened=opened;model.onReview=opened
+        model.onFlipBoard={[weak self] in self?.flipBoard()}
+        model.onOpenSettings={[weak self] in self?.showSettings()}
+        board.peekFallbackOption=true
+        board.onPeekHoldStart={[weak self] in self?.beginBoardPeek()}
+        board.onPeekHoldEnd={[weak self] in
+            guard let self,!self.board.isPeekHoldActive else{return}
+            self.endBoardPeek()
+        }
+        board.onSpaceTap={[weak self] in
+            guard let self else{return}
+            if self.model.review.active,self.model.review.branch==nil {
+                self.go(.playPause)
+            } else if self.model.session.mode == .lesson,!self.model.review.active,!self.model.learning.mini {
+                self.controls.rootView.perform(.playPause)
+            } else {self.select(self.board.focus)}
+        }
+        board.onDoubleTapBoard={[weak self] in self?.explainBoard()}
+        model.lessonPeek.objectWillChange.sink {[weak self] in self?.scheduleRefresh()}.store(in:&observations)
         // The review's key model (R-8): ←/→ along the line shown, ↑/↓ between alternatives, Home/End to its ends. Space
         // plays the original game; in an imagined line it chooses the focused square, as Return does.
-        board.reviewKey={[weak self] key in guard let self=self,self.model.review.active else{return false};guard let command=ReviewGo(key:key,imagined:self.model.review.branch != nil) else{return false};self.go(command);return true}
+        board.reviewKey={[weak self] key in guard key != 49,let self=self,self.model.review.active else{return false};guard let command=ReviewGo(key:key,imagined:self.model.review.branch != nil) else{return false};self.go(command);return true}
         board.dropReview={[weak self] data in self?.model.importReviewData(data)};board.dropRejected={[weak self] reason in self?.model.storageError=reason}
         model.review.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         // The evaluation bar and best-move arrow follow the whole-game analysis as it fills in (R-17).
         model.reviewAnalyzer.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.reviewRetry.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         history.choose={[weak self] index in self?.showPracticeMove(index)};history.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
-        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.desiredRight=self.model.session.state.window.right;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
+        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
     }
-    /// The board area: transport, welcome card, puzzle and training libraries, error banner and playback line.
+    private func showBoardCue(_ text:String) {
+        guard !text.isEmpty,!model.reviewWorkspace else{return}
+        // Refresh first so a source change cannot clear the new position's feedback.
+        refresh()
+        let sentence=text.range(of:". ").map{String(text[..<$0.lowerBound])+"."} ?? text
+        board.wrongMoveCaption=(board.focus,sentence)
+    }
+
+    private var heldBoard:Position?
+    private var heldActivity:Activity?
+    private var heldSource:String?
+    private var diagramMove:[String]?
+    private func beginBoardPeek(explanationOnly:Bool=false) {
+        let session=model.session,learning=model.learning
+        guard model.fairness.engineHelpAllowed,!board.isHidden,!model.reviewWorkspace,
+              session.mode != .network,shownHistoryPly==nil,!model.reviewRetry.hidesAnswer,
+              !session.peekSnapshot.isActive,!model.lessonPeek.snapshot.isActive else{return}
+        diagramMove=nil
+        do {
+            if session.mode == .practice,!model.review.active {
+                try session.beginPeek(authoredLine:explanationOnly ? []:nil)
+            } else {
+                let side:String
+                let fen:String
+                var line:[String]?
+                var engine:(any EngineService)?
+                if let reviewFen=model.review.displayFEN,model.review.active {
+                    fen=reviewFen
+                    side=model.review.displayRules?.turn ?? "w"
+                    engine=session.engine
+                    model.review.pause()
+                } else if learning.attemptStep {
+                    fen=learning.attempt.rules.fen
+                    side="w"
+                    engine=session.engine
+                } else {
+                    // A teaching diagram can omit kings. Its authored move still illustrates the gesture.
+                    if session.mode == .lesson,learning.playing {learning.pauseNarration()}
+                    let moves=learning.activePuzzle?.exercise.kind=="move"
+                        ? learning.activePuzzle?.exercise.referenceAnswer:board.arrows.first
+                    side=moves?.first.flatMap{board.position[$0]}.map{String($0.prefix(1))}
+                        ?? model.shownTrainingExercise?.scenario.learner ?? (learning.mini ? learning.miniLearnerSide:"w")
+                    let standardStart=side=="w" && board.position==Onboarding.FirstMove.startingPieces
+                    fen=standardStart ? NetworkStart.standard:Self.diagramFEN(board.position,side:side)
+                    if let moves,moves.count==2,board.position[moves[0]] != nil {
+                        if board.position.values.contains("wk"),board.position.values.contains("bk") {
+                            line=[moves.joined()]
+                        } else if !explanationOnly {
+                            diagramMove=moves
+                        }
+                    } else if standardStart,session.mode == .lesson,!learning.mini {
+                        engine=session.engine
+                    }
+                }
+                try model.lessonPeek.beginPeek(fen:fen,learnerSide:side,authoredLine:explanationOnly ? []:line,engine:engine)
+            }
+            heldBoard=board.position
+            heldSource=board.displaySource
+            heldActivity=session.activity
+            syncPeek()
+        } catch {
+            // Busy, suspended and hypothetical practice positions cannot start a Peek.
+            endBoardPeek()
+        }
+    }
+
+    private static func diagramFEN(_ board:Position,side:String)->String {
+        let ranks=(1...8).reversed().map {rank in
+            var row="",empty=0
+            for file in Onboarding.FirstMove.files {
+                guard let piece=board[file+String(rank)],let kind=piece.last else{empty+=1;continue}
+                if empty>0 {row+=String(empty);empty=0}
+                row+=piece.first=="w" ? kind.uppercased():kind.lowercased()
+            }
+            if empty>0 {row+=String(empty)}
+            return row
+        }
+        return ranks.joined(separator:"/")+" "+side+" - - 0 1"
+    }
+
+    private func endBoardPeek() {
+        heldActivity=nil
+        heldSource=nil
+        diagramMove=nil
+        heldBoard=nil
+        model.session.endPeek()
+        model.lessonPeek.endPeek()
+        syncPeek()
+    }
+
+    private func syncPeek() {
+        let session=model.session
+        let snapshot=session.peekSnapshot.isActive ? session.peekSnapshot:model.lessonPeek.snapshot
+        if snapshot.isActive {
+            guard model.fairness.engineHelpAllowed,!board.isHidden,heldActivity==session.activity,
+                  heldSource==board.displaySource,heldBoard==board.position,shownHistoryPly==nil else{endBoardPeek();return}
+        }
+        board.peekThreats=snapshot.threats.map(\.targetSquare)
+        board.peekThreatRays=snapshot.threats.map{($0.attackerSquare,$0.targetSquare)}
+        var arrows=snapshot.ghostLine.map{[$0.from,$0.to]}
+        if snapshot.isActive,arrows.isEmpty,let diagramMove {arrows=[diagramMove]}
+        board.peekArrows=arrows
+        var pieces=heldBoard ?? [:]
+        board.peekGhostPieces=arrows.compactMap {arrow in
+            guard let piece=pieces.removeValue(forKey:arrow[0]) else{return nil}
+            pieces[arrow[1]]=piece
+            return (piece,arrow[1],BoardOverlay.ghostPieceAlpha)
+        }
+    }
+
+    private func explainBoard() {
+        guard model.fairness.engineHelpAllowed else{return}
+        let alreadyPeeking=model.lessonPeek.snapshot.isActive || model.session.peekSnapshot.isActive
+        if !alreadyPeeking {beginBoardPeek(explanationOnly:true)}
+        let text:String
+        if model.lessonPeek.snapshot.isActive {text=model.lessonPeek.doubleTapExplanation()}
+        else if model.session.peekSnapshot.isActive {text=model.session.doubleTapExplanation()}
+        else{return}
+        if !alreadyPeeking {endBoardPeek()}
+        showBoardCue(text)
+    }
+
+    /// Board, place pages, activity controls and the shared sheet presenter.
     private func buildBoardArea(){
-        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},showDetails:{[weak self] in self?.showDetails()},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));welcome=VisibleHostingView(rootView:WelcomeContent(title:""));puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(learning:model.learning,session:model.session))
+        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(learning:model.learning,session:model.session))
         reviewWorkspaceView=VisibleHostingView(rootView:ReviewWorkspaceContent(model:model))
         // The workspace fills the board area through its constraints; its list would otherwise feed a size back into them
         // that changes with every layout pass (an endless Update Constraints loop).
         reviewWorkspaceView.sizingOptions=[];trainingLibraryView=VisibleHostingView(rootView:TrainingLibraryHost(model:model))
-        for v in [board,controls!,welcome!,puzzles!,reviewWorkspaceView!,trainingLibraryView!] {main.view.addSubview(v);v.translatesAutoresizingMaskIntoConstraints=false}
+        for v in [board,controls!,placeView!,puzzles!,reviewWorkspaceView!,trainingLibraryView!] {main.view.addSubview(v);v.translatesAutoresizingMaskIntoConstraints=false}
         controlsHeight=controls.heightAnchor.constraint(equalToConstant:Metrics.header)
         NSLayoutConstraint.activate([controls.leadingAnchor.constraint(equalTo:main.view.leadingAnchor),controls.trailingAnchor.constraint(equalTo:main.view.trailingAnchor),controls.bottomAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.bottomAnchor),controlsHeight])
         // Errors sit above the board area, which yields its top to the banner while one shows: a banner that
@@ -144,14 +285,15 @@ final class BoardTitleView:NSView {
         main.view.addSubview(banner);banner.translatesAutoresizingMaskIntoConstraints=false
         NSLayoutConstraint.activate([banner.leadingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.leadingAnchor),banner.trailingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.trailingAnchor),banner.topAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.topAnchor)])
         model.$storageError.removeDuplicates().receive(on:RunLoop.main).sink{[weak self] message in guard let self=self else{return};self.errorBanner?.isHidden=message==nil;if let message=message{self.announce(message,on:self.errorBanner)}}.store(in:&observations)
-        let playbackLine=VisibleHostingView(rootView:LessonProgressContent(review:model.review,session:model.session,learning:model.learning))
+        let playbackLine=VisibleHostingView(rootView:LessonProgressContent(model:model,review:model.review,session:model.session,learning:model.learning))
         playbackLineView=playbackLine
         main.view.addSubview(playbackLine);playbackLine.translatesAutoresizingMaskIntoConstraints=false
-        NSLayoutConstraint.activate([playbackLine.leadingAnchor.constraint(equalTo:main.view.leadingAnchor),playbackLine.trailingAnchor.constraint(equalTo:main.view.trailingAnchor),playbackLine.bottomAnchor.constraint(equalTo:main.view.bottomAnchor),playbackLine.heightAnchor.constraint(equalToConstant:Metrics.playbackLineHeight)])
+        playbackHeight=playbackLine.heightAnchor.constraint(equalToConstant:Metrics.playbackLineHeight)
+        NSLayoutConstraint.activate([playbackLine.leadingAnchor.constraint(equalTo:main.view.leadingAnchor),playbackLine.trailingAnchor.constraint(equalTo:main.view.trailingAnchor),playbackLine.bottomAnchor.constraint(equalTo:controls.topAnchor),playbackHeight])
         // The transport is hidden while the workspace shows, so the workspace then runs down to the window's bottom edge
         // instead of keeping the transport's height empty.
         workspaceFill=reviewWorkspaceView.bottomAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.bottomAnchor,constant:-Metrics.smallGap)
-        for v in [board,welcome!,puzzles!,reviewWorkspaceView!,trainingLibraryView!] {let top=v.topAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.topAnchor,constant:Metrics.smallGap);top.priority = .defaultHigh;NSLayoutConstraint.activate([v.leadingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.leadingAnchor,constant:Metrics.padding),v.trailingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.trailingAnchor,constant:-Metrics.padding),top,v.topAnchor.constraint(greaterThanOrEqualTo:banner.bottomAnchor)]);let bottom=v.bottomAnchor.constraint(equalTo:controls.topAnchor,constant:-Metrics.smallGap);bottom.isActive=true;if v===reviewWorkspaceView{workspaceAboveControls=bottom}}
+        for v in [board,placeView!,puzzles!,reviewWorkspaceView!,trainingLibraryView!] {let top=v.topAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.topAnchor,constant:Metrics.smallGap);top.priority = .defaultHigh;NSLayoutConstraint.activate([v.leadingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.leadingAnchor,constant:Metrics.padding),v.trailingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.trailingAnchor,constant:-Metrics.padding),top,v.topAnchor.constraint(greaterThanOrEqualTo:banner.bottomAnchor)]);let bottom=v.bottomAnchor.constraint(equalTo:playbackLine.topAnchor,constant:-Metrics.smallGap);bottom.isActive=true;if v===reviewWorkspaceView{workspaceAboveControls=bottom}}
     }
     /// Model changes refresh the window; moves animate and are announced.
     private func observeModel(){
@@ -171,24 +313,50 @@ final class BoardTitleView:NSView {
         model.voiceHelp.announce={[weak self] text in self?.announce(text)};model.voiceHelp.showSettings={[weak self] category in self?.openSettings(category:category)}
         // D11: the permission help appears only on the two denial signals, and goes once access comes back.
         model.network.$permissionHelp.removeDuplicates().receive(on:RunLoop.main).sink{[weak self] shown in self?.syncPermissionHelp(shown)}.store(in:&observations)
-        // The network place's lobby and game chrome live in the details drawer: open it on arrival, as a lesson or review does.
-        model.session.$activity.removeDuplicates().filter{$0 == .at(.network)}.receive(on:RunLoop.main).sink{[weak self] _ in self?.showDetails()}.store(in:&observations)
-        model.session.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations);model.learning.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
-        // A review read aloud keeps to its sheet: the drawer stays as it is.
-        model.voice.$connection.map{$0 == .ready}.removeDuplicates().filter{$0}.receive(on:RunLoop.main).sink{[weak self] _ in guard let self,self.model.voice.miniReviewSession==nil else{return};self.showDetails()}.store(in:&observations)
-        // These messages are shown only in the details drawer, which starts closed; open it when one appears.
-        model.session.$error.removeDuplicates().compactMap{$0}.receive(on:RunLoop.main).sink{[weak self] _ in self?.showDetails()}.store(in:&observations)
-        model.session.$preview.map{$0?.error}.removeDuplicates().compactMap{$0}.receive(on:RunLoop.main).sink{[weak self] _ in self?.showDetails()}.store(in:&observations)
-        model.learning.$feedback.removeDuplicates().filter{!$0.isEmpty}.receive(on:RunLoop.main).sink{[weak self] _ in guard let self,self.model.learning.activePuzzle != nil else{return};self.showDetails()}.store(in:&observations)
-        // A connection attempt or a live connection that failed shows why in the drawer.
-        model.voice.$connection.removeDuplicates().receive(on:RunLoop.main).sink{[weak self] state in guard case .failed=state else{return};self?.showDetails()}.store(in:&observations)
+        model.session.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.learning.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.session.$error.removeDuplicates().receive(on:RunLoop.main).sink {[weak self] text in
+            guard let self,let text,self.model.session.error==text else{return}
+            self.showBoardCue(text)
+        }.store(in:&observations)
+        model.session.$preview.map{$0?.error}.removeDuplicates().receive(on:RunLoop.main).sink {[weak self] text in
+            guard let self,let text,self.model.session.preview?.error==text else{return}
+            self.showBoardCue(text)
+        }.store(in:&observations)
+        model.session.$message.removeDuplicates().receive(on:RunLoop.main).sink {[weak self] text in
+            guard let self,!self.model.review.active,self.model.session.mode == .practice,
+                  self.model.session.hintStep>0,self.model.session.message==text else{return}
+            self.showBoardCue(text)
+        }.store(in:&observations)
+        let attemptCue={ [weak model] ()->String? in
+            guard let model,!model.review.active,model.learning.attemptStep,let attempt=model.learning.attempt else{return nil}
+            return attempt.notice ?? attempt.hints.last ?? attempt.judgement?.feedback
+        }
+        model.learning.$frame.map{_ in attemptCue()}.removeDuplicates().receive(on:RunLoop.main).sink { [weak self] text in
+            guard let text,attemptCue()==text else{return}
+            self?.showBoardCue(text)
+        }.store(in:&observations)
+        model.learning.$feedback.removeDuplicates().receive(on:RunLoop.main).sink {[weak self] text in
+            guard let self,!text.isEmpty,self.model.learning.feedback==text,self.model.learning.activePuzzle != nil || self.model.learning.attemptStep else{return}
+            self.showBoardCue(text)
+        }.store(in:&observations)
+        model.voice.$connection.removeDuplicates().receive(on:RunLoop.main).sink {[weak self] state in
+            guard let self,state==self.model.voice.connection,case .failed(let reason)=state else{return}
+            self.showBoardCue(reason)
+        }.store(in:&observations)
         let undone=model.session.onUndo;model.session.onUndo={[weak self] in undone?();self?.board.cancelAnimation()}
         let sound=model.session.onMove;model.session.onMove={[weak self] move in sound?(move);guard let self=self else{return};self.board.animate(move,duration:Double(self.model.session.state.settings.pieceDuration)/1000);self.announce(move)}
         let miniSound=model.learning.onMiniMove;model.learning.onMiniMove={[weak self] move in miniSound?(move);guard let self else{return};self.board.animate(move,landing:self.model.learning.miniGame?.board,duration:Double(self.model.session.state.settings.pieceDuration)/1000);if self.model.learning.miniGame?.computer==true,move.color != self.model.learning.miniLearnerSide{self.announce(String(localized:"The computer played \(move.san).",bundle:.checkmate))}}
         let attemptSound=model.learning.onAttemptMove;model.learning.onAttemptMove={[weak self] move in attemptSound?(move);guard let self else{return};self.board.animate(move,landing:self.model.learning.attempt.board,duration:Double(self.model.session.state.settings.pieceDuration)/1000);self.announce(self.attemptAnnouncement(for:move))}
         let trainingSound=model.training?.onMove;model.training?.onMove={[weak self] move in trainingSound?(move);guard let self else{return};self.board.animate(move,duration:Double(self.model.session.state.settings.pieceDuration)/1000);self.announce(self.trainingAnnouncement(for:move))}
-        // A training exercise's feedback and hints are shown in the details drawer, as a puzzle's are: open it when one appears.
-        if let training=model.training{training.$exercise.map{$0?.feedback ?? ""}.removeDuplicates().merge(with:training.$exercise.map{$0?.hintText ?? ""}.removeDuplicates()).filter{!$0.isEmpty}.receive(on:RunLoop.main).sink{[weak self] _ in guard let self,self.model.shownTrainingExercise != nil else{return};self.showDetails()}.store(in:&observations)}
+        if let training=model.training {
+            training.$exercise.map { $0.map { $0.hintText ?? $0.feedback } ?? "" }
+                .removeDuplicates().receive(on:RunLoop.main).sink {[weak self] text in
+                    guard let self,!text.isEmpty,let exercise=self.model.shownTrainingExercise,
+                          text==(exercise.hintText ?? exercise.feedback) else{return}
+                    self.showBoardCue(text)
+                }.store(in:&observations)
+        }
         let attemptReset=model.learning.onAttemptReset;model.learning.onAttemptReset={[weak self] in attemptReset?();self?.board.cancelAnimation()}
         board.refusedDrop={[weak self] from,to in guard let self,self.model.learning.attemptStep,!self.model.review.active else{return};self.model.learning.attempt.refused(from:from,to:to)}
         let miniReset=model.learning.onMiniReset;model.learning.onMiniReset={[weak self] in miniReset?();self?.board.cancelAnimation()}
@@ -242,9 +410,9 @@ final class BoardTitleView:NSView {
     /// VoiceOver (D-10); the title bar stays hidden, so the centred label is the only one drawn.
     private func setTitle(_ title:String,subtitle:String=""){titleView.label.stringValue=Self.boardLabel(title:title,subtitle:subtitle);if window?.title != title{window?.title=title};if window?.subtitle != subtitle{window?.subtitle=subtitle}}
     @objc func toggleLeft(){desiredLeft.toggle();rememberPanes();animateDrawers()}
-    @objc func toggleRight(){desiredRight.toggle();rememberPanes();animateDrawers()}
+    @objc func toggleRight(){desiredRight.toggle();rememberPanes();animateDrawers();refresh()}
     private func rememberPanes(){model.session.state.window.left=desiredLeft;model.session.state.window.right=desiredRight;model.session.emit(semantic:false,save:true)}
-    func showDetails(){if !desiredRight{desiredRight=true;rememberPanes();animateDrawers()}}
+
     func animateDrawers(){
         guard !animating,!fullscreenTransition,let window=window else{return}
         let changeLeft=sidebarItem.isCollapsed==desiredLeft,changeRight=inspectorItem.isCollapsed==desiredRight
@@ -281,6 +449,7 @@ final class BoardTitleView:NSView {
 
     @objc func selectTab(){model.session.selectPresentation(titleView.tabs.selectedSegment==1)}
     func select(_ sq:String){
+        guard !model.reviewWorkspace,!model.session.peekSnapshot.isActive,!model.lessonPeek.snapshot.isActive else{return}
         if model.review.active,model.reviewRetry.hidesAnswer{retry(sq);return}
         if model.review.active{if let from=model.review.selected,model.review.displayRules?.moves(from).contains(where:{$0.to==sq && $0.promotion != nil})==true{let shown=reviewPromotionKey;showPromotionMenu(at:sq,action:#selector(promoteReview(_:))){ReviewPromotion(from:from,to:sq,piece:$0,shown:shown)};return};do{try model.review.selectSquare(sq)}catch{showError(error)};refresh();return}
 
@@ -374,7 +543,7 @@ final class BoardTitleView:NSView {
     struct PracticePromotion {let from:String,to:String,piece:String,game:(generation:Int,position:Int,history:[String])}
     /// The menu's run loop lets an agent replace the game meanwhile; an identical position in another game is not this one.
     @objc func promote(_ item:NSMenuItem){guard let choice=item.representedObject as? PracticePromotion,stillShowing(choice.game,exactly:true) else{refresh();return};do{try model.session.playWhite(from:choice.from,to:choice.to,promotion:choice.piece)}catch{showError(error)};refresh()}
-    func toggleRelationship(_ mode:RelationshipMode){guard !model.review.active,!model.reviewWorkspace,model.session.mode != .network || model.network.inspectable,model.shownTrainingExercise==nil,let selected=board.selected,board.position[selected] != nil else{return};relationships.toggle(mode,selected:selected);refresh();if relationships.mode != nil{showDetails()}}
+    func toggleRelationship(_ mode:RelationshipMode){guard !model.review.active,!model.reviewWorkspace,model.session.mode != .network || model.network.inspectable,model.shownTrainingExercise==nil,let selected=board.selected,board.position[selected] != nil else{return};relationships.toggle(mode,selected:selected);refresh()}
     @objc func showProtection(){toggleRelationship(.protected)}
     @objc func showAttacks(){toggleRelationship(.attacked)}
     @objc func dismissInspection(){relationships.dismiss();refresh()}
@@ -410,7 +579,7 @@ final class BoardTitleView:NSView {
     private func announceLesson(){announce(String(localized:"Now in \(model.learning.localizedTitle(index:model.learning.lessonIndex)).",bundle:.checkmate))}
     func announce(_ text:String,on element:Any?=nil){NSAccessibility.post(element:element ?? board as Any,notification:.announcementRequested,userInfo:[.announcement:text,.priority:NSAccessibilityPriorityLevel.high.rawValue])}
     private func scheduleRefresh(){if refreshScheduled{return};refreshScheduled=true;DispatchQueue.main.async{[weak self] in self?.refresh()}}
-    func refresh(){refreshScheduled=false;syncDrawerToggles();syncMenus();let s=model.session,l=model.learning
+    func refresh(){refreshScheduled=false;defer{syncPeek()};syncDrawerToggles();syncMenus();let s=model.session,l=model.learning
         // The learner's own side sits nearest them in practice, training and a review of their own game; lessons and
         // other reviews keep White at the bottom. Flip Board turns what is shown over until something else is (B-6);
         // the network game keeps its own flip. A mini-game played from Black against the computer puts Black nearest.
@@ -421,14 +590,18 @@ final class BoardTitleView:NSView {
         board.evaluation=model.review.active && !model.reviewWorkspace ? model.review.evaluationShare:nil
         // The same score in words: nil with the bar, and nil while engine help is withheld (shownScore is then nil).
         board.evaluationLabel=board.evaluation==nil ? nil:model.review.shownScore.flatMap(ReviewFormat.evaluationLabel)
-        reviewWorkspaceView.isHidden = !model.reviewWorkspace;controls.isHidden=model.reviewWorkspace;if workspaceFill.isActive != model.reviewWorkspace{workspaceAboveControls.isActive=false;workspaceFill.isActive=model.reviewWorkspace;workspaceAboveControls.isActive = !model.reviewWorkspace}
-playbackLineView?.isHidden=model.reviewWorkspace
+        let showsCaption = !model.reviewWorkspace && !model.review.active && (s.mode == .lesson && !l.mini || s.mode == .practice && model.restoreResumePending)
+        let stripHeight=showsCaption ? Metrics.captionStripHeight:Metrics.playbackLineHeight
+        if playbackHeight.constant != stripHeight {playbackHeight.constant=stripHeight}
+        placeView.isHidden=model.placePage == nil && !showsNetworkLobby
+        reviewWorkspaceView.isHidden = !model.reviewWorkspace || model.placePage != nil;controls.isHidden=model.reviewWorkspace;if workspaceFill.isActive != model.reviewWorkspace{workspaceAboveControls.isActive=false;workspaceFill.isActive=model.reviewWorkspace;workspaceAboveControls.isActive = !model.reviewWorkspace}
+
         trainingLibraryView.isHidden=true
-        if model.reviewWorkspace{board.isHidden=true;welcome.isHidden=true;puzzles.isHidden=true;setTitle(String(localized:"Game review",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;return}
+        if model.reviewWorkspace{board.isHidden=true;puzzles.isHidden=true;setTitle(model.placePage?.title ?? String(localized:"Game review",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;return}
         board.theme=s.state.settings.boardTheme
         if model.review.active{let review=model.review;applyBoard(reviewPresentation(review));board.relationshipMode=nil;board.relationshipConnectors=[]
             if announcedReviewIdentity != review.identity{announcedReviewIdentity=review.identity;let node=review.document?.nodes[review.nodeID];let announcement=review.branch==nil ? (node?.san).map{String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), \($0)",bundle:.checkmate,comment:"Announced when a review opens: move number, side, move")} ?? String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), starting position",bundle:.checkmate,comment:"Announced when a review opens at the start: move number, side"):String(localized:"Imagined line, move \(review.branchPly)",bundle:.checkmate);announce(announcement)}
-            board.isHidden=false;puzzles.isHidden=true;welcome.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
+            board.isHidden=false;puzzles.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
 
         // An exercise's own presentation replaces the activity's before relationships read the selection; it offers no inspection.
         var shown=s.mode == .network ? networkPresentation():model.shownTrainingExercise.map(trainingPresentation) ?? activityPresentation()
@@ -442,10 +615,11 @@ playbackLineView?.isHidden=model.reviewWorkspace
         board.relationshipMode=relationships.report?.mode
         board.relationshipConnectors=relationships.report?.relations.map{RelationshipConnector(source:$0.square,target:relationships.report!.square,limited:$0.limited)} ?? []
         board.needsDisplay=true
-        let library=s.mode == .puzzles && l.activePuzzle==nil,titlecard=s.mode == .lesson && l.frame.board==nil
+        let library=s.mode == .puzzles && l.activePuzzle==nil
         let trainingLibrary=model.training != nil && s.activity.place == .trainingLibrary
-        board.isHidden=library || titlecard || trainingLibrary;puzzles.isHidden = !library;welcome.isHidden = !titlecard;trainingLibraryView.isHidden = !trainingLibrary
-        if titlecard {welcome.rootView=WelcomeContent(title:l.localizedStepTitle(index:l.lessonIndex,step:l.step))}
+        board.isHidden=library || trainingLibrary || showsNetworkLobby
+        puzzles.isHidden = !library
+        trainingLibraryView.isHidden = !trainingLibrary
         // A network game's notice follows its title ("Ana vs Ben · You're watching"), so it is seen with the details drawer closed too.
         if s.mode == .network{setTitle(model.network.title,subtitle:model.network.notice ?? "")}
         else if s.mode == .practice{setTitle(String(localized:"Practice",bundle:.checkmate),subtitle:s.humanSide=="b" ? String(localized:"Black vs Stockfish",bundle:.checkmate):String(localized:"White vs Stockfish",bundle:.checkmate))}
@@ -482,8 +656,13 @@ playbackLineView?.isHidden=model.reviewWorkspace
         return p
     }
     /// Practice, a lesson, a puzzle or a mini-game, with a demonstration on top.
+    private var showsNetworkLobby:Bool {model.session.activity == .at(.network) && model.network.part==nil && !desiredRight}
     private func activityPresentation()->BoardPresentation {let s=model.session,l=model.learning,practice=s.mode == .practice
         var p=BoardPresentation(source:"\(s.displayView):\(s.gameGeneration):\(l.miniGame.map{"\($0.kind.rawValue)/\($0.opponentSeed ?? "")"} ?? ""):\(l.attemptStep ? l.attempt.record?.id ?? "":"")",position:s.displayBoard,selected:practice ? s.selected:l.picked.first,destinations:practice ? s.destinations:l.destinations,playable:!practice || s.inspection?.legalNow != false,dropsAnywhere:!practice && !l.mini && l.activePuzzle != nil && l.exercise?.kind=="move",attacked:practice ? s.inspection?.attacks ?? []:[],highlights:s.highlights+s.voiceFocus.map{Highlight(sq:$0,kind:"focus")},arrows:s.arrows)
+        if s.mode == .lesson,!l.mini {
+            p.source+=":"+l.key
+            if l.frame.board==nil {p.position=Onboarding.FirstMove.startingPieces}
+        }
         // The last move is drawn first so the coach's highlights stay visible on top of it, as in review.
         if practice,s.displayView=="game" {p.highlights=Self.moveHighlights(last:s.rules.lastRecord.map{(from:$0.from,to:$0.to)})+p.highlights+Self.moveHighlights(last:nil,check:s.rules)}
         if !practice {p.highlights+=l.frame.hl+l.picked.map{Highlight(sq:$0,kind:"focus")};p.arrows=l.frame.arrows+p.arrows;p.guards=l.frame.guards;p.counts=l.frame.counts ?? [];p.motion=l.frame.motion.map{motion in var landed=motion;if board.shouldReduceMotion{landed.t=1};return landed}}
@@ -518,7 +697,7 @@ playbackLineView?.isHidden=model.reviewWorkspace
         // The network game's own items act on its controller (LAN-play plan D9); in network mode nothing else in the
         // Game or Lesson menu shows (`syncMenus`).
         if let action=item.action,let enabled=Self.networkItemEnabled(action,network:model.session.mode == .network,game:model.network){return enabled}
-        if let enabled=Self.voiceMenuItemEnabled(item,model:model,offered:!model.reviewWorkspace && bar.item(.voiceConnect)?.enabled==true){return enabled}
+        if let enabled=Self.voiceMenuItemEnabled(item,model:model,offered:!model.reviewWorkspace && !model.review.active && (model.session.mode == .practice && model.voice.practiceVoiceUnavailability==nil || model.session.mode == .training && controls.rootView.trainingVoice && model.voice.trainingVoiceUnavailability==nil)){return enabled}
         if let action=item.action,[#selector(lessonPlayPause),#selector(lessonPrevious),#selector(lessonNext),#selector(lessonFromStart),#selector(barHint)].contains(action) {
             let shown=barItem(for:action)
             let fallback=[#selector(lessonPlayPause):String(localized:"Play",bundle:.checkmate,comment:"Verb: start playback of a lesson"),#selector(lessonPrevious):String(localized:"Previous Step",bundle:.checkmate),#selector(lessonNext):String(localized:"Next Step",bundle:.checkmate),#selector(lessonFromStart):String(localized:"Play Step from Start",bundle:.checkmate),#selector(barHint):String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint")][action] ?? item.title
@@ -531,32 +710,28 @@ playbackLineView?.isHidden=model.reviewWorkspace
             }
             return shown?.enabled ?? false
         }
+        if item.action == #selector(newGame){return model.fairness.engineHelpAllowed && !model.review.active && (!model.reviewWorkspace || model.placePage != nil)}
         if item.action == #selector(flipBoard){return !model.reviewWorkspace && !board.isHidden}
         if item.action == #selector(resign){return !model.review.active && model.session.canResign}
         // Edit ▸ Undo follows `NativeModel.undoAction`: right after a deletion it puts the review back; in a review it
         // has nothing else; elsewhere it is the game's take back.
-        if item.action == NSSelectorFromString("undo:"){switch model.undoAction{case .restoreReview:item.title=String(localized:"Undo Delete Review",bundle:.checkmate);return true;case .nothing:item.title=String(localized:"Undo",bundle:.checkmate);return false;case .game:item.title=String(localized:"Undo",bundle:.checkmate)}}
+        if item.action == NSSelectorFromString("undo:"){switch model.undoAction{case .restoreReview:item.title=String(localized:"Undo Delete Review",bundle:.checkmate);return true;case .nothing:item.title=String(localized:"Undo",bundle:.checkmate);return false;case .game:item.title=UnifiedVerb.takeBack.title}}
         if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:"),!model.review.active,!model.reviewWorkspace {
-            if model.learning.attemptStep{if item.action == #selector(undo as () -> Void){item.title=String(localized:"Undo Turn",bundle:.checkmate)};return model.learning.attempt.hasMoves}
+            if model.learning.attemptStep{if item.action == #selector(undo as () -> Void){item.title=UnifiedVerb.takeBack.title};return model.learning.attempt.hasMoves}
             if let exercise=model.shownTrainingExercise{return model.training.map{ControlBarModel.canTakeBack($0,exercise)} ?? false}
-            if item.action == #selector(undo as () -> Void){item.title=model.learning.mini ? String(localized:"Undo Turn",bundle:.checkmate):String(localized:"Take Back Move",bundle:.checkmate)}
+            if item.action == #selector(undo as () -> Void){item.title=UnifiedVerb.takeBack.title}
         }
         if [#selector(showProtection),#selector(showAttacks),#selector(dismissInspection)].contains(item.action){if item.action == #selector(dismissInspection){return relationships.mode != nil};item.state=(item.action == #selector(showProtection) && relationships.mode == .protected || item.action == #selector(showAttacks) && relationships.mode == .attacked) ? .on:.off;return !model.review.active && model.shownTrainingExercise==nil && (model.session.mode != .network || model.network.inspectable) && board.selected.flatMap{board.position[$0]} != nil && !board.isHidden};guard [#selector(newGame),#selector(undo as () -> Void),NSSelectorFromString("undo:"),#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action) else{return true};guard !model.review.active,!model.reviewWorkspace else{return false};if model.learning.mini,![#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action){return item.action == #selector(newGame) || model.learning.miniGame?.history.isEmpty == false};guard model.session.mode == .practice else{return false};if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:"){return model.session.canTakeBack};if item.action == #selector(claimDraw){return model.session.claimableDraw != nil};if item.action == #selector(resign){return !model.session.finished && !model.session.rules.history.isEmpty};if item.action == #selector(restorePrevious){return !model.session.state.practice.previousGame.isEmpty};return true}
     @objc func newGame(){
-        guard !model.review.active,!model.reviewWorkspace else{return}
-        if model.learning.mini {
+        guard model.fairness.engineHelpAllowed,!model.review.active,(!model.reviewWorkspace || model.placePage != nil) else{return}
+        if model.learning.mini,!model.reviewWorkspace {
             if model.learning.miniGame?.history.isEmpty != false{model.learning.restartMini();return}
             // The sheet answers for the mini-game it was shown over: one replaced meanwhile (an agent, a restart) is kept.
             let shown=model.learning.miniGame.map{($0.kind,$0.opponentSeed)}
             let alert=NSAlert.destructive(String(localized:"Start a new \(model.learning.miniKind.title) game?",bundle:.checkmate),String(localized:"This replaces the current mini-game.",bundle:.checkmate),action:String(localized:"New Game",bundle:.checkmate));present(alert){[weak self] response in guard response == .alertFirstButtonReturn,let self,self.model.learning.mini,let game=self.model.learning.miniGame,let shown,game.kind==shown.0,game.opponentSeed==shown.1 else{return};self.model.learning.restartMini()};return
         }
-        guard model.session.mode == .practice else{return};let a=NSAlert();a.messageText=String(localized:"Start a new game?",bundle:.checkmate);a.informativeText=model.session.state.practice.previousGame.isEmpty ? String(localized:"Your current game will be available under Restore Previous Game.",bundle:.checkmate):String(localized:"Your current game will be available under Restore Previous Game, replacing the game kept there now.",bundle:.checkmate)
-        let choices=NewGameChoices.view(settings:model.session.state.settings,side:model.session.humanSide);a.accessoryView=choices.view
-        let shown=practiceGame
-        a.addButton(withTitle:String(localized:"New Game",bundle:.checkmate));a.addButton(withTitle:String(localized:"Cancel",bundle:.checkmate));present(a){r in guard r == .alertFirstButtonReturn,self.stillShowing(shown) else{return};self.board.cancelAnimation()
-            var settings=self.model.session.state.settings;let preset=NewGameChoices.strengths[choices.strength.indexOfSelectedItem].tag
-            if settings.opponentPreset != preset{settings.opponentPreset=preset;self.model.session.updateSettings(settings)}
-            self.model.session.newGame(side:NewGameChoices.side(at:choices.side.indexOfSelectedItem){Bool.random()})}}
+        model.openPlaySheet()
+    }
     @objc func claimDraw(){if model.session.mode == .network{model.network.claimDraw();return};guard !model.review.active,model.session.mode == .practice else{return};model.session.claimDraw();refresh()}
     // MARK: The network game's menu items (LAN-play plan D9)
     /// The Game menu's base items in network mode: Resign, Offer Draw, Claim Draw, Flip Board and Leave Game. The only
@@ -681,6 +856,21 @@ playbackLineView?.isHidden=model.reviewWorkspace
         case #selector(barHint):candidates=[.attemptHint,.hint,.trainingHint]
         default:return nil
         }
+        if !model.review.active,!model.reviewWorkspace {
+            if action == #selector(lessonFromStart),model.session.mode == .lesson,!model.learning.mini {
+                return ControlBarItem(action:.stepFromStart,label:String(localized:"Play Step from Start",bundle:.checkmate))
+            }
+            if action == #selector(barHint),model.fairness.engineHelpAllowed {
+                if model.learning.attemptStep {return ControlBarItem(action:.attemptHint,label:String(localized:"Hint",bundle:.checkmate),enabled:model.learning.attempt.learnerToMove)}
+                if model.session.mode == .practice,model.session.displayView=="game",shownHistoryPly==nil {
+                    let session=model.session
+                    return ControlBarItem(action:.hint,label:String(localized:"Hint",bundle:.checkmate),enabled:!session.busy && !session.finished && session.rules.turn==session.humanSide && session.hintStep<2)
+                }
+                if let exercise=model.shownTrainingExercise,let training=model.training {
+                    return ControlBarItem(action:.trainingHint,label:TrainingPanel.hintTitle(exercise),enabled:!TrainingPanel.hintDisabled(exercise,thinking:training.games.thinking))
+                }
+            }
+        }
         // The review library hides the bar and owns the window: nothing reaches the lesson behind it.
         guard !model.reviewWorkspace else{return nil}
         let shown=bar;return candidates.lazy.compactMap{shown.item($0)}.first
@@ -692,7 +882,7 @@ playbackLineView?.isHidden=model.reviewWorkspace
     @objc func lessonFromStart(){performBar(#selector(lessonFromStart))}
     @objc func barHint(){performBar(#selector(barHint))}
     @objc func restorePrevious(){guard !model.review.active,!model.reviewWorkspace else{return};board.cancelAnimation();do{try model.session.restorePrevious()}catch{showError(error)}}
-    func showError(_ error:Error){present(Self.failureAlert(error))}
+    func showError(_ error:Error){showBoardCue(Self.failureMessage(error))}
     /// The board area stays square while the learner resizes, with drawers open or closed: its side follows the edge
     /// dragged most and never exceeds the screen.
     func windowWillResize(_ sender:NSWindow,to frameSize:NSSize)->NSSize {
