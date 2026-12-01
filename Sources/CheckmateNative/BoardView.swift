@@ -205,7 +205,7 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     /// Draggable pieces show an open hand and a piece being dragged a closed hand, so dragging is discoverable.
     func cursor(at point:NSPoint)->NSCursor {if drag != nil{return .closedHand};guard let sq=square(at:point),position[sq] != nil,canDrag?(sq)==true else{return .arrow};return .openHand}
     private var cursorArea:NSTrackingArea?
-    override func updateTrackingAreas(){super.updateTrackingAreas();if let cursorArea{removeTrackingArea(cursorArea)};let area=NSTrackingArea(rect:.zero,options:[.mouseMoved,.mouseExited,.cursorUpdate,.activeInKeyWindow,.inVisibleRect],owner:self);addTrackingArea(area);cursorArea=area}
+    override func updateTrackingAreas(){super.updateTrackingAreas();if let cursorArea{removeTrackingArea(cursorArea)};let area=NSTrackingArea(rect:.zero,options:[.mouseMoved,.mouseEnteredAndExited,.cursorUpdate,.activeInKeyWindow,.inVisibleRect],owner:self);addTrackingArea(area);cursorArea=area}
     override func cursorUpdate(with e:NSEvent){cursor(at:convert(e.locationInWindow,from:nil)).set()}
     override func mouseMoved(with e:NSEvent){
         let point=convert(e.locationInWindow,from:nil)
@@ -235,10 +235,13 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
         if hoverBloom != hoverController.hoverBloom {hoverBloom=hoverController.hoverBloom}
         if let pieceSquare,hoverBloom==nil,hoverTimer==nil {
             let scheduledBoard=position
-            let timer=Timer(timeInterval:RelationshipController.hoverDwell,repeats:false){[weak self] _ in
-                guard let self,self.hoverTrackedSquare==pieceSquare,self.position==scheduledBoard else{return}
-                self.hoverController.noteHover(pieceSquare,board:self.position,at:time+RelationshipController.hoverDwell)
-                if self.hoverBloom != self.hoverController.hoverBloom {self.hoverBloom=self.hoverController.hoverBloom}
+            let dwell=RelationshipController.hoverDwell
+            let timer=Timer(timeInterval:dwell,repeats:false){[weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self,self.hoverTrackedSquare==pieceSquare,self.position==scheduledBoard else{return}
+                    self.hoverController.noteHover(pieceSquare,board:self.position,at:time+dwell)
+                    if self.hoverBloom != self.hoverController.hoverBloom {self.hoverBloom=self.hoverController.hoverBloom}
+                }
             }
             hoverTimer=timer
             RunLoop.main.add(timer,forMode:.common)
