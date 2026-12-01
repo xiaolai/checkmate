@@ -86,4 +86,47 @@ final class PieceRelationshipTests:XCTestCase {
         controller.toggle(.attacked,selected:"g1");controller.update(board:rules.board,fen:rules.fen,selected:"e2",identity:"game");XCTAssertEqual(controller.report?.mode,.attacked)
         controller.update(board:rules.board,fen:rules.fen,selected:"e2",identity:"demonstration");XCTAssertNil(controller.report);XCTAssertNil(controller.mode)
     }
+
+    @MainActor func testHoverDwellBloomsReachAndDefendersWithoutReplacingInspector()throws {
+        let controller=RelationshipController(),rules=try ChessRules()
+        controller.update(board:rules.board,fen:rules.fen,selected:"e2",identity:"game")
+        controller.toggle(.protected,selected:"e2")
+        controller.update(board:rules.board,fen:rules.fen,selected:"e2",identity:"game")
+        let initialReport=try XCTUnwrap(controller.report)
+
+        controller.noteHover("e2",board:rules.board,at:1.0)
+        XCTAssertNil(controller.hoverBloom,"no bloom before dwell")
+        controller.noteHover("e2",board:rules.board,at:1.20)
+        XCTAssertNil(controller.hoverBloom,"still waiting before hoverDwell")
+        controller.noteHover("e2",board:rules.board,at:1.0+RelationshipController.hoverDwell)
+        let bloom=try XCTUnwrap(controller.hoverBloom)
+        XCTAssertEqual(bloom.square,"e2")
+        XCTAssertEqual(bloom.reach,["d3","f3"])
+        XCTAssertEqual(Set(bloom.defenders),Set(["d1","e1","f1","g1"]))
+        XCTAssertEqual(controller.report?.square,initialReport.square,"hover bloom never replaces the open inspector")
+
+        controller.noteHover("e4",board:rules.board,at:2.0)
+        XCTAssertNil(controller.hoverBloom,"moving onto an empty square clears the bloom")
+        controller.clearHover()
+        XCTAssertNil(controller.hoverBloom)
+    }
+
+    @MainActor func testBoardViewMouseMovedTriggersHoverBloomAfterDwell()throws {
+        let board=BoardView(frame:NSRect(x:0,y:0,width:640,height:640))
+        board.position=["e1":"wk","e2":"wp","d1":"wq"]
+        let e2=board.squareRect("e2"),e2Point=NSPoint(x:e2.midX,y:e2.midY)
+        func moved(_ point:NSPoint,at time:TimeInterval)->NSEvent {
+            NSEvent.mouseEvent(with:.mouseMoved,location:point,modifierFlags:[],timestamp:time,windowNumber:0,context:nil,eventNumber:0,clickCount:0,pressure:0)!
+        }
+        board.mouseMoved(with:moved(e2Point,at:10.0))
+        XCTAssertNil(board.hoverBloom)
+        board.mouseMoved(with:moved(e2Point,at:10.0+RelationshipController.hoverDwell+0.05))
+        XCTAssertEqual(board.hoverBloom?.square,"e2")
+        XCTAssertEqual(board.hoverBloom?.reach,["d3","f3"])
+        XCTAssertEqual(board.hoverBloom?.defenders,["d1","e1"])
+
+        let a5=board.squareRect("a5")
+        board.mouseMoved(with:moved(NSPoint(x:a5.midX,y:a5.midY),at:11.0))
+        XCTAssertNil(board.hoverBloom)
+    }
 }

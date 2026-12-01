@@ -176,4 +176,33 @@ final class CourseTests:XCTestCase {
             XCTAssertEqual(end[String(file)+"7"],"bp")
         }
     }
+
+    func testSentenceSplittingHandlesEllipsisAndTerminators() {
+        XCTAssertEqual(
+            CourseBeat.sentences(in:"White moves first. Black answers! Why? Wait... look here."),
+            ["White moves first.","Black answers!","Why?","Wait... look here."]
+        )
+        XCTAssertEqual(CourseBeat.sentences(in:"   "),[])
+        XCTAssertEqual(CourseBeat.sentences(in:"Wait..."),["Wait..."])
+    }
+
+    func testCaptionsAlignWithMoveCuesAndStageCues() throws {
+        let course=try CourseLibrary()
+        let (li,si)=try locate(course,"rook-practice:11")
+        let beat=course.lessons[li].beats[si]
+        let narration=course.voices[li][si].seconds
+        let cues=try XCTUnwrap(beat.moveCues)
+        XCTAssertEqual(cues.count,2)
+        XCTAssertEqual(course.caption(lesson:li,step:si,seconds:0,narrationSeconds:narration),"The rooks face each other from the very first move.")
+        XCTAssertEqual(course.caption(lesson:li,step:si,seconds:cues[0]*narration,narrationSeconds:narration),"White's rook captures from d1 to d8.")
+        XCTAssertEqual(course.caption(lesson:li,step:si,seconds:cues[1]*narration,narrationSeconds:narration),"Black's rook on e8 captures it straight back.")
+        XCTAssertEqual(course.caption(lesson:li,step:si,seconds:narration+2,narrationSeconds:narration),"Black's rook on e8 captures it straight back.")
+
+        let (sli,ssi)=try locate(course,"scholars-mate:1")
+        let sNarration=course.voices[sli][ssi].seconds
+        let sCue=try XCTUnwrap(course.lessons[sli].beats[ssi].stageCues?.first)*sNarration
+        XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sCue-0.01,narrationSeconds:sNarration),"At the start, Black's pawn on f7 is guarded only by Black's king.")
+        XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sCue,narrationSeconds:sNarration),"White's pawn on f2 is guarded only by White's king.")
+        XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sNarration*0.5,narrationSeconds:sNarration,useCues:false),"White's pawn on f2 is guarded only by White's king.")
+    }
 }

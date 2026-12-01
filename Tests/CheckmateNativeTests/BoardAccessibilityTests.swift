@@ -36,7 +36,7 @@ final class BoardGridAccessibilityTests:XCTestCase {
     }
     func testRotorsStepThroughPiecesAndAttackedPiecesInReadingOrder(){
         let b=board();b.position=["a8":"bk","e5":"bp","d4":"wp","e1":"wk","h1":"wr"]
-        XCTAssertEqual(b.accessibilityCustomRotors().map(\.label),["Pieces","Attacked Pieces"])
+        XCTAssertEqual(b.accessibilityCustomRotors().map(\.label),["Pieces","Attacked Pieces","Peek Threats"])
         XCTAssertEqual(b.rotorSquares(.pieces),["a8","e5","d4","e1","h1"],"top row first, left to right, as the board is read")
         XCTAssertEqual(b.rotorSquares(.attacked),["e5","d4"],"each pawn attacks the other")
         let rotor=b.accessibilityCustomRotors()[0]
@@ -72,5 +72,35 @@ final class BoardGridAccessibilityTests:XCTestCase {
         b.keyboardFocusVisible=true;XCTAssertEqual(b.focusRingMaskBounds,b.squareRect("e2"))
         b.focus="h8";XCTAssertEqual(b.focusRingMaskBounds,b.squareRect("h8"),"the ring follows the focused square")
         XCTAssertEqual(b.focusRingType,.default)
+    }
+
+    func testPeekAccessibilityLabelsRotorAndHelp(){
+        let b=board()
+        b.position=["d5":"bp","e4":"wp","g1":"wn"]
+        b.peekThreats=["e4"]
+        b.peekThreatRays=[(from:"d5",to:"e4")]
+        b.peekGhostPieces=[(piece:"wn",square:"f3",alpha:0.35)]
+        b.peekArrows=[["g1","f3"]]
+        b.wrongMoveCaption=(square:"c3",text:"Blocked by knight")
+
+        func label(_ sq:String)->String {SquareAccessibility(board:b,square:sq).accessibilityLabel() ?? ""}
+        XCTAssertTrue(label("e4").contains("under threat"))
+        XCTAssertTrue(label("e4").contains("threatened from d5"))
+        XCTAssertTrue(label("d5").contains("threatens e4"))
+        XCTAssertTrue(label("f3").contains("ghost preview: White, knight"))
+        XCTAssertTrue(label("f3").contains("peek arrow from g1"))
+        XCTAssertTrue(label("g1").contains("peek arrow to f3"))
+        XCTAssertTrue(label("c3").contains("Blocked by knight"))
+
+        XCTAssertEqual(b.rotorSquares(.peek),["d5","e4","f3","g1"])
+        let peekRotor=b.accessibilityCustomRotors()[2]
+        let first=NSAccessibilityCustomRotor.SearchParameters();first.searchDirection = .next
+        let hit=b.rotor(peekRotor,resultFor:first)
+        XCTAssertEqual((hit?.targetElement as? SquareAccessibility)?.square,"d5")
+        XCTAssertTrue(hit?.customLabel?.contains("threatens e4") == true)
+
+        XCTAssertTrue(b.accessibilityHelp()?.localizedCaseInsensitiveContains("peek") == true)
+        b.peekFallbackOption=true
+        XCTAssertTrue(b.accessibilityHelp()?.contains("Option") == true)
     }
 }
