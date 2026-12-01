@@ -29,6 +29,8 @@ import Foundation
     @Published public private(set) var openingLabel:String=""
     @Published public private(set) var deviation:DeviationFeedback?
     @Published public private(set) var solved:Bool=false
+    /// The last failure the learner should know about (the repertoire or the opening names not loaded); nil when none.
+    @Published public private(set) var lastError:String?
 
     private var rules:ChessRules?
 
@@ -37,9 +39,19 @@ import Foundation
         self.engine=engine
         self.fairness=fairness
         self.profileId=profileId
-        self.book = try? OpeningBook.bundled()
+        var bookFailure:String?
+        do {
+            self.book=try OpeningBook.bundled()
+        } catch {
+            NativeLog.course.error("Opening book failed to load: \(String(describing:error))")
+            self.book=nil
+            bookFailure=userFacingMessage(error,fallback:String(localized:"Opening names could not be loaded. Your repertoire still works without them.",bundle:.checkmate))
+        }
         refreshNodes()
+        if let bookFailure {lastError=bookFailure}
     }
+
+    public func clearError() {lastError=nil}
 
     public func setProfile(id:String) {
         profileId=id
@@ -47,7 +59,14 @@ import Foundation
     }
 
     public func refreshNodes() {
-        nodes=(try? store?.openingNodes(profileId:profileId)) ?? []
+        guard let store else {nodes=[];return}
+        do {
+            nodes=try store.openingNodes(profileId:profileId)
+        } catch {
+            NativeLog.storage.error("Opening repertoire failed to load: \(String(describing:error))")
+            nodes=[]
+            lastError=userFacingMessage(error,fallback:String(localized:"Your opening repertoire could not be loaded.",bundle:.checkmate))
+        }
     }
 
     /// Seeds a crisp starter repertoire (1 White Italian line + 2 Black responses vs 1.e4 & 1.d4) if empty.
@@ -97,7 +116,7 @@ import Foundation
             try store?.saveOpeningNode(node)
             if isLearnersTurn,let store {
                 let cardId=FSRSCard.cardID(sourceType:.openingNode,sourceRef:node.id)
-                if (try? store.fsrsCard(profileId:profileId,cardId:cardId)) == nil {
+                if try store.fsrsCard(profileId:profileId,cardId:cardId) == nil {
                     let card=FSRSCard(id:cardId,profileId:profileId,sourceType:.openingNode,sourceRef:node.id,dueAt:Date())
                     try store.saveFSRSCard(card)
                 }
@@ -134,7 +153,7 @@ import Foundation
             solved=true
             deviation=nil
             if let store {
-                let existing=(try? store.fsrsCard(profileId:profileId,cardId:cardId))
+                let existing=try store.fsrsCard(profileId:profileId,cardId:cardId)
                     ?? FSRSCard(id:cardId,profileId:profileId,sourceType:.openingNode,sourceRef:node.id,dueAt:now)
                 try store.saveFSRSCard(FSRSScheduler.review(existing,rating:.good,at:now))
             }
@@ -163,7 +182,7 @@ import Foundation
         deviation=DeviationFeedback(playedSan:played.san,expectedSan:node.moveSan,evalCentipawns:evalCP,principleHint:hint)
 
         if let store {
-            let existing=(try? store.fsrsCard(profileId:profileId,cardId:cardId))
+            let existing=try store.fsrsCard(profileId:profileId,cardId:cardId)
                 ?? FSRSCard(id:cardId,profileId:profileId,sourceType:.openingNode,sourceRef:node.id,dueAt:now)
             try store.saveFSRSCard(FSRSScheduler.review(existing,rating:.again,at:now))
         }

@@ -218,7 +218,14 @@ import Foundation
             match.currentGameIndex += 1
             thematicMatch=match
         }
-        let pgn=(try? rules.recordPGN(result:result)) ?? rules.pgn
+        // The result header is a nicety: without it the moves are still saved, so a failure is logged, not shown.
+        let pgn:String
+        do {
+            pgn=try rules.recordPGN(result:result)
+        } catch {
+            NativeLog.storage.error("Sparring PGN result header failed; saving the bare moves: \(String(describing:error))")
+            pgn=rules.pgn
+        }
         let record=SparringGameRecord(
             id:UUID().uuidString,
             profileId:profileId,

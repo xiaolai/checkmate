@@ -14,15 +14,45 @@ struct PolgarTrainingHubView:View {
     @State private var selectedMaiaElo:Int=1300
     @State private var selectedTimeControl:SparringSession.TimeControl = .rapid15_10
     @State private var activeMicroDrillOpen=false
+    @State private var packs:[PolgarPack]=[]
+
+    /// The kid surface shows only for a kid profile while kid profiles are enabled; the workbench only while its hub is
+    /// enabled (`TrainingRolloutPolicy`). Both are off by default, so the library starts with its own entries.
+    private var showsKidSurface:Bool {model.activeProfile.mode == .kid && TrainingRolloutPolicy.kidProfileEnabled}
+    private var showsWorkbench:Bool {!showsKidSurface && TrainingRolloutPolicy.workbenchHubEnabled}
 
     var body:some View {
-        VStack(alignment:.leading,spacing:12) {
-            if model.activeProfile.mode == .kid {
-                kidSurface
-            } else {
-                workbenchSurface
+        if coordinator.lastError != nil || showsKidSurface || showsWorkbench {
+            VStack(alignment:.leading,spacing:12) {
+                if let message=coordinator.lastError {errorBanner(message)}
+                if showsKidSurface {
+                    kidSurface
+                } else if showsWorkbench {
+                    workbenchSurface
+                }
             }
+            Divider()
         }
+    }
+
+    /// A failed training action or load, shown until dismissed instead of being dropped.
+    private func errorBanner(_ message:String)->some View {
+        HStack(alignment:.top,spacing:Metrics.smallGap) {
+            AppSymbol.warning.image.foregroundStyle(Color(nsColor:NativeColors.error)).accessibilityHidden(true)
+            Text(message).textSelection(.enabled).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("polgar-error-message")
+            Spacer(minLength:0)
+            Button("Dismiss") {coordinator.clearError()}.accessibilityIdentifier("polgar-error-dismiss")
+        }
+        .padding(Metrics.padding)
+        .background(.regularMaterial,in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
+        .accessibilityElement(children:.contain).accessibilityLabel("Problem").accessibilityIdentifier("polgar-error-banner")
+    }
+
+    /// The chapter's packs, read when the chapter changes rather than on every redraw; a failed read is shown.
+    private func reloadPacks() {
+        var loaded:[PolgarPack]=[]
+        coordinator.perform {loaded=try coordinator.repository?.packs(for:selectedChapter,packSize:30) ?? []}
+        packs=loaded
     }
 
     @ViewBuilder
@@ -172,7 +202,6 @@ struct PolgarTrainingHubView:View {
                 Toggle("Blindfold",isOn:Binding(get:{coordinator.polgarDrill.blindfoldMode},set:{coordinator.polgarDrill.blindfoldMode=$0}))
                     .toggleStyle(.checkbox)
             }
-            let packs=(try? coordinator.repository?.packs(for:selectedChapter,packSize:30)) ?? []
             ForEach(packs.prefix(12)) {pack in
                 HStack {
                     VStack(alignment:.leading,spacing:2) {
@@ -181,10 +210,10 @@ struct PolgarTrainingHubView:View {
                     }
                     Spacer()
                     Button("Woodpecker") {
-                        _ = try? coordinator.polgarDrill.loadPack(pack,startWoodpecker:true,targetSeconds:5)
+                        coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:true,targetSeconds:5)}
                     }
                     Button("Drill") {
-                        _ = try? coordinator.polgarDrill.loadPack(pack,startWoodpecker:false)
+                        coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:false)}
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -192,6 +221,7 @@ struct PolgarTrainingHubView:View {
                 .background(RoundedRectangle(cornerRadius:8).fill(Color(nsColor:.controlBackgroundColor)))
             }
         }
+        .onChange(of:selectedChapter,initial:true) {reloadPacks()}
     }
 
     private var miniaturesView:some View {
@@ -207,8 +237,10 @@ struct PolgarTrainingHubView:View {
                     }
                     Spacer()
                     Button("Start Guessing") {
-                        if let first=(try? coordinator.miniatureGuess.games(in:group))?.first {
-                            try? coordinator.miniatureGuess.load(game:first,autoplay:true)
+                        coordinator.perform {
+                            if let first=try coordinator.miniatureGuess.games(in:group).first {
+                                try coordinator.miniatureGuess.load(game:first,autoplay:true)
+                            }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -226,13 +258,17 @@ struct PolgarTrainingHubView:View {
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing:10) {
                 Button("Hold Draws (42)") {
-                    if let first=(try? coordinator.endgameLab.endgames(goal:.draw))?.first {
-                        try? coordinator.endgameLab.load(puzzle:first)
+                    coordinator.perform {
+                        if let first=try coordinator.endgameLab.endgames(goal:.draw).first {
+                            try coordinator.endgameLab.load(puzzle:first)
+                        }
                     }
                 }
                 Button("Convert Wins (102)") {
-                    if let first=(try? coordinator.endgameLab.endgames(goal:.win))?.first {
-                        try? coordinator.endgameLab.load(puzzle:first)
+                    coordinator.perform {
+                        if let first=try coordinator.endgameLab.endgames(goal:.win).first {
+                            try coordinator.endgameLab.load(puzzle:first)
+                        }
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -248,7 +284,7 @@ struct PolgarTrainingHubView:View {
                 Text("Personal Opening Repertoire (SRS)").font(.headline)
                 Spacer()
                 Button("Seed Starter Repertoire") {
-                    try? coordinator.openingSRS.seedStarterRepertoireIfEmpty()
+                    coordinator.perform {try coordinator.openingSRS.seedStarterRepertoireIfEmpty()}
                 }
             }
             if coordinator.openingSRS.nodes.isEmpty {
@@ -282,12 +318,12 @@ struct PolgarTrainingHubView:View {
             }
             HStack(spacing:10) {
                 Button("Start Slow Game vs Maia") {
-                    try? coordinator.sparring.startSlowGame(opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")
+                    coordinator.perform {try coordinator.sparring.startSlowGame(opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")}
                 }
                 .buttonStyle(.borderedProminent)
                 Button("5-Game Thematic Match") {
                     let fen=coordinator.errorCards.first?.fen ?? "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
-                    try? coordinator.sparring.startThematicSparring(title:String(localized:"Thematic Match",bundle:.checkmate),startFEN:fen,games:5,opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")
+                    coordinator.perform {try coordinator.sparring.startThematicSparring(title:String(localized:"Thematic Match",bundle:.checkmate),startFEN:fen,games:5,opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")}
                 }
             }
         }
@@ -310,7 +346,7 @@ struct PolgarTrainingHubView:View {
                         }
                         Spacer()
                         Button("Drill") {
-                            try? coordinator.polgarDrill.load(errorCard:card)
+                            coordinator.perform {try coordinator.polgarDrill.load(errorCard:card)}
                         }
                         .buttonStyle(.borderedProminent)
                     }

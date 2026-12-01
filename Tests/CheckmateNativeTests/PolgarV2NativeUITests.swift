@@ -11,9 +11,63 @@ import CheckmateTestSupport
 /// - High-Contrast E-Ink monochrome theme palette (F-30)
 /// - AdventureMapView, PolgarTrainingHubView, ProfileSwitcherSheet, SkillDiagnosticsView, IconPromotionPickerView mounting & layout
 /// - Square board geometry preserved with PolgarTrainingHubView inside TrainingLibraryView (G-UI-01).
+/// - The workbench hub and kid profiles hidden from the primary UI unless enabled; training failures shown, not dropped.
 @MainActor final class PolgarV2NativeUITests:XCTestCase {
     override func setUpWithError()throws {
         try isolateDataDirectory([:])
+        TrainingRolloutPolicy.workbenchHubOverride=nil;TrainingRolloutPolicy.kidProfileOverride=nil
+    }
+    override func tearDown() {
+        TrainingRolloutPolicy.workbenchHubOverride=nil;TrainingRolloutPolicy.kidProfileOverride=nil
+        super.tearDown()
+    }
+    private struct Failure:Error {}
+    /// The hub's height when laid out alone: zero when it shows nothing.
+    private func hubHeight(_ model:NativeModel)->CGFloat {
+        let host=NSHostingView(rootView:PolgarTrainingHubView(model:model,coordinator:model.polgarCoordinator))
+        host.frame=NSRect(x:0,y:0,width:520,height:10);host.layoutSubtreeIfNeeded()
+        return host.fittingSize.height
+    }
+
+    func testTheWorkbenchHubAndKidProfilesAreHiddenUnlessEnabled()throws {
+        XCTAssertFalse(TrainingRolloutPolicy.workbenchHubEnabled,"the workbench hub is off by default")
+        XCTAssertFalse(TrainingRolloutPolicy.kidProfileEnabled,"kid profiles are off by default")
+        XCTAssertFalse(ProfileSwitcherSheet.offeredModes.contains(.kid));XCTAssertTrue(ProfileSwitcherSheet.offeredModes.contains(.standard))
+        let model=try NativeModel();defer {model.shutdown()}
+        XCTAssertEqual(model.activeProfile.mode,.standard,"a new learner starts guided, not in the workbench")
+        XCTAssertNotNil(model.profiles.first{$0.mode == .kid},"the kid profile stays saved and testable")
+        XCTAssertFalse(ProfileSwitcherSheet.listed(model.profiles,active:model.activeProfile.id).contains{$0.mode == .kid},"the switcher does not list it")
+        XCTAssertEqual(hubHeight(model),0,"the library shows no hub")
+        let kid=try XCTUnwrap(model.profiles.first{$0.mode == .kid});model.switchProfile(id:kid.id)
+        XCTAssertTrue(ProfileSwitcherSheet.listed(model.profiles,active:kid.id).contains{$0.id == kid.id},"an active hidden profile is still listed")
+        XCTAssertEqual(hubHeight(model),0,"no kid surface while kid profiles are off")
+
+        TrainingRolloutPolicy.kidProfileOverride=true
+        XCTAssertTrue(ProfileSwitcherSheet.offeredModes.contains(.kid))
+        XCTAssertGreaterThan(hubHeight(model),0,"the kid surface shows once enabled")
+        let adult=try XCTUnwrap(model.profiles.first{$0.id == LearnerProfile.defaultAdultID});model.switchProfile(id:adult.id)
+        XCTAssertEqual(hubHeight(model),0,"an adult still sees no workbench")
+        TrainingRolloutPolicy.workbenchHubOverride=true
+        XCTAssertGreaterThan(hubHeight(model),0,"the workbench shows once enabled")
+    }
+
+    func testATrainingFailureIsShownAndCanBeDismissed()throws {
+        let model=try NativeModel();defer {model.shutdown()}
+        let coordinator=model.polgarCoordinator
+        XCTAssertNil(coordinator.lastError);XCTAssertEqual(hubHeight(model),0)
+        XCTAssertFalse(coordinator.perform{throw Failure()})
+        let message=try XCTUnwrap(coordinator.lastError,"a failed action is shown, not dropped")
+        XCTAssertFalse(message.isEmpty);XCTAssertTrue(CopyDenylist.isClean(message),message)
+        XCTAssertGreaterThan(hubHeight(model),0,"the banner shows even while the hub is hidden")
+        coordinator.clearError();XCTAssertNil(coordinator.lastError);XCTAssertEqual(hubHeight(model),0)
+        XCTAssertTrue(coordinator.perform{});XCTAssertNil(coordinator.lastError)
+
+        // A session's failure reaches the coordinator's banner too: a drill whose position cannot be set up.
+        let micro=try XCTUnwrap(coordinator.microDrills)
+        let broken=MicroDrillDefinition(id:"broken",islandId:"broken",order:1,kind:.checkEscape,caption:"",fen:"not a position")
+        micro.load(drill:broken,in:MicroDrillIsland(id:"broken",order:1,title:"",pieceCode:"wk",symbolName:"",themeColor:"",drills:[broken]))
+        XCTAssertNotNil(micro.lastError);XCTAssertEqual(coordinator.lastError,micro.lastError)
+        coordinator.clearError();XCTAssertNil(micro.lastError,"dismissing clears it where it came from")
     }
 
     func testProfileCreationSwitchingAndCoordinatorSync()throws {
