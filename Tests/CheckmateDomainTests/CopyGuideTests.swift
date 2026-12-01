@@ -13,7 +13,7 @@ final class CopyGuideTests:XCTestCase {
     }
     func testShortFeedbackHasFewerThanTwelveWords(){
         XCTAssertEqual(CopyGuide.shortFeedbackWordLimit,12)
-        let eleven="one two three four five six seven eight nine ten eleven",twelve=eleven+" twelve"
+        let eleven="alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo",twelve=eleven+" lima"
         XCTAssertEqual(CopyGuide.wordCount(eleven),11);XCTAssertTrue(CopyGuide.isShortFeedback(eleven))
         XCTAssertEqual(CopyGuide.wordCount(twelve),12);XCTAssertFalse(CopyGuide.isShortFeedback(twelve))
         XCTAssertEqual(CopyGuide.wordCount("  Nice move!  Your first\nlesson is ready. — "),7,"spacing, line breaks and lone punctuation are not words")
