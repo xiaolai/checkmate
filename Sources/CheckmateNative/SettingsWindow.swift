@@ -3,14 +3,27 @@ import Combine
 import SwiftUI
 import CheckmateCore
 /// A settings pane; the raw value is the saved identifier and `title` is only what the sidebar shows (D-12).
-enum SettingsCategory:String,CaseIterable,Identifiable {case board,sound,lessons,practice,voice,connections,usage,about;var id:String{rawValue}
-    var title:String{switch self{case .board:return String(localized:"Chessboard",bundle:.checkmate);case .sound:return String(localized:"Sound",bundle:.checkmate);case .lessons:return String(localized:"Lessons",bundle:.checkmate);case .practice:return String(localized:"Practice",bundle:.checkmate);case .voice:return String(localized:"Voice Coach",bundle:.checkmate);case .connections:return String(localized:"Connections",bundle:.checkmate);case .usage:return String(localized:"Usage",bundle:.checkmate);case .about:return String(localized:"About",bundle:.checkmate)}}
+enum SettingsCategory:String,CaseIterable,Identifiable {case board,sound,lessons,practice,voice,advanced,connections,usage,about;var id:String{rawValue}
+    var title:String{switch self{case .board:return String(localized:"Chessboard",bundle:.checkmate);case .sound:return String(localized:"Sound",bundle:.checkmate);case .lessons:return String(localized:"Lessons",bundle:.checkmate);case .practice:return String(localized:"Practice",bundle:.checkmate);case .voice:return String(localized:"Voice Coach",bundle:.checkmate);case .connections:return String(localized:"Connections",bundle:.checkmate);case .usage:return String(localized:"Usage",bundle:.checkmate);case .about:return String(localized:"About",bundle:.checkmate);case .advanced:return String(localized:"Advanced",bundle:.checkmate)}}
     /// Saves before stable identifiers stored the shown title; those titles stay fixed here even if a title changes.
     init(stored:String){self=Self(rawValue:stored) ?? Self.legacy[stored] ?? .board}
     static let legacy:[String:SettingsCategory]=["Chessboard":.board,"Sound":.sound,"Lessons":.lessons,"Practice":.practice,"Voice Coach":.voice,"Connections":.connections,"Usage":.usage,"About":.about]
-var symbol:AppSymbol{switch self{case .board:return .board;case .sound:return .sound;case .lessons:return .lesson;case .practice:return .practice;case .voice:return .voice;case .connections:return .connections;case .usage:return .usage;case .about:return .about}}}
+    var symbol:AppSymbol{switch self{case .board:return .board;case .sound:return .sound;case .lessons:return .lesson;case .practice:return .practice;case .voice:return .voice;case .connections:return .connections;case .usage:return .usage;case .about:return .about;case .advanced:return .settings}}
+    /// Old saves and repair links still select the specific tool inside Advanced.
+    var sidebarCategory:SettingsCategory {
+        switch self {case .connections,.usage:return .advanced;default:return self}
+    }
+    static let sidebar=allCases.filter{$0.sidebarCategory==$0}
+}
 private final class SettingsSelection:ObservableObject {@Published var category:SettingsCategory? = .board}
-private struct SettingsSidebar:View {@ObservedObject var selection:SettingsSelection;var body:some View{List(SettingsCategory.allCases,selection:$selection.category){c in Label(c.title,symbol:c.symbol).tag(c)}.listStyle(.sidebar).scrollContentBackground(.hidden)}}
+private struct SettingsSidebar:View {
+    @ObservedObject var selection:SettingsSelection
+    var body:some View {
+        List(SettingsCategory.sidebar,selection:Binding(get:{selection.category?.sidebarCategory},set:{selection.category=$0})){category in
+            Label(category.title,symbol:category.symbol).tag(category)
+        }.listStyle(.sidebar).scrollContentBackground(.hidden)
+    }
+}
 private struct SettingsForm:View {
     @ObservedObject var selection:SettingsSelection
     @ObservedObject var session:GameSession
@@ -87,27 +100,65 @@ private struct SettingsForm:View {
         case .notSetUp?,.current?,nil:EmptyView()
         }
     }
+    /// Shared by the Advanced pane and direct links from connection problems.
+    @ViewBuilder private var codexCompanion:some View {
+        Section("Codex companion"){
+            Button(companionSetupRunning ? String(localized:"Working…",bundle:.checkmate):String(localized:"Set Up Codex",bundle:.checkmate)){
+                setUpCodex()
+            }.disabled(companionSetupRunning)
+            if SettingsWindow.offersRemoval(setup:codexSetup,skill:skill){
+                Button("Remove Codex Setup…"){removeCodexSetup()}.disabled(companionSetupRunning)
+            }
+            if !companionSetupStatus.isEmpty{
+                Text(companionSetupStatus).foregroundStyle(.secondary)
+                if let details=companionSetupDetails{
+                    DisclosureGroup("Details"){Text(details).font(.caption).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
+                }
+            } else if let note=skillNote(skill){Text(note).foregroundStyle(.secondary)}
+            codexSetupNote
+            Text(companion.status)
+            Toggle("Allow Codex connections",isOn:Binding(get:{companion.enabled},set:{on in
+                if on {
+                    do{try companion.enable(role:session.state.settings.companionRole,standby:true)}
+                    catch{companion.disable()}
+                } else {companion.disable()}
+            }))
+            Toggle("Accept Codex connections at launch",isOn:session.binding(\.companionAutoStart))
+            Text("After setup, this turns on Allow Codex connections each time Checkmate opens.").font(.caption).foregroundStyle(.secondary)
+            Picker("Companion role",selection:session.binding(\.companionRole)){
+                Text("Coach").tag("coach")
+                Text("Opponent (Black)").tag("opponent")
+            }.disabled(companion.enabled)
+            if companion.connected{Button("Disconnect Companion"){companion.disconnectCurrentClient()}}
+            if let error=companion.error{Text(error).foregroundStyle(.secondary)}
+        }.onAppear{skill=Self.skillState()}
+        Section {Text("The Codex companion can see your board, coach you, or play against you. After setup, start a Codex task on this Mac to connect. Disconnect the voice coach first.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+    }
     var body:some View {Form {
         switch selection.category ?? .board {
-        case .usage:
-            UsageSettingsPane(ledger:usage,controller:lessonLanguages)
+        case .advanced,.connections,.usage:
+            Picker("Advanced tools",selection:Binding(get:{selection.category ?? .advanced},set:{selection.category=$0})){
+                Text("Lesson Tools").tag(SettingsCategory.advanced)
+                Text("Connections").tag(SettingsCategory.connections)
+                Text("Usage").tag(SettingsCategory.usage)
+            }.pickerStyle(.segmented)
+            switch selection.category {
+            case .connections:codexCompanion
+            case .usage:UsageSettingsPane(ledger:usage,controller:lessonLanguages)
+            default:LessonSettingsPane(controller:lessonLanguages,session:session,coach:voice,library:library)
+            }
         case .about:
             AboutPane(facts:about)
             Section{Toggle("Check for Updates Automatically",isOn:session.binding(\.checkForUpdates))} header:{Text("Updates")} footer:{Text("When this is on, Checkmate asks GitHub for the latest release each time it opens. Checkmate ▸ Check for Updates… asks at any time.").foregroundStyle(.secondary)}
-        case .connections:
-            // The switch for now comes first, then the preference for the next launch.
-            Section("Codex companion"){Button(companionSetupRunning ? String(localized:"Working…",bundle:.checkmate) : String(localized:"Set Up Codex",bundle:.checkmate)){setUpCodex()}.disabled(companionSetupRunning);if SettingsWindow.offersRemoval(setup:codexSetup,skill:skill){Button("Remove Codex Setup…"){removeCodexSetup()}.disabled(companionSetupRunning)};if !companionSetupStatus.isEmpty{Text(companionSetupStatus).foregroundStyle(.secondary);if let details=companionSetupDetails{DisclosureGroup("Details"){Text(details).font(.caption).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}}}else if let note=skillNote(skill){Text(note).foregroundStyle(.secondary)};codexSetupNote;Text(companion.status);Toggle("Allow Codex connections",isOn:Binding(get:{companion.enabled},set:{on in if on{do{try companion.enable(role:session.state.settings.companionRole,standby:true)}catch{companion.disable()}}else{companion.disable()}}));Toggle("Accept Codex connections at launch",isOn:session.binding(\.companionAutoStart));Text("Once Codex is set up, turns on Allow Codex connections each time Checkmate opens. Allow Codex connections changes only this session.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true);Picker("Companion role",selection:session.binding(\.companionRole)){Text("Coach").tag("coach");Text("Opponent (Black)").tag("opponent")}.disabled(companion.enabled);if companion.connected{Button("Disconnect Companion"){companion.disconnectCurrentClient()}};if let error=companion.error{Text(error).foregroundStyle(.secondary)}}.onAppear{skill=Self.skillState()}
-            Section {Text("The Codex companion is a Codex task on this Mac that can see your board, coach you, or play against you, using Checkmate’s chess tools. Set Up Codex adds Checkmate to Codex once; after that, Checkmate waits on this Mac for a Codex task to connect. While the voice coach is connected, Codex is asked to wait; disconnect voice to use the companion.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
         case .voice:
             VoiceSettingsContent(session:session,voice:voice,voiceAudio:voiceAudio,preview:preview,model:model)
         case .board:
             Section("Appearance"){Picker("Board theme",selection:session.binding(\.boardTheme)){ForEach(["studio","eink"],id:\.self){Text(AppSettings.themes[$0] ?? $0).tag($0)}}}
             Section("Animation"){Picker("Piece movement",selection:session.binding(\.pieceDuration)){Text("Off").tag(0);Text("Smooth").tag(180)}}
         case .sound:
-            Section("Move sounds"){Toggle("Piece and move sounds",isOn:session.binding(\.moveSounds));Slider(value:session.binding(\.effectsVolume),in:0...1){Text("Effects volume")}.disabled(!session.state.settings.moveSounds)}
+            Section("Move sounds"){Toggle("Piece and move sounds",isOn:session.binding(\.moveSounds));Slider(value:session.binding(\.effectsVolume),in:0...1){Text("Effects volume")}.disabled(!session.state.settings.moveSounds);Text("When you master a position, a chime plays at the same volume as your move sounds.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
         case .lessons:
-            LessonSettingsPane(controller:lessonLanguages,session:session,coach:voice,library:library)
-            Section {Toggle("Narration",isOn:session.binding(\.narration));Slider(value:session.binding(\.volume),in:0...1){Text("Narration volume")}.disabled(!session.state.settings.narration);Toggle("Continue automatically",isOn:session.binding(\.autoAdvance));Toggle("Pause for practice",isOn:session.binding(\.pauseForPractice))} header:{Text("Lesson playback")} footer:{Text("Bundled English narration uses OpenAI Cedar. Generated lesson recordings use your selected voice and are AI-generated. Continue automatically plays the next transcript and starts the next lesson when this one ends, skipping practice activities. Pause for practice stops at the end of a lesson that has a game or practice activity so you can try it before continuing.")}
+            Section {Toggle("Narration",isOn:session.binding(\.narration));Slider(value:session.binding(\.volume),in:0...1){Text("Narration volume")}.disabled(!session.state.settings.narration);Toggle("Continue automatically",isOn:session.binding(\.autoAdvance));Toggle("Pause for practice",isOn:session.binding(\.pauseForPractice))} header:{Text("Lesson playback")} footer:{Text("Continue automatically plays the next step and starts the next lesson, skipping practice activities. Pause for practice lets you try a game or exercise before continuing.")}
         case .practice:
             Section("Opponent"){OpponentSettingsContent(session:session)}
             Section("Guidance"){Picker("Practice guidance",selection:session.binding(\.coachingMode)){Text("Guided game").tag("guided");Text("On request").tag("on_request");Text("Quiet").tag("quiet")}}
@@ -127,7 +178,7 @@ private struct SettingsForm:View {
         side.canCollapse=false;side.minimumThickness=Metrics.settingsSidebar;side.maximumThickness=Metrics.settingsSidebar;side.allowsFullHeightLayout=true;side.titlebarSeparatorStyle = .none;detail.titlebarSeparatorStyle = .automatic;split.addSplitViewItem(side);split.addSplitViewItem(detail);w.contentViewController=split
         let toolbar=NSToolbar(identifier:"Settings.Toolbar");toolbar.delegate=self;toolbar.displayMode = .iconOnly;toolbar.centeredItemIdentifiers=[titleID];w.toolbar=toolbar;w.toolbarStyle = .unified;w.setContentSize(NSSize(width:Metrics.settingsWidth,height:Metrics.settingsHeight));w.center()
         // The titlebar is opaque with a separator over the scrolling form, so a scrolled section no longer slides under the title.
-        titleFollowsPane=selection.$category.sink{[weak self] category in let title=category?.title ?? String(localized:"Settings",bundle:.checkmate);self?.window?.title=title;self?.titleLabel.stringValue=title}
+        titleFollowsPane=selection.$category.sink{[weak self] category in let title=category?.sidebarCategory.title ?? String(localized:"Settings",bundle:.checkmate);self?.window?.title=title;self?.titleLabel.stringValue=title}
     }
     func selectCategory(_ value:SettingsCategory){selection.category=value}
     /// Opens Settings on one pane, as a failure's button does (V-27).
