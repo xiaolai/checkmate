@@ -31,6 +31,7 @@ func walk(_ e:AXUIElement,_ depth:Int=0){
  visited += 1
  let role=get(e,kAXRoleAttribute) as? String ?? ""
  if depth>0 && role=="AXApplication" {return}
+ if role=="AXTextField" && (get(e,kAXIdentifierAttribute as String) as? String)=="_SC_SEARCH_FIELD" {return}
  let label=get(e,kAXTitleUIElementAttribute)
  let labelElement=label.map{$0 as! AXUIElement}
  let linkedNames=labelElement.map{[get($0,kAXTitleAttribute) as? String,get($0,kAXDescriptionAttribute) as? String,get($0,kAXValueAttribute) as? String]} ?? []

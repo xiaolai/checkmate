@@ -117,7 +117,12 @@ try:
     assert not review_files(), "Opening a draft saved it without user intent"
     act("press", "Save Review")
     wait(lambda: len(review_files()) == 1)
-    assert "AXStaticText: Current game" in act("list")
+    act("press", "sidebar-games")
+    wait(lambda: "games-view" in act("list") and "Current game" in act("list"))
+    act("press", "Current game")
+    wait(lambda: "bar-reviewNext" in act("list"))
+    if "review-document-actions" not in act("list"):
+        act("press", "Details")
     # Choosing another game is in the review's action menu, the same two-step route as Delete below.
     act("press", "review-document-actions")
     wait(lambda: "Choose Another Game…" in act("list"))

@@ -185,7 +185,7 @@ struct DetailContent:View {
         case .stepUp(let level)?:Text("You won your last three games at \(MiniGameOffering.title(learning.miniPreferredLevel)). Ready for a stronger opponent?").accessibilityIdentifier("mini-advice");Button("Play at \(MiniGameOffering.title(level))"){learning.takeMiniAdvice()}.accessibilityIdentifier("mini-take-advice")
         case .stepDown(let level)?:Text("You lost your last three games at \(MiniGameOffering.title(learning.miniPreferredLevel)). An easier opponent may help you learn.").accessibilityIdentifier("mini-advice");Button("Play at \(MiniGameOffering.title(level))"){learning.takeMiniAdvice()}.accessibilityIdentifier("mini-take-advice")
         case nil:
-            if model.session.activity == .at(.network) {ScrollView {NetworkDetail(model:model,game:model.network,assistant:model.networkAssistant,voice:model.voice).padding()}}
+            EmptyView()
         }
     }
     @ViewBuilder private var lessonOrPuzzleDetail:some View {
