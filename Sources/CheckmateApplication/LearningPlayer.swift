@@ -133,6 +133,8 @@ import Combine
     @Published public private(set) var step=0
     @Published public private(set) var seconds=0.0
     @Published public private(set) var playing=false
+    /// The one sentence of this step's narration that the Cedar clip is speaking now. Empty off a lesson.
+    @Published public private(set) var activeCaption:String=""
     /// Whether this step's illustration is being played rather than read. Play starts a staged beat at its first stage
     /// and reveals the rest with the narration; pausing freezes what is shown, even at the very start. Going to a step
     /// (or back to its start) reads it again, with every stage shown.
@@ -443,13 +445,24 @@ import Combine
         publish()
     }
 
+    /// Keeps `activeCaption` on the sentence the clip is speaking. Stage and move cues anchor that sentence in English;
+    /// a translation, which has no cues, shares the narration by the length of each sentence. A puzzle or mini-game says nothing.
+    private func syncCaption(){
+        let next:String
+        if session.mode == .lesson,activePuzzle==nil,!mini,current.beats.indices.contains(step) {
+            let pack=localizedPacks[lessonIndex]
+            let text=pack?.translation.beats.indices.contains(step)==true ? pack!.translation.beats[step].say:beat.say
+            next=CourseBeat.caption(in:text,seconds:seconds,narrationSeconds:narrationSeconds,cues:pack==nil ? beat.stageCues ?? beat.moveCues:nil)
+        } else {next=""}
+        if next != activeCaption {activeCaption=next}
+    }
     /// Whether narration is actually sounding, read from the narration service rather than from intent: its
     /// `playbackTime` exists only while a player is playing, so a muted, failed, stopped, finished or absent player
     /// (and the silent automation policy, which never starts one) all report false.
     private var narrationAudible:Bool {audio?.playbackTime != nil}
     /// Set when a publish was held back because a review owns the board; `resumeMiniOpponent` delivers it on return.
     private var publishDeferred=false
-    private func publish(){guard session.mode != .practice else{return};guard !session.reviewSuspended else{publishDeferred=true;return};publishDeferred=false
+    private func publish(){syncCaption();guard session.mode != .practice else{return};guard !session.reviewSuspended else{publishDeferred=true;return};publishDeferred=false
         // Training shows only a library-opened mini-game from here; its library and exercises have their own controller.
         if session.mode == .training{if mini{publishTrainingMini()};return}
         // The library has no board or lesson of its own: whatever paused, it stays the library.

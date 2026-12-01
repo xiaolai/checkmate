@@ -200,4 +200,35 @@ extension LearningPlaybackTests {
         player.openLesson(index:knight);player.complete();player.complete()
         XCTAssertEqual(session.state.course.completed.filter{$0=="knight"}.count,1)
     }
+
+    @MainActor func testActiveCaptionSyncsWithCuesAndClearsOffLessons() throws {
+        let session=try GameSession(engine:nil),player=try LearningPlayer(session:session);defer{player.shutdown()}
+        let li=try XCTUnwrap(player.library.lessons.firstIndex{$0.id=="scholars-mate"})
+        player.openLesson(index:li,resume:false)
+        let step=try XCTUnwrap(player.current.beats.firstIndex{$0.id=="scholars-mate:1"})
+        player.seek(step:step)
+        XCTAssertEqual(player.activeCaption,"At the start, Black's pawn on f7 is guarded only by Black's king.")
+        let cue=try XCTUnwrap(player.beat.stageCues?.first)*player.library.voices[li][step].seconds
+        player.play();player.advance(by:cue+0.01)
+        XCTAssertEqual(player.activeCaption,"White's pawn on f2 is guarded only by White's king.")
+        XCTAssertEqual(player.frame.guards,[["e8","f7"],["e1","f2"]])
+        player.pause()
+
+        let rli=try XCTUnwrap(player.library.lessons.firstIndex{$0.id=="rook-practice"})
+        player.openLesson(index:rli,resume:false)
+        let rStep=try XCTUnwrap(player.current.beats.firstIndex{$0.id=="rook-practice:11"})
+        player.seek(step:rStep)
+        let moveCues=try XCTUnwrap(player.beat.moveCues)
+        let narration=player.library.voices[rli][rStep].seconds
+        XCTAssertEqual(player.activeCaption,"The rooks face each other from the very first move.")
+        player.play();player.advance(by:moveCues[0]*narration+0.01)
+        XCTAssertEqual(player.activeCaption,"White's rook captures from d1 to d8.")
+        player.advance(by:(moveCues[1]-moveCues[0])*narration+0.01)
+        XCTAssertEqual(player.activeCaption,"Black's rook on e8 captures it straight back.")
+        player.pause()
+
+        player.openPuzzle(id:"extra-1");XCTAssertEqual(player.activeCaption,"")
+        player.startPawnDuel();XCTAssertEqual(player.activeCaption,"")
+        player.showPuzzleLibrary();XCTAssertEqual(player.activeCaption,"")
+    }
 }
