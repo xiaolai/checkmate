@@ -62,3 +62,13 @@ extension CourseBeat {
         return sentences[index]
     }
 }
+
+extension CourseLibrary {
+    /// The sentence a lesson step is speaking `seconds` into its narration. English uses the beat's stage or move cues.
+    /// A translation (`useCues` false) times sentences by their share of the text, over that recording's length.
+    public func caption(lesson:Int,step:Int,seconds:Double,narrationSeconds:Double,useCues:Bool=true)->String {
+        guard lessons.indices.contains(lesson),lessons[lesson].beats.indices.contains(step) else{return ""}
+        let beat=lessons[lesson].beats[step]
+        return CourseBeat.caption(in:beat.say,seconds:seconds,narrationSeconds:narrationSeconds,cues:useCues ? beat.stageCues ?? beat.moveCues:nil)
+    }
+}
