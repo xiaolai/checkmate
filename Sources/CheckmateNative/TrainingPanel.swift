@@ -30,7 +30,7 @@ struct TrainingPanel:View {
             if exercise.finished {result(exercise)}
             HStack {
                 if exercise.finished {
-                    if Self.canRetry(exercise){Button("Try Again"){training.retry()}.accessibilityIdentifier("training-retry")}
+                    if Self.canRetry(exercise){Button(UnifiedVerb.tryAgain.title){training.retry()}.accessibilityIdentifier("training-retry")}
                     Button("Next Exercise"){training.next()}.accessibilityIdentifier("training-next")
                 } else {
                     Button(Self.hintTitle(exercise)){training.hint()}.disabled(Self.hintDisabled(exercise,thinking:training.games.thinking)).accessibilityIdentifier("training-hint-button")
@@ -78,7 +78,7 @@ struct TrainingPanel:View {
         if !exercise.finished {
             HStack {
                 // A saved attempt refuses actions past its limit, take back included.
-                Button("Take Back"){training.undo()}.disabled(!training.canUndo(exercise)).accessibilityIdentifier("training-undo")
+                Button(UnifiedVerb.takeBack.title){training.undo()}.disabled(!training.canUndo(exercise)).accessibilityIdentifier("training-undo")
                 if let reason=exercise.claimable{Button("Claim a Draw (\(reason))"){training.claimDraw()}.disabled(training.games.thinking).accessibilityIdentifier("training-claim")}
                 if scenario.check == .guidedGame{Button("End Game"){training.endGuidedGame()}.accessibilityIdentifier("training-end-game")}
             }
@@ -107,7 +107,7 @@ struct TrainingPanel:View {
     static func canRetry(_ exercise:TrainingController.Exercise)->Bool {exercise.status != .suspended}
     /// The next hint's title, shared by this drawer and the transport: the third step reveals the answer, or in a game
     /// asks the defender's engine for one good move.
-    static func hintTitle(_ exercise:TrainingController.Exercise)->String {exercise.hintLevel<2 ? String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"):exercise.task == .game ? String(localized:"Show a good move",bundle:.checkmate):String(localized:"Show answer",bundle:.checkmate)}
+    static func hintTitle(_ exercise:TrainingController.Exercise)->String {exercise.hintLevel<2 ? String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"):exercise.task == .game ? String(localized:"Show a Good Move",bundle:.checkmate):String(localized:"Show Answer",bundle:.checkmate)}
     /// A game's good move is asked for once, and no game hint is given while the defender is choosing its reply:
     /// saving one would advance the revision that reply belongs to.
     static func hintDisabled(_ exercise:TrainingController.Exercise,thinking:Bool)->Bool {exercise.task == .game && (exercise.hintLevel>=3 || thinking)}

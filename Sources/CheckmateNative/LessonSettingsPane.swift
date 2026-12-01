@@ -55,10 +55,10 @@ struct LessonSettingsPane:View {
             }
             if audioConflict{Text("Disconnect the voice coach before generating or playing lesson recordings.").font(.caption).foregroundStyle(.secondary)}
             if controller.busy{ProgressView().controlSize(.small)}
-            Text(controller.status).textSelection(.enabled).accessibilityIdentifier("lesson-job-status")
-            if !controller.problems.isEmpty{VStack(alignment:.leading,spacing:Metrics.tightGap){ForEach(Array(controller.problems.enumerated()),id:\.offset){_,problem in Text(String(localized:"• \(problem)",bundle:.checkmate,comment:"One problem in a list")).textSelection(.enabled)}}.font(.caption).accessibilityElement(children:.contain).accessibilityLabel("Lesson job problems").accessibilityIdentifier("lesson-job-problems")}
-            Text("Transcript verification compares the provider’s transcript with the requested script. Listen to the preview to judge spoken accuracy, clarity and suitability before recording the full lesson.").font(.caption).foregroundStyle(.secondary)
-            Text("A lesson uses the selected language after all its recordings are complete. Otherwise, the whole lesson plays in English.").font(.caption).foregroundStyle(.secondary)
+            Text(Self.jobMessage(controller.status)).textSelection(.enabled).accessibilityIdentifier("lesson-job-status")
+            if !controller.problems.isEmpty{VStack(alignment:.leading,spacing:Metrics.tightGap){ForEach(Array(controller.problems.enumerated()),id:\.offset){_,problem in Text(String(localized:"• \(Self.jobMessage(problem))",bundle:.checkmate,comment:"One problem in a list")).textSelection(.enabled)}}.font(.caption).accessibilityElement(children:.contain).accessibilityLabel("Lesson job problems").accessibilityIdentifier("lesson-job-problems")}
+            Text("Checkmate compares the spoken words with the lesson text. Listen to the preview before recording the full lesson.").font(.caption).foregroundStyle(.secondary)
+            Text("Recordings use your selected AI voice. Until every recording is ready, the lesson plays in English using the bundled Cedar narration.").font(.caption).foregroundStyle(.secondary)
         }
         Section("Stored lessons") {
             Text(controller.storedStatus).font(.caption).foregroundStyle(.secondary)
@@ -74,6 +74,12 @@ struct LessonSettingsPane:View {
         if !controller.inspection.isEmpty {
             Section("Translated text") {ScrollView{Text(controller.inspection).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}.frame(minHeight:Metrics.lessonInspectionMinimum,maxHeight:Metrics.lessonInspectionMaximum)}
         }
+    }
+    /// Recording jobs supply a message, optionally prefixed by the lesson and clip that failed.
+    static func jobMessage(_ message:String)->String {
+        let older="The recording transcript was too long." // not localized: incoming diagnostic from LessonRecording
+        guard message.hasSuffix(older) else{return message}
+        return String(message.dropLast(older.count))+String(localized:"The spoken text was too long.",bundle:.checkmate)
     }
     private var groups:[LessonGroup] {LessonLanguageController.groups(library)}
     /// The list's status columns. Their titles are hidden from VoiceOver, so each cell names its column and says a

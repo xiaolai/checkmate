@@ -80,10 +80,10 @@ enum ReviewFormat {
         guard d.nodes.indices.contains(root),let rules=scratch ?? (try? ChessRules()) else{return nil};scratch=rules
         do{try rules.load(d.nodes[root].afterFEN)}catch{return nil};return rules
     }
-    /// The kept ideas' heading: "My imagined lines (3)". The limit is named only once it is near, "(95 of 100)", so a
-    /// learner is told before the oldest idea gives way rather than shown an internal number from the first idea.
+    /// The kept variations' heading: "My variations (3)". The limit is named only once it is near, "(95 of 100)", so a
+    /// learner is told before the oldest variation gives way rather than shown an internal number from the first one.
     static func ideaListTitle(count:Int)->String {
-        count>=ReviewPolicy.maximumBranches-10 ? String(localized:"My imagined lines (\(count) of \(ReviewPolicy.maximumBranches))",bundle:.checkmate,comment:"The kept imagined lines' heading near the limit: how many, of how many can be kept"):String(localized:"My imagined lines (\(count))",bundle:.checkmate,comment:"The kept imagined lines' heading: how many there are")
+        count>=ReviewPolicy.maximumBranches-10 ? String(localized:"My variations (\(count) of \(ReviewPolicy.maximumBranches))",bundle:.checkmate,comment:"The kept variations' heading near the limit: how many, of how many can be kept"):String(localized:"My variations (\(count))",bundle:.checkmate,comment:"The kept variations' heading: how many there are")
     }
     /// The header's opening (R-20): "D37 · Queen's Gambit Declined: Three Knights Variation", or nil before any named
     /// position, and the main-line move that leaves the book, nil while the game is still in it. Nil for a record the
@@ -210,6 +210,10 @@ enum ReviewFormat {
     @MainActor static func graphLabel(_ d:GameDocument,index:Int?,score:AnalysisScore?,grade:MoveGrade?)->String {
         guard let index else{return String(localized:"Evaluation graph, not on the main line",bundle:.checkmate)}
         return String(localized:"Evaluation graph, \(pointLabel(d,index:index,score:score,grade:grade))",bundle:.checkmate,comment:"The evaluation graph's label: the selected move, its score and grade")
+    }
+    /// Engine recommendations include search qualifications. Show them with the engine lines' details.
+    static func isEngineSuggestion(_ fact:ReviewFact)->Bool {
+        fact.kind=="alternative" || fact.kind=="recommendation"
     }
     /// The engine comparison's caption, with the depth its first line reached.
     static func evidenceCaption(provisional:Bool,depth:Int?)->String {
@@ -376,7 +380,7 @@ enum ReviewGradeStyle {
     static func color(_ grade:MoveGrade?)->Color {switch grade{case .inaccuracy:return Color(nsColor:.systemYellow);case .mistake:return Color(nsColor:.systemOrange);case .blunder:return Color(nsColor:.systemRed);case nil:return Color.accentColor}}
 }
 
-/// The mainline as a table of full moves, with the key moments above it.
+/// The mainline as a table of full moves, with key moments available through the rotor.
 struct ReviewMoveSection:View {
     @ObservedObject var review:ReviewController
     @ObservedObject var model:NativeModel
@@ -388,15 +392,16 @@ struct ReviewMoveSection:View {
     private var moments:[ReviewMoment] {analyzer.fairness.engineHelpAllowed && analyzer.batchDocument==document.id ? analyzer.moments.filter{document.nodes.indices.contains($0.id)}:[]}
     private func select(_ id:Int){model.selectReviewNode(id,in:review)}
     var body:some View {
-        let moments=self.moments,reasons=Dictionary(moments.map{($0.id,$0.reason)},uniquingKeysWith:{a,_ in a}),rows=ReviewFormat.rows(document,line:ReviewFormat.line(document).ids)
-        let graded=analyzer.fairness.engineHelpAllowed && analyzer.batchDocument==document.id,anyGrade=graded && ReviewFormat.line(document).ids.contains{analyzer.grade($0) != nil}
+        let moments=self.moments,rows=ReviewFormat.rows(document,line:ReviewFormat.line(document).ids)
+        let graded=analyzer.fairness.engineHelpAllowed && analyzer.batchDocument==document.id
         let ranked=moments.isEmpty ? ReviewFormat.heuristicMoments(document):moments.map(\.id),key=ReviewFormat.keyMoments(ranked,in:document,engine:!moments.isEmpty)
         if !rows.isEmpty {VStack(alignment:.leading,spacing:Metrics.smallGap){
-            Text("Moves").sectionHeading()
-            if !key.isEmpty {
-                ViewThatFits(in:.horizontal){ForEach([5,4,3,2,1],id:\.self){count in HStack(spacing:Metrics.tightGap){ForEach(ReviewFormat.keyMoments(ranked,in:document,limit:count,engine:!moments.isEmpty),id:\.self){id in
-                    Button(document.nodes[id].moveText){select(id)}.buttonStyle(.bordered).controlSize(.small).accessibilityLabel("Key moment, \(ReviewFormat.moveLabel(document.nodes[id]))").help(reasons[id] ?? String(localized:"A check, capture, promotion or the final move",bundle:.checkmate))}}}}
-                Text(anyGrade ? String(localized:"?! inaccuracy · ? mistake · ?? blunder; estimates may change.",bundle:.checkmate,comment:"The move grades' glyphs and what they mean"):moments.isEmpty ? String(localized:"Checks, captures, promotions and the final move.",bundle:.checkmate):String(localized:"Moments to start with; estimates may change.",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            HStack(spacing:Metrics.tightGap){
+                Text("Moves").sectionHeading()
+                if graded {AppSymbol.about.image.foregroundStyle(.secondary)
+                    .help("?! is an inaccuracy, ? a mistake, and ?? a blunder. Estimates come from a short search and may change.")
+                    .accessibilityLabel("About these estimates")
+                    .accessibilityIdentifier("review-estimate-note")}
             }
             let entries=ReviewFormat.entries(document,ideas:review.authoredBranches)
             ScrollViewReader{proxy in
@@ -437,10 +442,10 @@ struct ReviewMoveSection:View {
     /// A kept idea, inline under the move it replaces; choosing it opens it at its first move.
     private func idea(_ branch:ReviewBranch)->some View {
         let open=review.branch?.id==branch.id,label=ReviewFormat.ideaLabel(document,branch)
-        return Button(label){do{try review.openSavedBranch(branch.id);review.seekBranch(1)}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This imagined line could not be opened.",bundle:.checkmate))}}
+        return Button(label){do{try review.openSavedBranch(branch.id);review.seekBranch(1)}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This variation could not be opened.",bundle:.checkmate))}}
             .buttonStyle(.plain).font(.callout).italic().foregroundStyle(open ? Color.primary:Color.secondary).lineLimit(1).truncationMode(.tail)
             .padding(.leading,38).frame(maxWidth:.infinity,minHeight:Self.rowHeight,maxHeight:Self.rowHeight,alignment:.leading)
-            .accessibilityLabel(String(localized:"Imagined line, \(label)",bundle:.checkmate,comment:"A kept imagined line in the move list, read aloud, then its name")).accessibilityAddTraits(open ? .isSelected:[])
+            .accessibilityLabel(String(localized:"Variation, \(label)",bundle:.checkmate,comment:"A kept variation in the move list, read aloud, then its name")).accessibilityAddTraits(open ? .isSelected:[])
     }
     /// A move: its SAN, the record's own annotation glyphs, then the engine's grade in its colour.
     @ViewBuilder private func cell(_ id:Int?,graded:Bool,empty:String)->some View {
@@ -467,9 +472,13 @@ struct ReviewPositionPanel:View {
     private func attempt(_ fallback:String,_ action:()throws->Void){do{try action()}catch{model.storageError=userFacingMessage(error,fallback:fallback)}}
     var body:some View {
         let explanation=review.explanation
+        let facts=explanation?.facts ?? []
+        let boardFacts=facts.filter{!ReviewFormat.isEngineSuggestion($0)}
+        let suggestions=facts.filter(ReviewFormat.isEngineSuggestion)
+        let summary=review.nodeID==0 || suggestions.isEmpty ? explanation?.summary:Sentences.join(boardFacts.prefix(3).map(\.text))
         VStack(alignment:.leading,spacing:Metrics.smallGap){
-            Text(verbatim:explanation?.title ?? document.title).sectionHeading().fixedSize(horizontal:false,vertical:true)
-            if let summary=explanation?.summary,!summary.isEmpty{Text(verbatim:summary).fixedSize(horizontal:false,vertical:true)}
+            if review.branch==nil {Text(verbatim:explanation?.title ?? document.title).sectionHeading().fixedSize(horizontal:false,vertical:true)}
+            if let summary,!summary.isEmpty{Text(verbatim:summary).fixedSize(horizontal:false,vertical:true)}
             if let note=explanation?.historyNote{Text(verbatim:note).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
             if review.nodeID==0,!ReviewFormat.takeaways(explanation).isEmpty{BulletedLines(lines:ReviewFormat.takeaways(explanation))}
             if review.branch==nil {
@@ -492,22 +501,29 @@ struct ReviewPositionPanel:View {
             }
             if review.analysisStatus=="pending"{ProgressView("Analyzing offline…").controlSize(.small)}
             if let error=review.error{Text(error).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
-            if model.fairness.engineHelpAllowed,let evidence=review.evidence{EngineEvidenceList(evidence:evidence)}
-            DisclosureGroup("Verified board facts"){VStack(alignment:.leading,spacing:Metrics.tightGap){ForEach(explanation?.facts ?? []){fact in Text(verbatim:fact.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}}.padding(.top,Metrics.tightGap)}
+            if model.fairness.engineHelpAllowed,let evidence=review.evidence{EngineEvidenceList(evidence:evidence,suggestions:suggestions)}
+            DisclosureGroup("What's on the board"){VStack(alignment:.leading,spacing:Metrics.tightGap){ForEach(boardFacts){fact in Text(verbatim:fact.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}}.padding(.top,Metrics.tightGap)}
             if document.nodes[review.nodeID].children.count>1{HStack(spacing:Metrics.tightGap){Text("Played next:").foregroundStyle(.secondary);ForEach(document.nodes[review.nodeID].children,id:\.self){id in Button(document.nodes[id].san ?? String(localized:"Position",bundle:.checkmate,comment:"Noun: the arrangement of pieces on the board")){attempt(String(localized:"That move could not be shown.",bundle:.checkmate)){try review.select(id)}}.buttonStyle(.link)}}}
         }
     }
     @ViewBuilder private var actions:some View {why;deeper;idea}
     private var why:some View {Button("Why?"){review.analyze(using:model.reviewAnalyzer)}}
     private var deeper:some View {Button("Look Deeper"){review.analyze(using:model.reviewAnalyzer,budget:ReviewPolicy.deepBudget)}}
-    private var idea:some View {Button("Start an Imagined Line"){attempt(String(localized:"An imagined line could not start here.",bundle:.checkmate)){try review.beginBranch()}}}
+    private var idea:some View {Button("Start a Variation"){attempt(String(localized:"A variation could not start here.",bundle:.checkmate)){try review.beginBranch()}}}
 }
 
 /// The engine's lines as score and moves, one line each; engine details are in the caption's help.
 struct EngineEvidenceList:View {
     let evidence:ReviewEvidence
+    let suggestions:[ReviewFact]
     var body:some View {VStack(alignment:.leading,spacing:Metrics.tightGap){
-        Text(ReviewFormat.evidenceCaption(provisional:evidence.provisional,depth:evidence.root.lines.first?.depth)).font(.caption).foregroundStyle(.secondary).help("\(evidence.engineVersion) · \(evidence.budgetMs) ms · full strength")
+        let caption=ReviewFormat.evidenceCaption(provisional:evidence.provisional,depth:evidence.root.lines.first?.depth)
+        let details=String(localized:"\(evidence.engineVersion) · \(evidence.budgetMs) ms · full strength",bundle:.checkmate)
+        HStack(spacing:Metrics.tightGap){
+            Text("Engine lines")
+            AppSymbol.about.image.accessibilityLabel("About these lines")
+                .help(Sentences.join([caption,details]+suggestions.map(\.text)))
+        }.font(.caption).foregroundStyle(.secondary)
         ForEach(Array(evidence.root.lines.enumerated()),id:\.offset){_,line in let moves=line.san.joined(separator:" ")
             HStack(alignment:.firstTextBaseline,spacing:6){Text(ReviewFormat.score(line.score)).monospacedDigit().fontWeight(.medium).frame(width:46,alignment:.trailing);Text(verbatim:moves).lineLimit(1).truncationMode(.tail)}.font(.callout).help(moves)
         }
@@ -521,7 +537,7 @@ struct ImaginedLineCallout:View {
     @ObservedObject var model:NativeModel
     let branch:ReviewBranch,document:GameDocument
     var body:some View {VStack(alignment:.leading,spacing:Metrics.smallGap){
-        Label("Imagined line",symbol:.imaginedLine).sectionHeading()
+        Label("Variation",symbol:.imaginedLine).sectionHeading()
         Text(branch.id==review.previewBranchID ? String(localized:"A preview line: it is not kept unless you play a move in it.",bundle:.checkmate):String(localized:"Either side can make legal moves here. The imported game is preserved.",bundle:.checkmate)).font(.callout).fixedSize(horizontal:false,vertical:true)
         IdeaMoves(review:review,branch:branch,document:document)
         HStack(spacing:Metrics.smallGap){
@@ -533,12 +549,12 @@ struct ImaginedLineCallout:View {
     }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(RoundedRectangle(cornerRadius:Metrics.cornerRadius).fill(Color.accentColor.opacity(0.08))).overlay(RoundedRectangle(cornerRadius:Metrics.cornerRadius).strokeBorder(Color.accentColor.opacity(0.3)))}
 }
 
-/// The optional voice coach in review: status, its actions and the transcript, newest first.
+/// The optional voice coach in review: status, its actions and what was said, newest first.
 struct ReviewVoiceSection:View {
     @ObservedObject var voice:VoiceCoach
     /// Connect Voice, which asks for consent first.
     let connect:()->Void
-    @State private var transcriptShown=true
+    @State private var conversationShown=true
     var body:some View {
         // Voice status and failures stay visible in review.
         let active=voice.connection != .disconnected || !voice.history.isEmpty
@@ -547,7 +563,7 @@ struct ReviewVoiceSection:View {
             if active{Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
             Text(voice.connected ? String(localized:"Connected. Only selected verified facts are shared.",bundle:.checkmate):String(localized:"Optional. Only selected verified facts are shared.",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             VoiceCoachControls(voice:voice,idPrefix:"review-voice",actions:[.init(id:"narrate",title:String(localized:"Narrate Facts",bundle:.checkmate)){voice.narrateReview()}],connect:ReviewRolloutPolicy.reviewVoiceEnabled ? {connect()}:nil).controlSize(.small)
-            if !voice.history.isEmpty{DisclosureGroup("Transcript",isExpanded:$transcriptShown){VStack(alignment:.leading,spacing:6){ForEach(Array(voice.history.reversed())){entry in VStack(alignment:.leading,spacing:1){Text(entry.role=="learner" ? String(localized:"You",bundle:.checkmate):String(localized:"Coach",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary);Text(entry.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}}}.padding(.top,Metrics.tightGap)}}
+            if !voice.history.isEmpty{DisclosureGroup("What was said",isExpanded:$conversationShown){VStack(alignment:.leading,spacing:6){ForEach(Array(voice.history.reversed())){entry in VStack(alignment:.leading,spacing:1){Text(entry.role=="learner" ? String(localized:"You",bundle:.checkmate):String(localized:"Coach",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary);Text(entry.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}}}.padding(.top,Metrics.tightGap)}}
         }}
     }
 }

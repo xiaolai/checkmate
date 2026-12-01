@@ -8,7 +8,7 @@ struct VoiceFailureNote:View {
     let retry:()->Void
     var body:some View {
         Text(failure.cause).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("voice-failure")
-        if let action=failure.action {Button(action.title){help.perform(action,retry:retry)}.accessibilityIdentifier("voice-failure-action")}
+        if let action=failure.action {Button(action == .tryAgain ? UnifiedVerb.tryAgain.title:action.title){help.perform(action,retry:retry)}.accessibilityIdentifier("voice-failure-action")}
     }
 }
 
@@ -63,7 +63,7 @@ struct VoiceSettingsContent:View {
     /// What this Mac still needs for voice, one line each; nothing before the check, or when voice can work.
     static func needs(_ capability:VoiceCapability?)->[String] {
         guard let capability,!capability.signInFileFound else{return []}
-        return (capability.codexInstalled ? []:[String(localized:"The Codex app from OpenAI, installed on this Mac.",bundle:.checkmate)])+["A Codex sign-in with your ChatGPT account."]
+        return (capability.codexInstalled ? []:[String(localized:"The Codex app from OpenAI, installed on this Mac.",bundle:.checkmate)])+[String(localized:"A Codex sign-in with your ChatGPT account.",bundle:.checkmate)]
     }
     @ObservedObject var session:GameSession
     @ObservedObject var voice:VoiceCoach
@@ -96,7 +96,7 @@ struct VoiceSettingsContent:View {
                 VoiceCoachControls(voice:voice,idPrefix:"voice-settings"){model.connectVoice()}.disabled(session.companionEnabled)
             }
             // V-9: why a control is off.
-            if session.companionEnabled{Text("Connect is off while Codex is connected to Checkmate. Turn off Allow Codex connections in Connections to use voice.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+            if session.companionEnabled{Text("Connect is off while Codex is connected to Checkmate. Turn off Allow Codex connections in Advanced ▸ Connections to use voice.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
             else if voice.connected || voice.connecting{Text("Check Availability is off while the coach is connected.").font(.caption).foregroundStyle(.secondary)}
             Toggle(VoiceConsent.autoConnectLabel,isOn:session.binding(\.voiceAutoConnect))
             Text("Voice is off until you connect it and agree to what is sent to OpenAI. After that, if this is on, Checkmate checks once at launch whether your Codex sign-in can use voice, and connects only when your account allows it.").foregroundStyle(.secondary)

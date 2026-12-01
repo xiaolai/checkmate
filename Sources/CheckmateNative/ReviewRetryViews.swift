@@ -14,7 +14,7 @@ struct ReviewRetrySection:View {
     var body:some View {
         if retry.active {
             VStack(alignment:.leading,spacing:Metrics.smallGap){
-                Text("Retry your mistakes").sectionHeading()
+                Text(side == nil ? String(localized:"Biggest swings",bundle:.checkmate):String(localized:"Your biggest swings",bundle:.checkmate)).sectionHeading()
                 if retry.phase != .finished{Text("Position \(retry.index+1) of \(retry.targets.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()}
                 HStack(alignment:.firstTextBaseline,spacing:Metrics.tightGap){
                     if case .judging=retry.phase{ProgressView().controlSize(.small)}
@@ -31,7 +31,7 @@ struct ReviewRetrySection:View {
             }
         } else if retry.available(side:side) {
             VStack(alignment:.leading,spacing:Metrics.tightGap){
-                Button("Retry Mistakes"){run(String(localized:"Retry mode could not start.",bundle:.checkmate)){try retry.start(side:side)}}.accessibilityIdentifier("review-retry-start")
+                Button("Practice These Positions"){run(String(localized:"Retry mode could not start.",bundle:.checkmate)){try retry.start(side:side)}}.accessibilityIdentifier("review-retry-start")
                 Text(side==nil ? String(localized:"Find a better move in each position where a player went wrong.",bundle:.checkmate):String(localized:"Find a better move in each position where you went wrong.",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
         }
