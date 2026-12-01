@@ -23,7 +23,7 @@ final class LearnerStoreTests:XCTestCase {
         XCTAssertEqual(profiles.count,2,"Default store creates kid and adult profiles")
 
         let kid=try XCTUnwrap(profiles.first(where:{$0.mode == .kid}))
-        let adult=try XCTUnwrap(profiles.first(where:{$0.mode == .expert}))
+        let adult=try XCTUnwrap(profiles.first(where:{$0.id == LearnerProfile.defaultAdultID}))
 
         _ = try store.recordMicroDrill(profileId:kid.id,drillId:"island1-01",stars:3,movesUsed:1)
         let card=FSRSCard(id:FSRSCard.cardID(sourceType:.polgar,sourceRef:"307"),profileId:adult.id,sourceType:.polgar,sourceRef:"307",state:.review,stability:4.5,difficulty:5.1,elapsedDays:1,scheduledDays:4,reps:2,lapses:0,dueAt:Date(timeIntervalSince1970:1_700_000_000),lastReviewAt:Date(timeIntervalSince1970:1_699_900_000),averageTimeMs:3200)

@@ -35,6 +35,8 @@ import Foundation
     @Published public private(set) var currentTheory:TheoreticalOutcome = .win
     @Published public private(set) var shiftWarning:String?
     @Published public private(set) var movesPlayed:[MoveRecord]=[]
+    /// The last failure the learner should know about (the defender's reply not played); nil when none.
+    @Published public private(set) var lastError:String?
 
     private var rules:ChessRules?
 
@@ -100,17 +102,31 @@ import Foundation
             replyUCI=rules.moves().first?.uci
         }
 
-        if let replyUCI,(try? rules.move(uci:replyUCI)) != nil {
-            board=rules.board
-            currentFEN=rules.fen
-            movesPlayed=rules.records
-            _ = checkTerminal(rules)
+        if let replyUCI {
+            do {
+                try rules.move(uci:replyUCI)
+                board=rules.board
+                currentFEN=rules.fen
+                movesPlayed=rules.records
+                _ = checkTerminal(rules)
+            } catch {
+                NativeLog.engine.error("Endgame defender reply \(replyUCI, privacy:.public) was not playable: \(String(describing:error))")
+                lastError=String(localized:"The defender could not reply. Open the endgame again to restart it.",bundle:.checkmate)
+            }
         }
     }
 
+    public func clearError() {lastError=nil}
+
     private func evaluateKPKOrGoal(fen:String,fallbackGoal:PolgarGoal)->TheoreticalOutcome {
         if let kpk=KPKRetrogradeTable.shared.evaluate(fen:fen) {
-            let board=(try? ChessRules(fen:fen).currentBoard()) ?? [:]
+            let board:Position
+            do {
+                board=try ChessRules(fen:fen).currentBoard()
+            } catch {
+                NativeLog.engine.error("Endgame position failed to read for its outcome: \(String(describing:error))")
+                return fallbackGoal == .draw ? .draw : .win
+            }
             let pawnIsWhite=board.values.contains("wp")
             let learnerHasPawn=(learnerSide == "w") == pawnIsWhite
             if kpk == .draw {return .draw}

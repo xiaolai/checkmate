@@ -166,11 +166,11 @@ public struct LearnerProfile:Identifiable,Codable,Equatable,Sendable {
             id:defaultAdultID,
             name:String(localized:"Player",bundle:.checkmate),
             avatar:.crown,
-            mode:.expert,
-            coachPersona:.expertAnalyst,
-            currentStage:.visualDictionary,
-            estimatedElo:1200,
-            preferences:.defaults(for:.expert),
+            mode:.standard,
+            coachPersona:.socraticCoach,
+            currentStage:.miniGames,
+            estimatedElo:800,
+            preferences:.defaults(for:.standard),
             createdAt:now,
             lastActiveAt:now
         )

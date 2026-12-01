@@ -38,6 +38,8 @@ import Foundation
     @Published public private(set) var feedback:StepFeedback = .idle
     @Published public private(set) var progressByDrill:[String:MicroDrillProgress]=[:]
     @Published public private(set) var pendingPromotion:(from:String,to:String)?
+    /// The last failure the learner should know about (progress not loaded or saved, a drill not set up); nil when none.
+    @Published public private(set) var lastError:String?
 
     private var capturedEnemies:Set<String>=[]
     private var rules:ChessRules?
@@ -52,16 +54,26 @@ import Foundation
         self.profileId=profileId
         self.currentIsland=firstIsland
         self.currentDrill=firstDrill
-        if let store {
-            self.progressByDrill=(try? store.microDrillProgress(profileId:profileId)) ?? [:]
-        }
+        reloadProgress()
         load(drill:firstDrill,in:firstIsland)
     }
 
     public func setProfile(id:String) {
         self.profileId=id
-        if let store {
-            self.progressByDrill=(try? store.microDrillProgress(profileId:id)) ?? [:]
+        reloadProgress()
+    }
+
+    public func clearError() {lastError=nil}
+
+    /// Reads the profile's saved stars; a failed read shows no stars and says so, rather than looking like a fresh start.
+    private func reloadProgress() {
+        guard let store else {return}
+        do {
+            progressByDrill=try store.microDrillProgress(profileId:profileId)
+        } catch {
+            NativeLog.storage.error("Micro-drill progress failed to load: \(String(describing:error))")
+            progressByDrill=[:]
+            lastError=userFacingMessage(error,fallback:String(localized:"Your island stars could not be loaded. New stars may not be saved.",bundle:.checkmate))
         }
     }
 
@@ -106,11 +118,21 @@ import Foundation
             activeSquare=drill.start
             remainingStars=Set(drill.stars)
             rebuildSinglePieceBoard()
-        } else if let fen=drill.fen,let r=try? ChessRules(fen:fen) {
-            rules=r
-            board=r.board
+        } else if let fen=drill.fen {
             activeSquare=nil
             remainingStars=[]
+            let r:ChessRules
+            do {
+                r=try ChessRules(fen:fen)
+            } catch {
+                NativeLog.course.error("Micro-drill \(drill.id, privacy:.public) failed to set up: \(String(describing:error))")
+                rules=nil
+                board=[:]
+                lastError=userFacingMessage(error,fallback:String(localized:"This drill could not be set up. Choose another one.",bundle:.checkmate))
+                return
+            }
+            rules=r
+            board=r.board
             if drill.kind == .checkEscape || drill.kind == .checkmateVsStalemate {
                 if let threat=try? MicroDrillRules.checkThreatRays(fen:fen) {
                     checkKingSquare=threat.kingSquare
@@ -305,7 +327,16 @@ import Foundation
     }
 
     private func finishDrill(stars:Int)->StepFeedback {
-        if let store,let saved=try? store.recordMicroDrill(profileId:profileId,drillId:currentDrill.id,stars:stars,movesUsed:max(1,movesUsed)) {
+        var saved:MicroDrillProgress?
+        if let store {
+            do {
+                saved=try store.recordMicroDrill(profileId:profileId,drillId:currentDrill.id,stars:stars,movesUsed:max(1,movesUsed))
+            } catch {
+                NativeLog.storage.error("Micro-drill result failed to save: \(String(describing:error))")
+                lastError=userFacingMessage(error,fallback:String(localized:"Your stars could not be saved. They count for now.",bundle:.checkmate))
+            }
+        }
+        if let saved {
             progressByDrill[currentDrill.id]=saved
         } else {
             let prev=progressByDrill[currentDrill.id]

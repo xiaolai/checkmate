@@ -50,7 +50,7 @@ import Foundation
 
             // Immediately enqueue into FSRS-5 due queue (`dueAt = now`) so the learner drills it next!
             let fsrsId=FSRSCard.cardID(sourceType:.errorCard,sourceRef:errorCard.id)
-            if (try? store.fsrsCard(profileId:profileId,cardId:fsrsId)) == nil {
+            if try store.fsrsCard(profileId:profileId,cardId:fsrsId) == nil {
                 let fsrs=FSRSCard(
                     id:fsrsId,
                     profileId:profileId,

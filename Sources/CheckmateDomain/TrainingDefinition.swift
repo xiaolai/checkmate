@@ -14,6 +14,33 @@ public enum TrainingRolloutPolicy {
     public static func offered(_ definition:TrainingEntryDefinition)->Bool {definition.objective == .positionGame ? positionGamesEnabled:definition.increment == .foundations || beginnerEnabled}
     /// Whether the library lists an entry under its preview heading: an offered Increment B entry.
     public static func preview(_ definition:TrainingEntryDefinition)->Bool {definition.increment == .beginner && offered(definition)}
+    /// In-memory override for `workbenchHubEnabled`; `nil` defers to the environment. Tests set and reset it.
+    public static var workbenchHubOverride:Bool? {
+        get {RolloutOverrides.shared[.workbenchHub]}
+        set {RolloutOverrides.shared[.workbenchHub]=newValue}
+    }
+    /// In-memory override for `kidProfileEnabled`; `nil` defers to the environment. Tests set and reset it.
+    public static var kidProfileOverride:Bool? {
+        get {RolloutOverrides.shared[.kidProfile]}
+        set {RolloutOverrides.shared[.kidProfile]=newValue}
+    }
+    /// The multi-track Polgár workbench hub is off by default; `CHECKMATE_WORKBENCH_HUB=1` or the override turns it on.
+    public static var workbenchHubEnabled:Bool {workbenchHubOverride ?? (enabled && ProcessInfo.processInfo.environment["CHECKMATE_WORKBENCH_HUB"] == "1")}
+    /// Kid profiles are hidden from the primary UI by default; `CHECKMATE_KID_PROFILE=1` or the override turns them on.
+    public static var kidProfileEnabled:Bool {kidProfileOverride ?? (enabled && ProcessInfo.processInfo.environment["CHECKMATE_KID_PROFILE"] == "1")}
+    /// Whether the primary UI offers a learner mode: every mode except `.kid` unless kid profiles are enabled.
+    public static func offersMode(_ mode:LearnerMode)->Bool {mode != .kid || kidProfileEnabled}
+}
+/// Lock-guarded storage for the rollout policy's in-memory overrides.
+private final class RolloutOverrides:@unchecked Sendable {
+    enum Flag:Hashable {case workbenchHub,kidProfile}
+    static let shared=RolloutOverrides()
+    private let lock=NSLock()
+    private var values:[Flag:Bool]=[:]
+    subscript(_ flag:Flag)->Bool? {
+        get {lock.lock();defer {lock.unlock()};return values[flag]}
+        set {lock.lock();defer {lock.unlock()};values[flag]=newValue}
+    }
 }
 /// How an entry's moves are judged. Every entry declares one and shows its plain rules (plan rule 2).
 public enum TrainingRuleMode:String,Codable,CaseIterable {

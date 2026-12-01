@@ -37,19 +37,28 @@ import Foundation
     @Published public private(set) var fullGameRecords:[MoveRecord]=[]
     @Published public private(set) var footnotes:String?
     @Published public private(set) var diagramStepIndex:Int=0
+    /// The last failure the learner should know about (the game list not loaded); nil when none.
+    @Published public private(set) var lastError:String?
 
     private var rules:ChessRules?
     private var autoplayTask:Task<Void,Never>?
 
     public init(repository:PolgarRepository?) {
         self.repository=repository
-        if let repository,let subs=try? repository.subsections(for:.miniatureGames) {
+        guard let repository else {return}
+        do {
+            let subs=try repository.subsections(for:.miniatureGames)
             self.groups=subs.enumerated().map {idx,s in
                 let label=String(s.subsection.prefix(7))
                 return TargetGroup(id:"mini-group-\(idx+1)",subsection:s.subsection,squareLabel:label,startID:s.startID,endID:s.endID,count:s.count)
             }
+        } catch {
+            NativeLog.course.error("Miniature game groups failed to load: \(String(describing:error))")
+            self.lastError=userFacingMessage(error,fallback:String(localized:"The miniature games could not be loaded.",bundle:.checkmate))
         }
     }
+
+    public func clearError() {lastError=nil}
 
     public func games(in group:TargetGroup)throws -> [PolgarPuzzle] {
         guard let repository else {return []}
@@ -90,7 +99,16 @@ import Foundation
             for (idx,san) in game.openingMoves.enumerated() {
                 try? await Task.sleep(for:.milliseconds(stepDelayMs))
                 guard !Task.isCancelled else {return}
-                guard let r=self.rules,(try? r.move(san:san)) != nil else {break}
+                guard let r=self.rules else {break}
+                do {_ = try r.move(san:san)} catch {
+                    // A replay that cannot go on would leave the guess on the wrong position: go straight to the diagram.
+                    NativeLog.course.error("Miniature opening move failed: \(String(describing:error))")
+                    do {try self.jumpToDiagram()} catch {
+                        NativeLog.course.error("Miniature diagram failed to load: \(String(describing:error))")
+                        self.lastError=userFacingMessage(error,fallback:String(localized:"This game could not be set up. Choose another one.",bundle:.checkmate))
+                    }
+                    return
+                }
                 self.board=r.board
                 self.currentFEN=r.fen
                 self.playedMoves=r.records

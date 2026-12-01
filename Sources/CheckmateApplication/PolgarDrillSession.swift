@@ -418,7 +418,7 @@ import Foundation
             let now=Date()
             if let puzzle=currentPuzzle {
                 let cardId=FSRSCard.cardID(sourceType:.polgar,sourceRef:String(puzzle.id))
-                let existing=(try? store.fsrsCard(profileId:profileId,cardId:cardId))
+                let existing=try store.fsrsCard(profileId:profileId,cardId:cardId)
                     ?? FSRSCard(id:cardId,profileId:profileId,sourceType:.polgar,sourceRef:String(puzzle.id),dueAt:now)
                 let rating=FSRSScheduler.inferredRating(solvedFirstTry:firstTry,hintsUsed:hintsUsed,elapsedMs:elapsedMs)
                 // Always schedule if missed/hinted/slow or already in FSRS deck.
@@ -431,7 +431,7 @@ import Foundation
                 }
             } else if var err=currentErrorCard {
                 let cardId=FSRSCard.cardID(sourceType:.errorCard,sourceRef:err.id)
-                let existing=(try? store.fsrsCard(profileId:profileId,cardId:cardId))
+                let existing=try store.fsrsCard(profileId:profileId,cardId:cardId)
                     ?? FSRSCard(id:cardId,profileId:profileId,sourceType:.errorCard,sourceRef:err.id,dueAt:now)
                 let rating=FSRSScheduler.inferredRating(solvedFirstTry:firstTry,hintsUsed:hintsUsed,elapsedMs:elapsedMs)
                 let updated=FSRSScheduler.review(existing,rating:rating,elapsedMs:elapsedMs,at:now)

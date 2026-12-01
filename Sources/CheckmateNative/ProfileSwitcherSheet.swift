@@ -1,14 +1,14 @@
 import SwiftUI
 import CheckmateCore
 
-/// Native sheet for switching between isolated local learner profiles (e.g., Kid 5–6y vs Adult Expert)
-/// and creating new profiles with one click.
+/// Native sheet for switching between isolated local learner profiles and creating new profiles with one click.
+/// Kid profiles are listed and offered only while `TrainingRolloutPolicy.kidProfileEnabled`; a hidden profile stays saved.
 struct ProfileSwitcherSheet:View {
     @ObservedObject var model:NativeModel
     @Environment(\.dismiss) private var dismiss
     @State private var creating=false
     @State private var newName=""
-    @State private var newMode:LearnerMode = .kid
+    @State private var newMode:LearnerMode = .standard
     @State private var newAvatar:LearnerAvatar = .star
 
     var body:some View {
@@ -29,7 +29,7 @@ struct ProfileSwitcherSheet:View {
                 HStack {
                     Button {
                         newName=""
-                        newMode = .kid
+                        newMode = .standard
                         newAvatar = .star
                         creating=true
                     } label: {
@@ -44,9 +44,16 @@ struct ProfileSwitcherSheet:View {
         .frame(width:440)
     }
 
+    /// The modes this build offers a new profile.
+    static var offeredModes:[LearnerMode] {LearnerMode.allCases.filter(TrainingRolloutPolicy.offersMode)}
+    /// The profiles listed: those in an offered mode, and always the active one.
+    static func listed(_ profiles:[LearnerProfile],active:String)->[LearnerProfile] {
+        profiles.filter{$0.id == active || TrainingRolloutPolicy.offersMode($0.mode)}
+    }
+
     private var profileList:some View {
         VStack(spacing:10) {
-            ForEach(model.profiles) {profile in
+            ForEach(Self.listed(model.profiles,active:model.activeProfile.id)) {profile in
                 let isActive=profile.id == model.activeProfile.id
                 HStack(spacing:14) {
                     Image(systemName:profile.avatar.symbolName)
@@ -104,7 +111,7 @@ struct ProfileSwitcherSheet:View {
                 .accessibilityIdentifier("profile-name-field")
 
             Picker("Mode",selection:$newMode) {
-                ForEach(LearnerMode.allCases,id:\.self) {mode in
+                ForEach(Self.offeredModes,id:\.self) {mode in
                     Text(mode.title).tag(mode)
                 }
             }
