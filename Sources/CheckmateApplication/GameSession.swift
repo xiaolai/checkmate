@@ -47,6 +47,23 @@ public struct LessonProjection:Codable,Equatable {
     public var engine:EngineService?
     /// The network-game fairness check (LAN-play plan D8), shared by every component the app builds over this session.
     public let fairness:FairnessPolicy
+    private let peek: PeekController
+    private var peekObservation: AnyCancellable?
+    public var peekSnapshot: PeekSnapshot { peek.snapshot }
+    public var peekTelemetry: PeekTelemetry { peek.telemetry }
+
+    public func beginPeek(authoredLine: [String]? = nil) throws {
+        try fairness.requireEngineHelp()
+        guard mode != .network else { throw CheckmateError.invalid(FairnessPolicy.refusal) }
+        guard case .game = displaySource, !reviewSuspended, !busy, !shuttingDown else {
+            throw CheckmateError.invalid("ROLE_FORBIDDEN") // not localized: session error code
+        }
+        try peek.beginPeek(fen: rules.currentFEN(), learnerSide: humanSide, authoredLine: authoredLine, engine: engine)
+    }
+
+    public func endPeek() { peek.endPeek() }
+    public func doubleTapExplanation() -> String { peek.doubleTapExplanation() }
+    public func recordPeekAttemptResult(solved: Bool) { peek.recordAttempt(solved: solved) }
     /// The network game, while the network place shows it (D9); its own board, never `rules`.
     public weak var network:NetworkGameController?
     @Published public var state:ApplicationState
@@ -58,7 +75,9 @@ public struct LessonProjection:Codable,Equatable {
 @Published public private(set) var message=String(localized:"You play White. Choose a piece to explore.",bundle:.checkmate)
 @Published public private(set) var error:String?
     /// Advances whenever the practice game is replaced (new, restored, forked or imported), so a question asked about one game is never applied to another.
-    public private(set) var gameGeneration=0
+    public private(set) var gameGeneration=0 {
+        didSet { peek.leavePosition() }
+    }
     @Published public private(set) var selected:String?
 @Published public private(set) var inspection:PieceInspection?
 @Published public private(set) var preview:Preview?
@@ -94,7 +113,7 @@ public struct LessonProjection:Codable,Equatable {
     }
     /// The only assignment of `activity`: through `enter`, or a command that replaces the game itself (an import or a
     /// practice fork), which then shows the new position.
-    private func commit(_ next:Activity){activity=next}
+    private func commit(_ next:Activity){peek.leavePosition();activity=next}
     /// A place changed (directly or by leaving a review for somewhere other than where it was opened).
     private func arrive(at place:Place,from previous:Place){
         // Each projection belongs to its own activity: none outlives a move to another one.
@@ -130,6 +149,8 @@ public struct LessonProjection:Codable,Equatable {
     private var work:Task<Void,Never>?,overlayTask:Task<Void,Never>?,demoTask:Task<Void,Never>?,generation=0
     public init(engine:EngineService?,state:ApplicationState=ApplicationState(),fairness:FairnessPolicy?=nil) throws {
         let fairness=fairness ?? FairnessPolicy();self.engine=engine;self.state=state;self.fairness=fairness;rules=try ChessRules()
+        peek = PeekController(fairness: fairness)
+        peekObservation = peek.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         if !state.practice.pgn.isEmpty {try rules.restore(state.practice.pgn)}
         companionRole=state.settings.companionRole;coaching.summary=turnSummary();message=gameOverMessage ?? String(localized:"You play \(PieceName.side(humanSide)). Choose a piece to explore.",bundle:.checkmate)
         fairness.participation.observe{[weak self] _ in self?.participationChanged()}
@@ -176,7 +197,7 @@ public struct LessonProjection:Codable,Equatable {
     public func signalEvent(){cursor+=1;emit(semantic:false)}
     /// Advances whenever pending work is cancelled (a settings, position or presentation change): a result computed across a change is stale.
     public var workGeneration:Int {generation}
-    public func cancelWork(){if coaching.status == .thinking{coaching.status = .idle;signalEvent()};generation+=1;work?.cancel();work=nil;if busyReason != nil{busyReason=nil}}
+    public func cancelWork(){endPeek();if coaching.status == .thinking{coaching.status = .idle;signalEvent()};generation+=1;work?.cancel();work=nil;if busyReason != nil{busyReason=nil}}
     private func changedPosition(){cancelWork();explicitResumeRequired=false;position+=1;hintStep=0;liveSelection=nil;clearPresentation();clearAnnotations();selected=nil;inspection=nil;error=nil;coaching=Coaching();coaching.summary=turnSummary();emit(save:true)}
     /// `legalNow` is true only when a click on a dot plays: the learner's own piece, on the learner's turn, on the
     /// live board. The opponent's moves, moves while Stockfish thinks and imagined boards show as possibilities.
@@ -314,12 +335,12 @@ public struct LessonProjection:Codable,Equatable {
     private func clearPresentation(){demoTask?.cancel();demoTask=nil;if !presentationHidden,preview != nil || demonstration != nil{selected=nil;inspection=nil};preview=nil;demonstration=nil;presentationHidden=false}
     /// A new presentation frame drops the marks and inspection drawn for the previous one; a hidden presentation's selection is the live board's own.
     /// Every change of a presentation's displayed frame (seek, autoplay, replay from the end, test move, preview step) goes through here.
-    private func presentationFrameChanged(){clearAnnotations();if !presentationHidden{selected=nil;inspection=nil}}
+    private func presentationFrameChanged(){clearAnnotations();if !presentationHidden{endPeek();selected=nil;inspection=nil}}
     public func closePresentation(){cancelWork();clearPresentation();restoreLiveSelection();clearAnnotations();emit();reply()}
     private func stashLiveSelection(){if displayView=="game",let square=selected{liveSelection=square}}
     private func restoreLiveSelection(){guard let square=liveSelection else{return};liveSelection=nil;guard mode == .practice,rules.piece(square) != nil else{return};selected=square;inspection=learnerInspection(square,on:rules,live:true)}
     /// Showing a presentation again also holds Stockfish's reply, as the pane promises; hiding it lets the reply run.
-    public func selectPresentation(_ show:Bool){if show,busyReason == .opponent{cancelWork()};if presentationHidden==show{if show{stashLiveSelection()};selected=nil;inspection=nil};presentationHidden = !show;if !show{restoreLiveSelection()};if !show{pauseDemo()};clearAnnotations();emit(semantic:false);if !show{reply()}}
+    public func selectPresentation(_ show:Bool){if show{endPeek()};if show,busyReason == .opponent{cancelWork()};if presentationHidden==show{if show{stashLiveSelection()};selected=nil;inspection=nil};presentationHidden = !show;if !show{restoreLiveSelection()};if !show{pauseDemo()};clearAnnotations();emit(semantic:false);if !show{reply()}}
     public func demonstrate(title:String,introduction:String,lines:[DemoLineInput],autoplay:Bool=false) throws {
         guard mode == .practice,preview==nil,demonstration==nil else{throw CheckmateError.invalid("PRESENTATION_ACTIVE")}
         guard !title.isEmpty,title.count<=80,lines.count>0,lines.count<=3,lines.allSatisfy({!$0.label.isEmpty && $0.label.count<=60 && !$0.moves.isEmpty && $0.moves.count<=12}) else{throw CheckmateError.invalid("INVALID_ARGUMENT")}

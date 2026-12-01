@@ -72,3 +72,61 @@ extension GameSessionTests {
         }
     }
 }
+
+extension GameSessionTests {
+    @MainActor func testPeekLeavesLiveGameAndPublicStateIntact() async throws {
+        let session = try GameSession(engine: nil)
+        try session.rules.move(uci: "e2e4")
+        try session.rules.move(uci: "c7c5")
+        try session.select("g1")
+        let fen = try session.rules.currentFEN()
+        let pgn = session.rules.pgn
+        let original = try JSONSerialization.data(withJSONObject: session.publicState(), options: .sortedKeys)
+        try session.beginPeek(authoredLine: ["Nf3", "d6"])
+        try session.beginPeek()
+        try await poll("session ghost", tries: 100, every: .milliseconds(5)) { !session.peekSnapshot.ghostLine.isEmpty }
+        XCTAssertEqual(session.peekSnapshot.baseFEN, fen)
+        XCTAssertEqual(session.peekSnapshot.ghostLine.map(\.san), ["Nf3", "d6"])
+        XCTAssertEqual(try JSONSerialization.data(withJSONObject: session.publicState(), options: .sortedKeys), original)
+        session.endPeek()
+        XCTAssertEqual(session.peekSnapshot, PeekSnapshot(baseFEN: fen))
+        XCTAssertEqual(session.displayFen, fen)
+        XCTAssertEqual(session.rules.pgn, pgn)
+        XCTAssertEqual(session.selected, "g1")
+        XCTAssertEqual(try JSONSerialization.data(withJSONObject: session.publicState(), options: .sortedKeys), original)
+    }
+
+    @MainActor func testPeekTelemetryCountsGradedAttemptsAndDiscardsAbandonedOnes() throws {
+        let session = try GameSession(engine: nil)
+        session.recordPeekAttemptResult(solved: true)
+        XCTAssertEqual(session.peekTelemetry, PeekTelemetry())
+        for solved in [true, false] {
+            try session.beginPeek()
+            try session.beginPeek()
+            session.endPeek()
+            session.recordPeekAttemptResult(solved: solved)
+            session.recordPeekAttemptResult(solved: solved)
+        }
+        try session.beginPeek()
+        session.newGame()
+        session.recordPeekAttemptResult(solved: true)
+        XCTAssertEqual(session.peekTelemetry.peeksPerSession, 3)
+        XCTAssertEqual(session.peekTelemetry.solvedAfterPeek, 1)
+        XCTAssertEqual(session.peekTelemetry.attemptsAfterPeek, 2)
+        XCTAssertEqual(session.peekTelemetry.solveRateAfterPeek, 0.5)
+    }
+
+    @MainActor func testNetworkEntryEndsPeekAndRefusesBothSources() throws {
+        let session = try GameSession(engine: nil)
+        try session.beginPeek()
+        session.enter(.at(.network))
+        XCTAssertFalse(session.peekSnapshot.isActive)
+        XCTAssertThrowsError(try session.beginPeek())
+        session.fairness.participation.begin(.player, assistance: .guided)
+        XCTAssertThrowsError(try session.fairness.requireEngineHelp())
+        XCTAssertThrowsError(try session.beginPeek(authoredLine: ["e4", "e5"]))
+        session.recordPeekAttemptResult(solved: true)
+        XCTAssertEqual(session.peekTelemetry.peeksPerSession, 1)
+        XCTAssertEqual(session.peekTelemetry.attemptsAfterPeek, 0)
+    }
+}
