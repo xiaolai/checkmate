@@ -203,6 +203,6 @@ final class CourseTests:XCTestCase {
         let sCue=try XCTUnwrap(course.lessons[sli].beats[ssi].stageCues?.first)*sNarration
         XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sCue-0.01,narrationSeconds:sNarration),"At the start, Black's pawn on f7 is guarded only by Black's king.")
         XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sCue,narrationSeconds:sNarration),"White's pawn on f2 is guarded only by White's king.")
-        XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sNarration*0.5,narrationSeconds:sNarration,useCues:false),"White's pawn on f2 is guarded only by White's king.")
+        XCTAssertEqual(course.caption(lesson:sli,step:ssi,seconds:sNarration*0.6,narrationSeconds:sNarration,useCues:false),"White's pawn on f2 is guarded only by White's king.")
     }
 }

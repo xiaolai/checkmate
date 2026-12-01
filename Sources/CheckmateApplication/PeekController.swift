@@ -27,7 +27,7 @@ import Foundation
         try fairness.requireEngineHelp()
         guard !snapshot.isActive else { return } // Ignore repeated key-down events during a hold.
         guard ["w", "b"].contains(learnerSide), let board = TrainingMaterial.board(fen: fen) else {
-            throw CheckmateError.invalid("INVALID_POSITION") // not localized: position error code
+            throw CheckmateError.invalid("That board position could not be read.") // not localized: internal validation error
         }
         let threats = PositionFactSheetExtractor.peekThreats(board: board, learnerSide: learnerSide)
         snapshot = PeekSnapshot(baseFEN: fen, threats: threats, summarySentence: Self.explanation(threats), isActive: true)

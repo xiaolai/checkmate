@@ -521,7 +521,7 @@ struct EngineEvidenceList:View {
         let details=String(localized:"\(evidence.engineVersion) · \(evidence.budgetMs) ms · full strength",bundle:.checkmate)
         HStack(spacing:Metrics.tightGap){
             Text("Engine lines")
-            AppSymbol.about.image.accessibilityLabel("About these lines")
+            AppSymbol.about.image.accessibilityLabel(String(localized:"About these lines",bundle:.checkmate))
                 .help(Sentences.join([caption,details]+suggestions.map(\.text)))
         }.font(.caption).foregroundStyle(.secondary)
         ForEach(Array(evidence.root.lines.enumerated()),id:\.offset){_,line in let moves=line.san.joined(separator:" ")

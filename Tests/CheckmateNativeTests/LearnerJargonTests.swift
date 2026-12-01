@@ -117,7 +117,8 @@ final class LearnerJargonTests:XCTestCase {
             let tail=remaining.prefix{!$0.isNewline}
             let next=tail.drop(while:{$0.isWhitespace})
             // Dictionary keys, enum wire values, translator notes and accessibility identifiers.
-            if next.hasPrefix(":") || next.hasPrefix(".contains(") || tail.contains("// not localized:") {return}
+            let isTernaryBranch=next.hasPrefix(":") && prefix.range(of:#"\?[^:?\n]*$"#,options:.regularExpression) != nil
+            if (next.hasPrefix(":") && !isTernaryBranch) || next.hasPrefix(".contains(") || tail.contains("// not localized:") {return}
             if prefix.range(of:#"(?:\bcase\s+\w+\s*=|\bcomment\s*:|\b(?:accessibilityIdentifier|setAccessibilityIdentifier|tag)\s*\()\s*$"#,options:.regularExpression) != nil{return}
             hits.append(text)
         }
