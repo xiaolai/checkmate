@@ -117,9 +117,12 @@ try:
     assert not review_files(), "Opening a draft saved it without user intent"
     act("press", "Save Review")
     wait(lambda: len(review_files()) == 1)
+    saved_uuid = next(iter(review_files()))[:-5]
     act("press", "sidebar-games")
-    wait(lambda: "games-view" in act("list") and "Current game" in act("list"))
-    act("press", "Current game")
+    wait(lambda: "games-view" in act("list") and "Current game" in act("list") and saved_uuid in act("list"))
+    saved_line = next(line for line in act("list").splitlines() if "games-entry-" in line and saved_uuid in line)
+    saved_id = next(part for part in saved_line.split(" | ") if "games-entry-" in part).strip()
+    act("press", saved_id)
     wait(lambda: "bar-reviewNext" in act("list"))
     if "review-document-actions" not in act("list"):
         act("press", "Details")
