@@ -35,7 +35,24 @@ final class PersistenceTests:XCTestCase {
     }
     func testSettingsNormalizeWithoutChangingDefaults() {
         let s=AppSettings(raw:["voiceLanguage":"unknown","volume":99,"pieceDuration":-1,"voiceAssistMoves":true])
-        XCTAssertEqual(s.voiceLanguage,"en");XCTAssertEqual(s.volume,1);XCTAssertEqual(s.pieceDuration,700);XCTAssertTrue(s.voiceAssistMoves)
+        XCTAssertEqual(s.voiceLanguage,"en");XCTAssertEqual(s.volume,1);XCTAssertEqual(s.pieceDuration,180);XCTAssertTrue(s.voiceAssistMoves)
+    }
+    /// Studio is the default board, at 180 ms. Settings offers Studio and High Contrast; a theme or speed an earlier
+    /// version offered reads back exactly as saved, and anything else falls back to the default.
+    func testStudioDefaultsAndLegacyThemesDecode()throws {
+        XCTAssertEqual(AppSettings().boardTheme,"studio");XCTAssertEqual(AppSettings().pieceDuration,180)
+        XCTAssertEqual(AppSettings.themes.keys.sorted(),["eink","studio"]);XCTAssertEqual(AppSettings.themes["studio"],"Studio");XCTAssertEqual(AppSettings.themes["eink"],"High Contrast")
+        XCTAssertEqual(AppSettings.pieceDurations,[0,180]);XCTAssertTrue(AppSettings.pieceDurations.contains(AppSettings().pieceDuration))
+        XCTAssertEqual(AppSettings(raw:[:]).boardTheme,"studio");XCTAssertEqual(AppSettings(raw:[:]).pieceDuration,180)
+        for theme in ["studio","eink"]+AppSettings.legacyThemes {
+            XCTAssertEqual(AppSettings(raw:["boardTheme":theme]).boardTheme,theme)
+            XCTAssertEqual(try JSONDecoder().decode(AppSettings.self,from:Data("{\"boardTheme\":\"\(theme)\"}".utf8)).boardTheme,theme,"a save survives decoding")
+        }
+        let invalidThemes:[Any]=["obsolete","",42,NSNull()];for theme in invalidThemes {XCTAssertEqual(AppSettings(raw:["boardTheme":theme]).boardTheme,"studio")}
+        XCTAssertEqual(AppSettings.canonicalTheme("eink"),"eink");XCTAssertEqual(AppSettings.canonicalTheme("studio"),"studio")
+        for theme in AppSettings.legacyThemes+["obsolete"] {XCTAssertEqual(AppSettings.canonicalTheme(theme),"studio")}
+        for duration in [0,180,300,500,700] {XCTAssertEqual(AppSettings(raw:["pieceDuration":duration]).pieceDuration,duration)}
+        let invalidDurations:[Any]=[-1,1,250,1000,180.5,"180"];for duration in invalidDurations {XCTAssertEqual(AppSettings(raw:["pieceDuration":duration]).pieceDuration,180)}
     }
 }
 extension PersistenceTests {
@@ -48,7 +65,7 @@ extension PersistenceTests {
 extension PersistenceTests {
     func testBackupRecoveryPreservesUnreadableOriginal()throws {let dir=try scratchDirectory();let store=StateStore(directory:dir);try store.save(ApplicationState());var next=ApplicationState();next.settings.voiceLanguage="zh";try store.save(next);let corrupt=Data("corrupt bytes".utf8);try corrupt.write(to:store.url);let backup=try Data(contentsOf:store.backupURL);try store.restoreBackup();XCTAssertEqual(try store.load().settings.voiceLanguage,"en");XCTAssertEqual(try Data(contentsOf:store.backupURL),backup);let preserved=try FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil).first{$0.lastPathComponent.hasPrefix("state-preserved-")};XCTAssertEqual(try Data(contentsOf:XCTUnwrap(preserved)),corrupt)}
 }
-extension PersistenceTests {func testNumericSettingsSurviveCodableRoundTrip()throws {var s=AppSettings();s.skill=5;s.pieceDuration=300;let restored=try JSONDecoder().decode(AppSettings.self,from:JSONEncoder().encode(s));XCTAssertEqual(restored.skill,5);XCTAssertEqual(restored.pieceDuration,300)}}
+extension PersistenceTests {func testNumericSettingsSurviveCodableRoundTrip()throws {var s=AppSettings();s.skill=5;s.pieceDuration=0;let restored=try JSONDecoder().decode(AppSettings.self,from:JSONEncoder().encode(s));XCTAssertEqual(restored.skill,5);XCTAssertEqual(restored.pieceDuration,0);s.pieceDuration=500;XCTAssertEqual(try JSONDecoder().decode(AppSettings.self,from:JSONEncoder().encode(s)).pieceDuration,500,"a legacy speed is kept")}}
 extension PersistenceTests {
     func testPreImportArchiveSurvivesLaterSaves()throws {let dir=try scratchDirectory();let store=StateStore(directory:dir);var original=ApplicationState();original.settings.skill=8;try store.save(original);let archive=try store.preserveBeforeImport(original);var replacement=ApplicationState();replacement.settings.skill=3;try store.save(replacement);replacement.settings.skill=0;try store.save(replacement);let recovered=try JSONDecoder().decode(ApplicationState.self,from:Data(contentsOf:archive));XCTAssertEqual(recovered.settings.skill,8)}
 }

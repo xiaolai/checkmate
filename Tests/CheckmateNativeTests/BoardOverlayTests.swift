@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import CheckmateNative
+import CheckmateCore
 
 final class BoardOverlayTests:XCTestCase {
     func testArrowEndpointsStayInsideBoardAtAllSizes()throws {
@@ -69,17 +70,50 @@ final class BoardOverlayTests:XCTestCase {
             return 0.2126*linear(c.redComponent)+0.7152*linear(c.greenComponent)+0.0722*linear(c.blueComponent)
         }
         func contrast(_ x:NSColor,_ y:NSColor)->Double {let a=luminance(x),b=luminance(y);return (max(a,b)+0.05)/(min(a,b)+0.05)}
-        for theme in ["wood","green","blue","neutral"] {for dark in [false,true] {
+        func rgb(_ c:NSColor)->[CGFloat] {let s=c.usingColorSpace(.sRGB)!;return [s.redComponent,s.greenComponent,s.blueComponent]}
+        for theme in AppSettings.themes.keys.sorted() {for dark in [false,true] {
             let p=BoardPalette.theme(theme,dark:dark)
             for mark in [p.ink,p.protection,p.danger] {for square in [p.lightSquare,p.darkSquare] {
                 XCTAssertGreaterThanOrEqual(contrast(mark,square),3,"\(theme) mark contrast, dark \(dark)")
             }}
             XCTAssertGreaterThanOrEqual(contrast(p.lightSquare,p.darkSquare),1.5,"\(theme) squares stay apart, dark \(dark)")
         }
-            // The dark-mode variant dims the bright squares so the board does not glare in a dark window (D-36).
+            // The dark-mode palette is darker on both squares so the board does not glare in a dark window (D-36).
             XCTAssertLessThan(luminance(BoardPalette.theme(theme,dark:true).lightSquare),luminance(BoardPalette.theme(theme).lightSquare)*0.8,theme)
+            XCTAssertLessThan(luminance(BoardPalette.theme(theme,dark:true).darkSquare),luminance(BoardPalette.theme(theme).darkSquare),theme)
         }
-        XCTAssertEqual(BoardPalette.theme("unknown").ink,BoardPalette.theme("wood").ink)
+        // Studio Light is warm paper and graphite (red over blue); Studio Dark is cool slate (blue over red), its own
+        // palette rather than a dimmed copy of the light one.
+        for square in [BoardPalette.studioLight.lightSquare,BoardPalette.studioLight.darkSquare] {let c=rgb(square);XCTAssertGreaterThan(c[0],c[2],"warm")}
+        for square in [BoardPalette.studioDark.lightSquare,BoardPalette.studioDark.darkSquare] {let c=rgb(square);XCTAssertGreaterThan(c[2],c[0],"cool")}
+        // No Chess.com green or Lichess brown is left in any palette a key can reach.
+        let retired:[[CGFloat]]=[[0.933,0.933,0.824],[0.463,0.588,0.337],[0.91,0.824,0.682],[0.647,0.467,0.314]]
+        for theme in AppSettings.themes.keys.sorted()+AppSettings.legacyThemes {for dark in [false,true] {let p=BoardPalette.theme(theme,dark:dark)
+            for square in [p.lightSquare,p.darkSquare] {XCTAssertFalse(retired.contains{zip($0,rgb(square)).allSatisfy{abs($0-$1)<0.002}},"\(theme) dark \(dark)")}
+        }}
+        // A legacy or unknown key draws as Studio, in both appearances.
+        for theme in AppSettings.legacyThemes+["unknown",""] {for dark in [false,true] {
+            let p=BoardPalette.theme(theme,dark:dark),studio=BoardPalette.theme("studio",dark:dark)
+            XCTAssertEqual(p.lightSquare,studio.lightSquare,theme);XCTAssertEqual(p.darkSquare,studio.darkSquare,theme);XCTAssertEqual(p.ink,studio.ink,theme)
+        }}
+    }
+    /// Studio motion: 180 ms on a critically damped curve that starts at 0, ends exactly at 1, only rises and eases out.
+    func testStudioMotionIsACriticallyDampedCurveOver180Milliseconds(){
+        XCTAssertEqual(BoardOverlay.moveDuration,0.18,accuracy:0.000001)
+        XCTAssertEqual(Double(AppSettings().pieceDuration)/1000,BoardOverlay.moveDuration,accuracy:0.000001,"Settings' default is the Studio motion")
+        XCTAssertEqual(BoardOverlay.criticallyDamped(0),0,accuracy:0.000001);XCTAssertEqual(BoardOverlay.criticallyDamped(1),1,accuracy:0.000001)
+        XCTAssertEqual(BoardOverlay.criticallyDamped(-1),0,accuracy:0.000001);XCTAssertEqual(BoardOverlay.criticallyDamped(2),1,accuracy:0.000001)
+        let samples=(0...200).map{BoardOverlay.criticallyDamped(Double($0)/200)}
+        XCTAssertTrue(zip(samples,samples.dropFirst()).allSatisfy{$1>=$0},"never passes its square")
+        XCTAssertTrue(samples.allSatisfy{(0...1).contains($0)})
+        XCTAssertGreaterThan(BoardOverlay.criticallyDamped(0.5),0.85,"most of the way there by half time: it eases out")
+        XCTAssertLessThan(BoardOverlay.criticallyDamped(0.05),0.1,"it starts gently, with no jump")
+        // The analytical response, scaled by its value at the end.
+        let w=BoardOverlay.springFrequency,t=0.3
+        XCTAssertEqual(BoardOverlay.criticallyDamped(t),(1-(1+w*t)*exp(-w*t))/(1-(1+w)*exp(-w)),accuracy:0.000001)
+        // A threat glows but never as strongly as a check; a ghost piece is visible yet plainly not a real piece.
+        XCTAssertLessThan(BoardOverlay.threatGlowLow,BoardOverlay.threatGlowHigh);XCTAssertLessThan(BoardOverlay.threatGlowHigh,BoardOverlay.checkGlow)
+        XCTAssertGreaterThanOrEqual(BoardOverlay.ghostPieceAlpha,0.25);XCTAssertLessThanOrEqual(BoardOverlay.ghostPieceAlpha,0.5)
     }
     func testKnightRoutesTurnInBothDirectionsAndInvalidArrowsAreIgnored()throws {
         let board=BoardView(frame:NSRect(x:0,y:0,width:780,height:780))

@@ -38,6 +38,24 @@ enum BoardOverlay {
     static func breath(at elapsed:TimeInterval)->CGFloat {
         CGFloat((1-cos(2 * .pi * elapsed/breathPeriod))/2)
     }
+    /// Studio piece motion: 180 ms on a critically damped spring, so a piece arrives quickly and settles without overshoot.
+    /// Settings stores the same duration in milliseconds (`AppSettings.pieceDurations`).
+    static let moveDuration:TimeInterval=0.18
+    /// The spring's natural frequency, per whole move: high enough that the raw response is above 99% at the end, so the
+    /// normalization below barely changes the curve's shape.
+    static let springFrequency:Double=8
+    /// Progress at normalized time `t`: the critically damped response 1 − (1 + ωt)e^(−ωt), divided by its value at 1 so
+    /// it runs exactly from 0 at `t` = 0 to 1 at `t` = 1. It only rises, so a piece never passes its square; `t` outside
+    /// [0, 1] is clamped.
+    static func criticallyDamped(_ t:Double)->Double {
+        func response(_ x:Double)->Double {1-(1+springFrequency*x)*exp(-springFrequency*x)}
+        return response(min(1,max(0,t)))/response(1)
+    }
+    /// The Studio threat glow on a square under attack breathes between these fill strengths: always weaker than an actual
+    /// check (`checkGlow`), so a threat never reads as check.
+    static let threatGlowLow:CGFloat=0.24,threatGlowHigh:CGFloat=0.32
+    /// A ghost piece (a preview of where a piece would stand) is drawn at this opacity: plainly there, plainly not real.
+    static let ghostPieceAlpha:CGFloat=0.35
 }
 
 struct BoardArrow {

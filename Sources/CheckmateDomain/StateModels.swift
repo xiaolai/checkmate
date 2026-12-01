@@ -10,7 +10,7 @@ public struct AppSettings:Codable,Equatable {
     public var voiceConsent=false
     /// The language transcription listens for: "auto" detects it, "response" uses the coach's response language.
     public var voiceInputLanguage="auto"
-    public var boardTheme="wood",narration=true,volume=1.0,autoAdvance=true,pieceDuration=700,moveSounds=true,effectsVolume=0.5,coachingMode="guided",skill=0,companionRole="coach"
+    public var boardTheme="studio",narration=true,volume=1.0,autoAdvance=true,pieceDuration=180,moveSounds=true,effectsVolume=0.5,coachingMode="guided",skill=0,companionRole="coach"
     public var pauseForPractice=true
     /// Opening a review analyzes the whole game, apart from positions already stored (R-4).
     public var reviewAutoAnalyze=true
@@ -35,7 +35,17 @@ public struct AppSettings:Codable,Equatable {
     public var miniLearnerSides:[String:String]?
     public static let reasoningEfforts=["minimal","low","medium","high","xhigh"]
     public static let voices=["marin","cedar","alloy","ash","ballad","coral","echo","sage","shimmer","verse"]
-    public static let themes=["wood":String(localized:"Walnut",bundle:.checkmate),"green":String(localized:"Sage",bundle:.checkmate),"blue":String(localized:"Slate",bundle:.checkmate),"neutral":String(localized:"Graphite",bundle:.checkmate),"eink":String(localized:"High Contrast",bundle:.checkmate)]
+    /// The board themes Settings offers: Studio (its own light and dark palettes) and High Contrast.
+    public static let themes=["studio":String(localized:"Studio",bundle:.checkmate),"eink":String(localized:"High Contrast",bundle:.checkmate)]
+    /// Themes earlier versions offered. A save naming one keeps it exactly as written, so nothing the learner chose is
+    /// rewritten or lost, and the board draws it as Studio (`canonicalTheme`).
+    public static let legacyThemes=["wood","green","blue","neutral"]
+    /// The offered theme a stored key draws as: itself when offered, otherwise Studio (a legacy or unknown key).
+    public static func canonicalTheme(_ key:String)->String {themes[key]==nil ? "studio":key}
+    /// Piece movement in milliseconds Settings offers: off, or the Studio motion (180 ms).
+    public static let pieceDurations=[0,180]
+    /// Durations earlier versions offered; a save naming one keeps it.
+    public static let legacyPieceDurations=[300,500,700]
     public init() {}
     public init(raw:[String:Any]) {
         func choice(_ k:String,_ allowed:[String],_ fallback:String)->String {let v=raw[k] as? String ?? fallback;return allowed.contains(v) ? v:fallback}
@@ -49,12 +59,12 @@ public struct AppSettings:Codable,Equatable {
         let locale=raw["lessonLanguage"] as? String ?? d.lessonLanguage
         lessonLanguage=LessonLanguages.valid(locale) ? locale:d.lessonLanguage
         lessonVoice=choice("lessonVoice",["cedar","marin"],d.lessonVoice)
-        boardTheme=choice("boardTheme",Array(Self.themes.keys),d.boardTheme);coachingMode=choice("coachingMode",["guided","on_request","quiet"],d.coachingMode);companionRole=choice("companionRole",["coach","opponent"],d.companionRole)
+        boardTheme=choice("boardTheme",Array(Self.themes.keys)+Self.legacyThemes,d.boardTheme);coachingMode=choice("coachingMode",["guided","on_request","quiet"],d.coachingMode);companionRole=choice("companionRole",["coach","opponent"],d.companionRole)
         voiceAutoConnect=flag("voiceAutoConnect",d.voiceAutoConnect);voiceConsent=raw["voiceConsent"]==nil ? voiceAutoConnect:flag("voiceConsent",d.voiceConsent);companionAutoStart=flag("companionAutoStart",d.companionAutoStart);voiceMicrophone=flag("voiceMicrophone",d.voiceMicrophone);voiceAssistMoves=flag("voiceAssistMoves",d.voiceAssistMoves)
         voiceInputDevice=String((raw["voiceInputDevice"] as? String ?? d.voiceInputDevice).prefix(256));voiceVolume=level("voiceVolume",d.voiceVolume);voiceInputLanguage=choice("voiceInputLanguage",["auto","response"],d.voiceInputLanguage)
         reviewAutoAnalyze=flag("reviewAutoAnalyze",d.reviewAutoAnalyze);reviewBestMoveArrow=flag("reviewBestMoveArrow",d.reviewBestMoveArrow);checkForUpdates=flag("checkForUpdates",d.checkForUpdates)
         pauseForPractice=flag("pauseForPractice",d.pauseForPractice);narration=flag("narration",d.narration);volume=level("volume",d.volume);autoAdvance=flag("autoAdvance",d.autoAdvance);moveSounds=flag("moveSounds",d.moveSounds);effectsVolume=level("effectsVolume",d.effectsVolume)
-        pieceDuration=[0,300,500,700].contains(integer("pieceDuration",-1)) ? integer("pieceDuration",d.pieceDuration):d.pieceDuration
+        pieceDuration=(Self.pieceDurations+Self.legacyPieceDurations).contains(integer("pieceDuration",-1)) ? integer("pieceDuration",d.pieceDuration):d.pieceDuration
         skill=max(0,min(20,integer("skill",d.skill)))
         opponentPreset=choice("opponentPreset",["first_steps","gentle","club","custom"],d.opponentPreset);let seed=raw["opponentRandomSeed"] as? String ?? d.opponentRandomSeed;opponentRandomSeed=UInt64(seed,radix:16) != nil ? seed:d.opponentRandomSeed
         opponentMode=choice("opponentMode",["skill","elo","beginner"],d.opponentMode);opponentElo=integer("opponentElo",d.opponentElo);miniOpponentProfile=choice("miniOpponentProfile",MiniOpponentPolicy.profiles,d.miniOpponentProfile);practiceSide=choice("practiceSide",["w","b"],d.practiceSide)
