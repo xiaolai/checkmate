@@ -2,7 +2,8 @@ import CheckmateAssets
 import Foundation
 
 /// Pure-Swift FSRS-5 spaced-repetition scheduler (F-14, G-ALGO-02).
-/// Zero streaks, zero punitive resets, and gentle anti-anxiety overdue capping (<= 15 reviews/session).
+/// Zero streaks, zero punitive resets, and gentle anti-anxiety overdue capping: 10 reviews a day by default, never more
+/// than 15 whatever a profile asks for.
 public enum FSRSScheduler {
     /// Default FSRS-5 parameters (19 weights).
     public static let defaultWeights:[Double]=[
@@ -14,7 +15,13 @@ public enum FSRSScheduler {
     ]
 
     public static let defaultDesiredRetention:Double=0.90
+    /// The hard ceiling on one day's reviews, whatever cap a caller passes.
     public static let maximumDailyReviewCap:Int=15
+    /// The day's reviews when the caller names no cap: one unified queue of at most 10 items.
+    public static let defaultDailyReviewCap:Int=10
+    /// The stability, in days, from which a reviewed card counts as a position the learner owns: about a week before
+    /// recall is expected to drop to the desired retention.
+    public static let ownedStabilityDays:Double=7.0
     private static let decay:Double = -0.5
     private static let factor:Double=19.0 / 81.0
 
@@ -156,10 +163,23 @@ public enum FSRSScheduler {
         return next
     }
 
+    /// Whether `card` is a position the learner owns: in review (not new, learning or relearning), reviewed at least once,
+    /// and stable for at least `ownedStabilityDays`.
+    public static func isPositionOwned(_ card:FSRSCard)->Bool {
+        card.state == .review && card.reps >= 1 && card.stability >= ownedStabilityDays
+    }
+
+    /// How many of `cards` are positions the learner owns. Cards that stand for a whole lesson or a mini-game tally
+    /// (`UnifiedProgressRef.isPosition`) are progress, not positions, so they never count.
+    public static func ownedPositionsCount(in cards:[FSRSCard])->Int {
+        cards.filter {card in isPositionOwned(card) && (UnifiedProgressRef(card:card)?.isPosition ?? true)}.count
+    }
+
     /// Anti-anxiety daily reconciliation (G-ALGO-02):
-    /// Even after a 30+ day absence, caps due reviews at `<= 15` gentle items (prioritizing
-    /// personal error cards and lowest retrievability first) with zero progress wipe and zero streak penalties.
-    public static func dueQueue(from cards:[FSRSCard],asOf now:Date=Date(),dailyCap:Int=maximumDailyReviewCap)->[FSRSCard] {
+    /// Even after a 30+ day absence, caps due reviews at `dailyCap` gentle items (10 unless the caller asks otherwise,
+    /// never more than `maximumDailyReviewCap`), prioritizing personal error cards and lowest retrievability first, with
+    /// zero progress wipe and zero streak penalties.
+    public static func dueQueue(from cards:[FSRSCard],asOf now:Date=Date(),dailyCap:Int=defaultDailyReviewCap)->[FSRSCard] {
         let cap=max(1,min(maximumDailyReviewCap,dailyCap))
         let due=cards.filter {$0.dueAt <= now}
         let ordered=due.sorted {lhs,rhs in

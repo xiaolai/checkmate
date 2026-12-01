@@ -252,6 +252,10 @@ public final class ReviewStore {
         func position(_ fen:String)->String {fen.split(separator:" ").prefix(3).joined(separator:" ")}
         return position(target.nodes[found].afterFEN)==position(source.nodes[node].afterFEN) ? found:nil
     }
+    /// The saved reviews as rows of the Games view, the most recently changed first.
+    public func summaries()throws -> [GameListingSummary] {
+        try list().map(GameListingSummary.init(review:)).sorted {($0.updatedAt ?? .distantPast)>($1.updatedAt ?? .distantPast)}
+    }
     public func list()throws -> [ReviewIndexEntry] {
         lock.lock();defer{lock.unlock()};try prepare()
         // Once per store: reviews deleted more than `trashRetention` ago leave the Trash. A folder that cannot be removed
@@ -383,4 +387,35 @@ public final class ReviewSaveCoordinator {
     /// Renames after any in-flight save of the record, so a late autosave keeps the new name.
     public func rename(_ id:UUID,to name:String?)throws->[ReviewIndexEntry]{try queue.sync{try store.rename(id,to:name);return try store.list()}}
 
+}
+
+/// One row of the Games view, whether a review the learner saved (`ReviewStore.summaries`) or a bundled library game
+/// (`GameLibrary.summaries`), so the view lists both with the same facts.
+public struct GameListingSummary:Identifiable,Equatable,Sendable {
+    public enum Source:Equatable,Sendable {case review(UUID),library(String)}
+    public let source:Source
+    public let title:String,result:String
+    public let white:String?,black:String?,event:String?,date:String?
+    /// When a review was last changed; nil for a library game, which never changes.
+    public let updatedAt:Date?
+    public init(source:Source,title:String,result:String,white:String?=nil,black:String?=nil,event:String?=nil,date:String?=nil,updatedAt:Date?=nil) {
+        self.source=source;self.title=title;self.result=result;self.white=white;self.black=black;self.event=event;self.date=date;self.updatedAt=updatedAt
+    }
+    public init(review entry:ReviewIndexEntry) {
+        self.init(source:.review(entry.id),title:entry.title,result:entry.result,white:entry.white,black:entry.black,event:entry.event,date:entry.date,updatedAt:entry.updatedAt)
+    }
+    public var id:String {
+        switch source {
+        case .review(let id):return "review:"+id.uuidString // not localized: identifier
+        case .library(let id):return "library:"+id // not localized: identifier
+        }
+    }
+    public var isReview:Bool {if case .review=source {return true};return false}
+    /// One list for the Games view: the learner's reviews first, most recently changed first, then the library in its
+    /// own order. Each row appears once.
+    public static func merged(reviews:[GameListingSummary],library:[GameListingSummary])->[GameListingSummary] {
+        var seen=Set<String>()
+        let ordered=reviews.sorted {($0.updatedAt ?? .distantPast)>($1.updatedAt ?? .distantPast)}+library
+        return ordered.filter {seen.insert($0.id).inserted}
+    }
 }

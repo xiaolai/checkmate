@@ -50,6 +50,88 @@ final class LearnerStoreTests:XCTestCase {
         XCTAssertTrue(files.contains {$0.hasPrefix("learner_state.corrupt.")},"Corrupt database must be quarantined rather than silently erased")
     }
 
+    /// Earlier progress (saved state + a real learner database) as a fixture for the unified-queue migration.
+    private func seedLegacyProgress(_ store:LearnerStore,profileId:String,at now:Date)throws -> ApplicationState {
+        let round=WoodpeckerRoundRecord(id:"r1",cycleId:"c1",roundNumber:1,startedAt:now,completedAt:now.addingTimeInterval(600),activeMs:420_000,solvedFirstTry:1,totalCount:2,medianMs:3_000)
+        try store.saveWoodpeckerCycle(WoodpeckerCycle(id:"c1",profileId:profileId,packId:"mate_in_2-g1-p1",title:"Mate in 2 Pack 1",puzzleIds:[307,308],targetSecondsPerPuzzle:5,createdAt:now,completedAt:nil,rounds:[round]))
+        try store.recordWoodpeckerAttempt(WoodpeckerAttempt(id:"a1",roundId:"r1",puzzleId:307,elapsedMs:2_000,firstTry:true,hintsUsed:0,completedAt:now))
+        try store.recordWoodpeckerAttempt(WoodpeckerAttempt(id:"a2",roundId:"r1",puzzleId:308,elapsedMs:9_000,firstTry:false,hintsUsed:1,completedAt:now.addingTimeInterval(60)))
+        // A card with its own history, which the migration must leave exactly as it is.
+        try store.saveFSRSCard(FSRSCard(id:"polgar:308",profileId:profileId,sourceType:.polgar,sourceRef:"308",state:.relearning,stability:1.5,difficulty:7.2,elapsedDays:1,scheduledDays:1,reps:5,lapses:2,dueAt:now,lastReviewAt:now,averageTimeMs:8_000))
+        try store.saveErrorCard(ErrorCard(id:"err1",profileId:profileId,sourceGameId:"g1",fen:"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",sideToMove:"b",blunderUci:"f7f6",blunderSan:"f6",bestUci:"e7e5",bestSan:"e5",refutationUci:["d1h5"],wdlLoss:0.28,motifTags:["king-safety"],maiaHumanProbability:nil,createdAt:now,resolvedCount:0))
+        var state=ApplicationState()
+        state.course.completed=["intro","pawn"];state.course.practised=["pawn"];state.course.unaided=["pawn"];state.course.exercises=["rook":ExerciseProgress(firstTry:false,hints:1)]
+        var ladder=PuzzleProgress();ladder.record(correct:true,at:now);ladder.record(correct:true,at:now.addingTimeInterval(86_400*4))
+        state.puzzles=["course:pawn:1":ladder]
+        var record=MiniGameRecord();record.levels=["1":MiniGameTally(wins:2,draws:1,losses:0)]
+        state.miniGameRecords=["pawn-duel":record]
+        return state
+    }
+
+    func testLegacyProgressMigratesLosslesslyIntoOneQueueAndRerunsChangeNothing()throws {
+        let directory=tempDir.appendingPathComponent("migration")
+        let now=Date(timeIntervalSince1970:1_750_000_000)
+        var store=try LearnerStore(directory:directory)
+        let profileId=LearnerProfile.defaultAdultID
+        let state=try seedLegacyProgress(store,profileId:profileId,at:now)
+        let before=try store.exportBundle(profileId:profileId)
+
+        let first=try store.migrateLegacyProgress(profileId:profileId,state:state,at:now)
+        // intro, pawn, rook lessons; one ladder puzzle; one mini-game level; Woodpecker 307 (308 already had a card).
+        XCTAssertEqual(first,UnifiedProgressMigrationReport(added:6,kept:1,references:7))
+        let migrated=try store.exportBundle(profileId:profileId)
+        XCTAssertEqual(migrated.woodpeckerCycles,before.woodpeckerCycles,"nothing earlier is changed or deleted")
+        XCTAssertEqual(migrated.woodpeckerAttempts,before.woodpeckerAttempts)
+        XCTAssertEqual(migrated.errorCards,before.errorCards)
+        XCTAssertEqual(migrated.fsrsCards.first {$0.id=="polgar:308"},before.fsrsCards.first {$0.id=="polgar:308"},"a card with its own history is kept as it was")
+        XCTAssertEqual(migrated.fsrsCards.count,7)
+        let legacy=LegacyProgress(state:state,woodpeckerCycles:migrated.woodpeckerCycles,woodpeckerAttempts:migrated.woodpeckerAttempts)
+        XCTAssertEqual(ProgressMigration.unaccounted(legacy,cards:migrated.fsrsCards),[],"every piece of earlier progress has a card")
+
+        XCTAssertEqual(try store.migrateLegacyProgress(profileId:profileId,state:state,at:now.addingTimeInterval(86_400)),UnifiedProgressMigrationReport(added:0,kept:7,references:7),"a second run adds nothing")
+        XCTAssertEqual(try store.exportBundle(profileId:profileId).fsrsCards,migrated.fsrsCards,"and changes nothing")
+
+        store=try LearnerStore(directory:directory)
+        XCTAssertEqual(try store.migrateLegacyProgress(profileId:profileId,state:state,at:now.addingTimeInterval(172_800)).added,0,"nor does a run after reopening the database")
+        XCTAssertEqual(try store.exportBundle(profileId:profileId).fsrsCards,migrated.fsrsCards)
+        XCTAssertEqual(try store.ownedPositionsCount(profileId:profileId),2,"the box-3 ladder puzzle and the fast Woodpecker puzzle")
+        XCTAssertEqual(try store.allFSRSCards(profileId:LearnerProfile.defaultKidID).count,0,"another profile gains nothing")
+    }
+
+    func testAVersionOneDatabaseUpgradesInPlaceKeepingEverything()throws {
+        let directory=tempDir.appendingPathComponent("upgrade")
+        let now=Date(timeIntervalSince1970:1_750_000_000)
+        let profileId=LearnerProfile.defaultAdultID
+        do {
+            let store=try LearnerStore(directory:directory)
+            _ = try seedLegacyProgress(store,profileId:profileId,at:now)
+        }
+        // Turn the file into what a version-1 build left: no yesterday_moments table, user_version 1.
+        let url=directory.appendingPathComponent("learner_state.sqlite")
+        do {
+            let raw=try SQLiteDatabase(url:url)
+            try raw.execute("DROP TABLE yesterday_moments;")
+            try raw.execute("PRAGMA user_version = 1;")
+            XCTAssertEqual(raw.userVersion,1)
+        }
+        let before=try SQLiteDatabase(url:url).query("SELECT card_id FROM fsrs_cards ORDER BY card_id;").compactMap {$0.string(0)}
+        let store=try LearnerStore(directory:directory)
+        XCTAssertFalse(store.recoveredFromCorruption)
+        XCTAssertEqual(try SQLiteDatabase(url:url).userVersion,LearnerStore.schemaVersion)
+        XCTAssertEqual(LearnerStore.schemaVersion,2)
+        XCTAssertEqual(try store.allFSRSCards(profileId:profileId).map(\.id).sorted(),before)
+        XCTAssertEqual(try store.woodpeckerCycles(profileId:profileId).count,1)
+        XCTAssertEqual(try store.yesterdayMoments(profileId:profileId),[],"the new table is there and empty")
+    }
+
+    func testADamagedWoodpeckerRecordIsReportedNotReadAsEmpty()throws {
+        let store=try LearnerStore(directory:tempDir)
+        let profileId=LearnerProfile.defaultAdultID
+        try store.saveWoodpeckerCycle(WoodpeckerCycle(id:"c1",profileId:profileId,packId:"p",title:"Pack",puzzleIds:[1,2],targetSecondsPerPuzzle:5,createdAt:Date(timeIntervalSince1970:0),completedAt:nil,rounds:[]))
+        try SQLiteDatabase(url:store.url).execute("UPDATE woodpecker_cycles SET puzzle_ids_json = 'not json';")
+        XCTAssertThrowsError(try store.woodpeckerCycles(profileId:profileId),"a cycle whose puzzles cannot be read is an error, not an empty pack")
+    }
+
     func testLosslessExportWipeImportAndForwardCompatibility()throws {
         let storeA=try LearnerStore(directory:tempDir.appendingPathComponent("store-a"))
         let now=Date(timeIntervalSince1970:1_750_000_000)
