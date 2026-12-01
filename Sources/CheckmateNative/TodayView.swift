@@ -28,6 +28,7 @@ struct TodayView:View {
             .frame(maxWidth:.infinity,alignment:.leading)
             .padding(Metrics.sectionGap)
         }
+        .accessibilityElement(children:.contain)
         .accessibilityIdentifier("today-view")
     }
 

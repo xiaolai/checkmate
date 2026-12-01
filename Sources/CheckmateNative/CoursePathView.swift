@@ -25,6 +25,7 @@ struct CoursePathView:View {
             .frame(maxWidth:.infinity,alignment:.leading)
             .padding(Metrics.sectionGap)
         }
+        .accessibilityElement(children:.contain)
         .accessibilityIdentifier("course-path-view")
     }
 

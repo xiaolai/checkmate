@@ -27,6 +27,7 @@ struct GamesView:View {
         .onDrop(of:[.fileURL,.plainText],isTargeted:$dropTargeted) {providers in
             model.handleDrop(providers)
         }
+        .accessibilityElement(children:.contain)
         .accessibilityIdentifier("games-view")
     }
 

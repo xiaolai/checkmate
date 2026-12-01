@@ -78,6 +78,7 @@ struct PlaySheetView:View {
         }
         .padding(Metrics.sectionGap)
         .frame(width:380)
+        .accessibilityElement(children:.contain)
         .accessibilityIdentifier("play-sheet-view")
     }
 }
