@@ -436,7 +436,7 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
         let searchKey:String
 
         var isSavedReview:Bool {
-            if case .savedReview=.kind {return true}
+            if case .savedReview = kind {return true}
             return false
         }
 
