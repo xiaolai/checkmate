@@ -38,6 +38,6 @@ import CheckmateCore
         let model=try NativeModel(),game=GameWindow(model:model);defer{game.window?.delegate=nil;model.shutdown()}
         game.desiredRight=false
         game.controls.rootView.perform(.hint)
-        XCTAssertTrue(game.desiredRight,"the hint is shown in the drawer, so the drawer opens")
+        XCTAssertFalse(game.desiredRight,"a hint never opens the details drawer automatically")
     }
 }

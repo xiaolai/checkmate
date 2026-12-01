@@ -134,11 +134,7 @@ extension ControlBarModel {
                 return !atEnd || action == .reviewPlayPause && review.playing
             }
         }
-        if session.mode == .network {
-            var bar=build(.network,status:network.statusText.map(ControlBarStatus.text))
-            bar.clocks=network.part != nil && network.timeControl != .untimed
-            return bar
-        }
+        if session.mode == .network {return networkBar(network)}
         if session.mode == .practice {
             let count=session.rules.history.count,index=historyPly ?? count
             let status:ControlBarStatus=session.fairness.engineHelpAllowed

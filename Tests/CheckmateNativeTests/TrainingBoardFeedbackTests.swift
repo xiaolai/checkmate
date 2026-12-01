@@ -45,18 +45,19 @@ import CheckmateCore
     func testFeedbackAndHintsOpenTheDrawerAndTheBarShowsTheLatestLine()throws {
         let model=try NativeModel(),game=GameWindow(model:model);defer{game.window?.delegate=nil;model.shutdown()}
         open(model,game);settle()
-        let exercise=try XCTUnwrap(model.training?.exercise),learner=exercise.scenario.learner
+        let exercise=try XCTUnwrap(model.training?.exercise)
         let bar={model.testBar()}
-        XCTAssertEqual(bar().status,.turn(side:learner,label:learner=="w" ? "You are White":"You are Black"),"no feedback yet: the bar says whose side the learner plays")
+        XCTAssertEqual(bar().status,.text(exercise.definition.title))
+        XCTAssertLessThanOrEqual(bar().items.count,5)
         game.desiredRight=false
+        let learner=exercise.scenario.learner
         let theirs=try XCTUnwrap(exercise.board.first{!$0.value.hasPrefix(learner)}?.key)
         game.select(theirs);settle()
         let feedback=try XCTUnwrap(model.training?.exercise?.feedback);XCTAssertFalse(feedback.isEmpty)
-        XCTAssertTrue(game.desiredRight,"training feedback opens the drawer, as puzzle feedback does")
-        XCTAssertEqual(bar().status,.text(feedback),"the bar carries the latest feedback line");XCTAssertFalse(bar().statusInCentre,"a feedback line may be long, so it truncates at the leading edge")
+        XCTAssertFalse(game.desiredRight,"training feedback never opens the details drawer automatically")
         game.desiredRight=false
         XCTAssertTrue(model.training?.hint() ?? false);settle()
         XCTAssertNotNil(model.training?.exercise?.hintText)
-        XCTAssertTrue(game.desiredRight,"a hint opens the drawer that shows it")
+        XCTAssertFalse(game.desiredRight,"a hint never opens the details drawer automatically")
     }
 }

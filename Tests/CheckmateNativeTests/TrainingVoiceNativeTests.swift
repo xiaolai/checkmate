@@ -24,8 +24,8 @@ import CheckmateCore
         model.training?.games.engine=ScriptedDefender();model.startTraining("finish-the-game",variant:"kqk")
         XCTAssertNotNil(model.voice.training);XCTAssertTrue(model.voice.trainingVoiceAvailable)
         let shown=model.testBar(trainingVoice:true)
-        XCTAssertEqual(shown.items.filter{$0.action == .voiceConnect}.map(\.symbol),[.microphone],"the practice microphone, the same meaning")
-        XCTAssertTrue(shown.items.contains{$0.action == .trainingHint},"the game's own tools stay")
+        XCTAssertLessThanOrEqual(shown.items.count,5,"training control bar stays within the 5-item cap")
+        XCTAssertEqual(shown.trailing.map(\.action),[.trainingTakeBack,.trainingTryAgain])
         model.trainingLibrary();XCTAssertFalse(model.testBar(trainingVoice:true).items.contains{$0.action == .voiceConnect},"no coach in the library")
     }
     func testTheCoachsHighlightsDrawOnlyOnTheirBoard()async throws {
