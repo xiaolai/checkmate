@@ -2,6 +2,7 @@
  "about": "Every EngineService call site and VoiceCoach request entry, classified for network-game fairness (LAN-play plan D8, R4-5). Checked by scripts/test-fairness-inventory.py: a new or extra call fails until it is listed here.",
  "sites": [
   {"file": "Sources/CheckmateApplication/GameSession.swift", "function": "chooseOpponentMove", "calls": 1, "kind": "guarded"},
+  {"file": "Sources/CheckmateApplication/PeekController.swift", "function": "beginPeek", "calls": 1, "kind": "guarded"},
   {"file": "Sources/CheckmateApplication/GameSession.swift", "function": "analyzeGame", "calls": 1, "kind": "delegated",
    "callers": [{"file": "Sources/CheckmateApplication/GameSession.swift", "function": "analyze"},
                {"file": "Sources/CheckmateApplication/GameSession.swift", "function": "evaluateCandidate"}]},
