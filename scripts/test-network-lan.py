@@ -224,12 +224,15 @@ def play_position_game():
         instance.capture("position-ended")
     results["positionGame"] = {"start": "Légal's mate after 5. Nxe5", "result": {instance.name: instance.line("network-status") for instance in instances}}
     host.click("network-review")
-    wait(lambda: host.shows("review-document-actions"), "the host did not open the position game in Review")
+    wait(lambda: host.shows("bar-reviewNext"), "the host did not open the position game in Review")
+    if not host.shows("review-document-actions"):
+        host.click("Details")
+    wait(lambda: host.shows("review-document-actions"), "the host did not show Review details")
     wait(lambda: host.shows("Nd5#"), "Review did not show the position game's moves")
     host.capture("position-review")
     for instance in instances:
         if instance is host:
-            instance.click("Play on Network")
+            instance.menu("File", "Play a Friend Nearby…")
         wait(lambda instance=instance: instance.shows("network-back-to-games"), f"{instance.name} offered no way back to the lobby")
         instance.click("network-back-to-games")
         wait(lambda instance=instance: instance.shows("network-host-button"), f"{instance.name} did not go back to the lobby")
@@ -326,7 +329,10 @@ try:
 
     for instance in (guest, host):
         instance.click("network-review")
-        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not open the game in Review")
+        wait(lambda instance=instance: instance.shows("bar-reviewNext"), f"{instance.name} did not open the game in Review")
+        if not instance.shows("review-document-actions"):
+            instance.click("Details")
+        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not show Review details")
         line = wait_for(lambda instance=instance: instance.line("review-assistance"), f"{instance.name} showed no Assistance line in Review")
         assert "White: Hints on request; Black: Hints on request" in line, f"{instance.name} reviewed the wrong terms: {line}"
         instance.capture("review")

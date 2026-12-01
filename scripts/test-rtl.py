@@ -79,7 +79,7 @@ def scenario():
     app.open_drawers(wait, "Lesson sidebar did not open", "Game details did not open")
     time.sleep(1)  # The drawer animation settles before the window is measured.
     board, window = frame("frame", "Chessboard"), frame("frame", "main")
-    sidebar, details = frame("frame", "The Pawn"), frame("frame", "practice-heading")
+    sidebar, details = frame("frame", "sidebar-course"), frame("frame", "practice-heading")
     title = frame("frame", title_text())
     results["frames"] = {"boardClosed": closed, "board": board, "window": window, "sidebar": sidebar, "details": details, "title": title}
     # "Chessboard" is the board area around the grid; the eight-by-eight grid of squares is what stays square.

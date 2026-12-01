@@ -23,6 +23,8 @@ atexit.register(shutil.rmtree, state, ignore_errors=True)
 helpers = app_driver.compile_helpers(evidence, {"pointer-helper": "polgar-pointer-helper", "ax-helper": "polgar-ax-helper"})
 command = [str(root / "build/CheckmateAutomation.app/Contents/MacOS/CheckmateNative"), "--automation", "--data-dir", str(state)]
 environment = app_driver.without_automation()
+environment["CHECKMATE_WORKBENCH_HUB"] = "1"
+environment["CHECKMATE_KID_PROFILE"] = "1"
 process = None
 app = app_driver.App(helpers, lambda: process)
 pointer, listing, wait = app.pointer, app.listing, app_driver.wait
@@ -35,7 +37,9 @@ try:
         pointer("click", "Sidebar")
     wait(lambda: "sidebar-profile-switcher" in listing(), "Sidebar profile switcher did not appear")
 
-    # Training is enabled by default in Checkmate v2 (zero env flags needed!)
+    # Training is enabled by default in Checkmate v2; workbench hub and kid profile are enabled via rollout flags.
+    pointer("click", "sidebar-course")
+    wait(lambda: "course-path-view" in listing() and "Training" in listing(), "Course view did not show Training")
     pointer("click", "Training")
     wait(lambda: "polgar-track-today" in listing(), "Polgar Training Hub did not appear in Training view")
 

@@ -130,9 +130,10 @@ import contextlib
 import io
 import os
 fake_gate = {'name': 'network-lan-fixture', 'run': 'true', 'result': 'none.json', 'key': 'none', 'inputs': [], 'prerequisites': ['bonjour-ready', 'lan-pair']}
-saved = (dict(gates.GATES), list(gates.ORDER), dict(gates.PREREQUISITES), gates.run, gates.stale_reason, dict(os.environ), list(sys.argv))
+saved = (dict(gates.GATES), list(gates.ORDER), dict(gates.PREREQUISITES), gates.run, gates.stale_reason, dict(os.environ), list(sys.argv), gates.test_host.require)
 ran = []
 try:
+    gates.test_host.require = lambda *arguments, **options: None
     gates.GATES[fake_gate['name']] = fake_gate
     gates.ORDER.append(fake_gate['name'])
     # No pair configured, and no bonjour-ready evidence: both checks say why without touching the network.
@@ -180,6 +181,7 @@ finally:
     gates.GATES.clear(); gates.GATES.update(saved[0]); gates.ORDER[:] = saved[1]; gates.PREREQUISITES.clear(); gates.PREREQUISITES.update(saved[2])
     gates.run, gates.stale_reason = saved[3], saved[4]
     os.environ.clear(); os.environ.update(saved[5]); sys.argv[:] = saved[6]
+    gates.test_host.require = saved[7]
 # The Swift guards cannot import test_host, so each reads the marker itself; none may drift from it.
 for guard in ['Tools/ReviewScenario.swift', 'Tools/Acceptance/Probe.swift', 'Tools/calibrate-opponents.swift', 'Tools/MiniGameCalibration/main.swift', 'Tools/PositionGameCalibration/main.swift', 'Tools/lan-vm.swift', 'Tools/lan-vm-input.swift']:
     assert test_host.ROLE_FILE in (root / guard).read_text(), f'{guard} does not read ~/{test_host.ROLE_FILE}'

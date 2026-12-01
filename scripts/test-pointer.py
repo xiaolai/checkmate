@@ -121,12 +121,15 @@ try:
     pointer("escape")
 
     # Window drawer restoration can survive across automation runs. Open explicitly if needed.
-    if "AXStaticText: The Pawn" not in listing():
+    if "sidebar-course" not in listing():
         pointer("click", "Sidebar")
-    wait(lambda: "AXStaticText: The Pawn" in listing(), "Lesson sidebar did not open")
+    wait(lambda: "sidebar-course" in listing(), "Sidebar did not open")
     # Lesson drawer controls take the same path.
-    pointer("click", sidebar_lessons.row("The Pawn"))
-    wait(lambda: "In this lesson" in listing(), "The lesson did not open")
+    sidebar_lessons.click(pointer, "The Pawn")
+    wait(lambda: "Current activity | The Pawn" in listing(), "The lesson did not open")
+    if "In this lesson" not in listing():
+        pointer("click", "Details")
+    wait(lambda: "In this lesson" in listing(), "The lesson details did not open")
     before = pointer("value", "In this lesson")
     pointer("click", "In this lesson")
     wait(lambda: pointer("value", "In this lesson") != before, "The lesson disclosure did not respond to a click")
@@ -155,8 +158,8 @@ try:
         pointer("select-popup", "coach-reasoning-effort", title)
         wait(lambda: json.loads((state / "state-v1.json").read_text())["settings"]["coachReasoningEffort"] == effort, "Reasoning effort did not persist: " + effort)
     subprocess.run(["screencapture", "-x", str(evidence / "voice-reasoning-settings.png")], check=True)
-    pointer("click", "Lessons")
-    wait(lambda: "Recording voice" in listing(), "The Lessons settings row did not respond to a click")
+    pointer("click", "Advanced")
+    wait(lambda: "Recording voice" in listing(), "The Advanced -> Lesson Tools settings did not appear")
     wait(lambda: "Translate" in listing(), "Lesson translation controls are missing")
     fixture = environment.get("CHECKMATE_LESSON_FIXTURE") == "1"
     if fixture:
@@ -197,7 +200,10 @@ try:
         pointer("click", "Record / Resume")
         wait(lambda: "Complete offline lesson: 18 verified recordings." in listing(), "Re-recording the removed clip did not complete", timeout=30)
         pointer("close-window", "Settings")
-        pointer("click", "French lesson: Introduction")
+        sidebar_lessons.click(pointer, "Introduction")
+        wait(lambda: "French lesson:" in listing(), "Offline translated lesson did not open")
+        if "In this lesson" not in listing():
+            pointer("click", "Details")
         wait(lambda: "French lesson:" in listing() and "In this lesson" in listing(), "Offline translated lesson did not open")
         assert "This lesson is playing in English because" not in listing(), "Complete recording unexpectedly fell back to English"
         subprocess.run(["screencapture", "-x", str(evidence / "offline-lesson.png")], check=True)
@@ -209,7 +215,9 @@ try:
         wait(lambda: "Recordings removed." in listing(), "Confirmed recording removal failed")
         wait(lambda: "French lesson:" in listing(), "Recording removal discarded translated inspection text")
         pointer("close-window", "Settings")
-        pointer("click", sidebar_lessons.row("Introduction"))
+        sidebar_lessons.click(pointer, "Introduction")
+        if "In this lesson" not in listing():
+            pointer("click", "Details")
         wait(lambda: "This lesson is playing in English because" in listing(), "Removed recording did not fall back to English")
         subprocess.run(["screencapture", "-x", str(evidence / "fallback-lesson.png")], check=True)
         pointer("menu", "Checkmate", "Settings…")
@@ -299,6 +307,9 @@ try:
     pointer("select-popup", "File to review", "bravo.pgn")
     wait(lambda: pointer("value", "File to review") == "bravo.pgn", "The file chooser did not take the pointer's choice")
     dialog("Choose a file to review", "Review")
+    wait(lambda: "bar-reviewNext" in listing(), "The chosen file did not open for review")
+    if "2, Black, dxc4" not in listing():
+        pointer("click", "Details")
     wait(lambda: "2, Black, dxc4" in listing(), "The chosen file did not open for review")
     assert "2, Black, Nc6" not in listing(), "The chooser opened the file it was not given"
 
@@ -351,8 +362,9 @@ try:
     process = app_driver.launch(command, environment)
     wait(lambda: "Chessboard" in listing(), "Board did not appear after relaunch")
     time.sleep(1)
-    if "Review game" not in listing():
+    if "sidebar-games" not in listing():
         pointer("click", "Sidebar")
+    wait(lambda: "sidebar-games" in listing(), "Sidebar did not open after relaunch")
     library = json.loads((root / "Sources/CheckmateCore/Resources/game-library/manifest.json").read_text())["games"]
     # A fixed short game by id, never "the last entry": the move-table and graph checks below are written for the King Hunt.
     king_hunt = next(game for game in library if game["id"] == "lasker-thomas")
@@ -371,11 +383,34 @@ try:
         wait(lambda: row in listing() and "library-row-library:wch-2024-1" not in listing(), "The Classics segment did not list only the classics")
 
     def open_library_game():
-        pointer("click", "Review game")
-        wait(lambda: "library-search" in listing(), "The workspace did not show the game library")
-        show_classics()
-        pointer("click", row)
+        if "sidebar-games" not in listing():
+            pointer("click", "Sidebar")
+            wait(lambda: "sidebar-games" in listing(), "Sidebar did not open")
+        pointer("click", "sidebar-games")
+        wait(lambda: "games-view" in listing(), "Games view did not open")
+        pointer("click", "games-search-field")
+        pointer("shortcut", "0", "c")
+        pointer("type", "Lasker")
+        wait(lambda: "games-entry-library:lasker-thomas" in listing(), "Games view did not list King Hunt")
+        pointer("click", "games-entry-library:lasker-thomas")
+        wait(lambda: "bar-reviewNext" in listing(), "Clicking a library row did not open Review")
+        if "AXButton: Save Review" not in listing():
+            pointer("click", "Details")
         wait(lambda: "AXButton: Save Review" in listing() and "11, White, Qxh7+" in listing(), "Clicking a library row did not open a draft review")
+
+    def open_review_workspace():
+        if "library-search" in listing():
+            return
+        if "review-document-actions" not in listing():
+            if "bar-reviewNext" not in listing():
+                open_library_game()
+            else:
+                pointer("click", "Details")
+                wait(lambda: "review-document-actions" in listing(), "Review details did not open")
+        pointer("click", "review-document-actions")
+        wait(lambda: "Choose Another Game…" in listing(), "Review actions menu did not open")
+        pointer("click", "Choose Another Game…")
+        wait(lambda: "Choose a game or position to explore." in listing() and "library-search" in listing(), "The workspace did not show the game library")
 
     def back_to_game(where):
         pointer("click", "Return to Game")
@@ -409,16 +444,14 @@ try:
     assert json.loads((state / "state-v1.json").read_text())["practice"] == practice, "Using the graph changed the practice game"
     back_to_game("an original review")
     open_library_game()
-    pointer("click", "Start an Imagined Line")
-    wait(lambda: "Imagined line" in listing(), "Start an Imagined Line did not open an imagined line")
+    pointer("click", "Start a Variation")
+    wait(lambda: "Imagined line" in listing() or "Variation" in listing(), "Start a Variation did not open a variation")
     back_to_game("an imagined line")
-    pointer("click", "Review game")
-    wait(lambda: "Choose a game or position to explore." in listing(), "The review workspace did not open")
+    open_review_workspace()
     back_to_game("the workspace")
 
     # The game library browser with the real pointer and keyboard.
-    pointer("click", "Review game")
-    wait(lambda: "library-search" in listing(), "The workspace did not show the game library")
+    open_review_workspace()
     # Get More Games opens a browser, so it is only checked present and clickable, never clicked.
     assert pointer("enabled", "Get More Games") == "true", "Get More Games is missing or disabled"
     choose_scope("All")
@@ -456,8 +489,7 @@ try:
                "board.pgn": '[Event "Board drop"]\n[White "Finn Board"]\n[Black "Gus Square"]\n[Result "*"]\n\n1. c4 e5 2. Nc3 Nf6 *\n'}
     for name, text in imports.items():
         (state / name).write_text(text)
-    pointer("click", "Review game")
-    wait(lambda: "library-search" in listing(), "The workspace did not show the game library")
+    open_review_workspace()
     # The search survives leaving the workspace; Escape in the field clears it.
     pointer("click", "library-search")
     pointer("escape")
@@ -478,11 +510,14 @@ try:
     # The same kind of drop on the practice board keeps today's behaviour: it opens the file for review, no collection.
     back_to_game("the library")
     assert pointer("drop-file", str(state / "board.pgn"), "Chessboard") == "copy", "The board refused the dropped file"
+    wait(lambda: "bar-reviewNext" in listing(), "A file dropped on the board did not open Review")
+    if "AXButton: Save Review" not in listing():
+        pointer("click", "Details")
     wait(lambda: "AXButton: Save Review" in listing() and "2, White, Nc3" in listing(), "A file dropped on the board did not open for review")
     assert len(stored()) == 2, "A file dropped on the board was added to the library"
     back_to_game("the dropped review")
     # Remove a collection: the confirmation's Cancel keeps it, Remove deletes its file and index.
-    pointer("click", "Review game")
+    open_review_workspace()
     wait(lambda: "library-search" in listing(), "The workspace did not show the game library")
     choose_scope("My games")
     wait(lambda: "Dee Drop – Eve Target" in listing(), "My games did not list the dropped collection")
@@ -569,18 +604,23 @@ try:
             pointer("click", "Details")
         wait(puzzle_open(prompt), message)
 
+    def open_puzzles():
+        if "sidebar-course" not in listing():
+            pointer("click", "Sidebar")
+        wait(lambda: "sidebar-course" in listing(), "The sidebar did not open for Quick Puzzles")
+        pointer("click", "sidebar-course")
+        wait(lambda: "course-path-view" in listing() and "Quick Puzzles" in listing(), "Course view did not show Quick Puzzles")
+        pointer("click", "Quick Puzzles")
+
     process = launch(folder)
     wait(lambda: "Chessboard" in listing(), "Board did not appear for the puzzle library")
     time.sleep(1)
-    if "Quick puzzles" not in listing():
-        pointer("click", "Sidebar")
-    wait(lambda: "Quick puzzles" in listing(), "The sidebar did not open for the puzzle library")
-    pointer("click", "Quick puzzles")
+    open_puzzles()
     wait(lambda: "puzzle-today-mix" in listing(), "The puzzle library did not offer Today's Mix to a new learner")
     assert "puzzle-review-due" not in listing(), "A new learner was offered Review Due"
     pointer("click", "puzzle-today-mix")
     show_puzzle(prompts[0], "Today's Mix did not open the first new puzzle")
-    pointer("click", "bar-puzzleLibrary")
+    open_puzzles()
     wait(lambda: "puzzle-today-mix" in listing(), "Puzzle library did not return to the library")
     quit_app("after Today's Mix")
     saved_state = json.loads((folder / "state-v1.json").read_text())
@@ -590,10 +630,7 @@ try:
     wait(lambda: "Chessboard" in listing(), "Board did not appear with a puzzle due")
     time.sleep(1)
     if "puzzle-review-due" not in listing():
-        if "Quick puzzles" not in listing():
-            pointer("click", "Sidebar")
-        wait(lambda: "Quick puzzles" in listing(), "The sidebar did not open with a puzzle due")
-        pointer("click", "Quick puzzles")
+        open_puzzles()
     wait(lambda: "Review Due (1)" in listing(), "The puzzle library did not offer Review Due for the one due puzzle")
     pointer("click", "puzzle-review-due")
     show_puzzle(due["exercise"]["prompt"], "Review Due did not open the due puzzle")

@@ -259,6 +259,10 @@ class Instance:
         self.activate()
         self.run("pointer-helper", "click", target)
 
+    def menu(self, *items):
+        self.activate()
+        self.run("pointer-helper", "menu", *items)
+
     def square(self, square):
         self.activate()
         self.run("pointer-helper", "click-square", square)
@@ -435,10 +439,7 @@ def code(instance, identifier):
 
 def open_network(instance):
     wait(lambda: instance.label("e2").startswith("e2, White, pawn"), f"{instance.name} never showed its board", 40)
-    if not instance.shows("Play on Network"):
-        instance.click("Sidebar")
-    wait(lambda: instance.shows("Play on Network"), f"{instance.name} has no Play on Network row")
-    instance.click("Play on Network")
+    instance.menu("File", "Play a Friend Nearby…")
     wait(lambda: instance.shows("network-host-button"), f"{instance.name} did not open the network lobby")
 
 

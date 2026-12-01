@@ -77,7 +77,15 @@ def attempts():
 
 def open_library():
     if "training-entry-save-your-piece" not in listing():
-        pointer("click", "Training library")
+        if "training-back" in listing():
+            pointer("click", "training-back")
+        else:
+            if "sidebar-course" not in listing():
+                pointer("click", "Sidebar")
+                wait(lambda: "sidebar-course" in listing(), "The sidebar did not open")
+            pointer("click", "sidebar-course")
+            wait(lambda: "course-path-view" in listing() and "Training" in listing(), "Course view did not show Training")
+            pointer("click", "Training")
     wait(lambda: "training-entry-save-your-piece" in listing(), "The library did not list the beginner skills")
 
 
@@ -161,11 +169,7 @@ try:
     process = app_driver.launch(command, environment)
     wait(lambda: "Chessboard" in listing(), "Board did not appear")
     time.sleep(1)
-    if "AXStaticText: The Pawn" not in listing():
-        pointer("click", "Sidebar")
-    wait(lambda: "AXStaticText: The Pawn" in listing(), "The sidebar did not open")
-    pointer("click", "Training")
-    wait(lambda: "training-entry-reach-target" in listing(), "Clicking Training did not open the library")
+    open_library()
     tree = listing()
     beginner_library = all("training-entry-" + entry in tree for entry in ("save-your-piece", "capture-wisely", "special-moves", "simple-tactics", "finish-the-game")) and "Preview: these exercises" in tree
     assert beginner_library, "The Beginner skills section did not list its entries with the preview caption"
@@ -283,10 +287,11 @@ try:
     wait(lambda: "training-new-level" not in listing(), "The new game still offered another one")
     level_picker = True
 
-    # The training game's voice coach (mini-game plan WI-021), on this fresh game: the bar's microphone connects it,
-    # connecting records no help, and the drawer's Disconnect Coach ends it.
+    # The training game's voice coach (mini-game plan WI-021), on this fresh game: the drawer's Connect connects it,
+    # connecting records no help, and Disconnect Coach ends it.
     assert not active().get("recordedHelp"), "fixture: the new game already had recorded help"
-    pointer("click", "bar-voiceConnect")
+    show_details()
+    pointer("click", "training-voice-connect")
     # The first Connect asks once what voice sends (V-1); only the sheet's Agree connects, and it is remembered.
     wait(lambda: "voice-consent-connect" in listing(), "The first Connect did not ask for consent")
     pointer("click", "voice-consent-connect")
@@ -330,6 +335,9 @@ try:
     time.sleep(SAVE_SETTLE)
     practice = saved().get("practice")
     pointer("click", "training-review-game")
+    wait(lambda: "bar-reviewNext" in listing(), "Review this game did not open the guided game in Review")
+    if "review-document-actions" not in listing():
+        pointer("click", "Details")
     wait(lambda: "review-document-actions" in listing() and guided_opponent in listing(), f"Review this game did not open the guided game in Review naming {guided_opponent}")
     pointer("click", "Return to Game")
     wait(lambda: "Game ended · not counted" in listing() and "training-review-game" in listing(), "Return to game did not lead back to the finished guided game")
@@ -373,6 +381,9 @@ try:
         raise AssertionError(f"The pawn race was not recorded won at {level}: {(attempts() or [None])[-1]}") from None
     position_opponent = f"Opponent ({TITLES[level]})"
     pointer("click", "training-review-game")
+    wait(lambda: "bar-reviewNext" in listing(), "Review this game did not open the pawn race in Review")
+    if "review-document-actions" not in listing():
+        pointer("click", "Details")
     wait(lambda: "review-document-actions" in listing() and position_opponent in listing(), f"Review this game did not open the pawn race in Review naming {position_opponent}")
     pointer("click", "Return to Game")
     wait(lambda: "training-review-game" in listing(), "Return to game did not lead back to the finished pawn race")
@@ -382,9 +393,9 @@ try:
     bookmark = (saved().get("course") or {}).get("lessonID")
     open_library()
     pointer("click", "training-lesson-simple-tactics-fork")
-    wait(lambda: "Back to Training" in listing() and "training-entry-save-your-piece" not in listing(), "The linked lesson did not open")
-    pointer("click", "Back to Training")
-    wait(lambda: "training-entry-save-your-piece" in listing(), "Back to training did not return to the library")
+    wait(lambda: "Current activity | The Fork" in listing() and "training-entry-save-your-piece" not in listing(), "The linked lesson did not open")
+    open_library()
+    wait(lambda: "training-entry-save-your-piece" in listing(), "Returning to training did not open the library")
     time.sleep(SAVE_SETTLE)
     assert (saved().get("course") or {}).get("lessonID") == bookmark, "Reading a linked lesson moved the course bookmark"
     lesson_link = True

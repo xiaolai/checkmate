@@ -36,9 +36,9 @@ def launch():
  wait(lambda:'Chessboard' in listing(),'Board did not appear');time.sleep(1)
 def drawers(sidebar,details):
  """Opens or closes each drawer with its own toolbar button and waits for it."""
- if ('AXStaticText: The Pawn' in listing())!=sidebar:pointer('click','Sidebar')
- wait(lambda:('AXStaticText: The Pawn' in listing())==sidebar,'The sidebar did not '+('open' if sidebar else 'close'))
- shown=lambda:'AXPopUpButton: Transcript' in listing() or 'practice-heading' in listing()
+ if ('sidebar-course' in listing())!=sidebar:pointer('click','Sidebar')
+ wait(lambda:('sidebar-course' in listing())==sidebar,'The sidebar did not '+('open' if sidebar else 'close'))
+ shown=lambda:'AXPopUpButton: Lesson Step' in listing() or 'practice-heading' in listing()
  if shown()!=details:pointer('click','Details')
  wait(lambda:shown()==details,'Game details did not '+('open' if details else 'close'))
 def open_lesson(lesson_title):
@@ -74,12 +74,13 @@ try:
  # Castling: the playback controls stay exactly where they were from the step before the exercise to the exercise
  # step, with the drawers open and closed; then, drawers closed, a click castles; Restart, then a drag castles.
  exercise('Castling','castling')
- def slots(last):return [pointer('frame',i) for i in ['bar-stepFromStart','bar-previousStep','bar-playPause',last]]
+ def slots():return [pointer('frame',i) for i in ['bar-previousStep','bar-playPause','bar-nextStep']]
  for sidebar,details in [(True,True),(False,False)]:
-  drawers(sidebar,details);time.sleep(.6);on_exercise=slots('bar-nextLesson')
+  drawers(sidebar,details);time.sleep(.6);on_exercise=slots()
+  assert len([l for l in listing().splitlines() if ' | bar-' in l])<=5,'ControlBar exceeded 5 items'
   pointer('click','bar-previousStep');wait(lambda:not title('Castling · ')(),'Castling: Previous did not leave the exercise step')
   if 'AXButton: Pause' in listing():pointer('click','bar-playPause');time.sleep(.4)
-  before=slots('bar-nextStep');assert before==on_exercise,f'Castling: the playback controls moved between the steps: {before} then {on_exercise}'
+  before=slots();assert before==on_exercise,f'Castling: the playback controls moved between the steps: {before} then {on_exercise}'
   pointer('click','bar-nextStep');wait(title('Castling · '),'Castling: Next did not return to the exercise step')
  results['playbackSlotsStayPut']=True
  # In a lesson the guidance is in the details drawer, whose toggle keeps its one name (the bar has no guidance button of its own).
@@ -130,8 +131,8 @@ try:
   wait(lambda:attempt('fork').get('moves')==played,f'The Fork: the authored reply {reply} did not land')
   if node==0:
    # Leave for the explanation and come back: the attempt is exactly where it was.
-   drawers(False,True);pointer('click','Previous transcript');wait(lambda:'lesson-attempt-status' not in listing(),'The previous transcript still shows the exercise')
-   pointer('click','Next transcript');wait(title('The Fork · '),'The exercise step did not reopen')
+   drawers(False,True);pointer('click','bar-previousStep');wait(lambda:'lesson-attempt-status' not in listing(),'The previous step still shows the exercise')
+   pointer('click','bar-nextStep');wait(title('The Fork · '),'The exercise step did not reopen')
    to=reply[2:4];wait(lambda:label(to).startswith(f'{to}, Black'),'The Fork: the attempt was not restored after leaving')
    results['leaveAndReturnRestores']=True
   node=following
@@ -157,7 +158,7 @@ try:
  moves=attempt('fork')['moves'];stop();launch();drawers(True,True)
  open_lesson('The Fork');wait(title('The Fork · Play on · Your turn'),'The Fork: the exercise did not reopen where it was after relaunch')
  last=moves[-1][2:4];wait(lambda:label(last).startswith(f'{last}, Black'),'The Fork: the restored board does not show the last move')
- pointer('click','Previous transcript');wait(lambda:'Resume Your Attempt' in listing(),'The Fork: the saved attempt is not offered from the explanation')
+ pointer('click','bar-previousStep');wait(lambda:'Resume Your Attempt' in listing(),'The Fork: the saved attempt is not offered from the explanation')
  pointer('click','lesson-go-to-attempt');wait(title('The Fork · Play on · Your turn'),'The Fork: Resume your attempt did not reopen it')
  assert attempt('fork')['moves']==moves,'The Fork: the relaunched attempt changed'
  results['relaunchRestoresAttempt']=True
