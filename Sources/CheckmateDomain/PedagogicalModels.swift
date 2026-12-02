@@ -56,3 +56,75 @@ public struct PedagogicalMoveChoice:Codable,Equatable,Sendable {
         self.offeredTacticalOpportunity=offeredTacticalOpportunity
     }
 }
+
+/// Request payload for `DiscoveryOpponentService` across kingless (`W0–W3`) and full-rule (`W4–W6`) worlds.
+public struct DiscoveryOpponentRequest:Codable,Equatable,Sendable {
+    public let world:MicroWorldID
+    public let board:Position
+    public let fen:String?
+    public let whiteToMove:Bool
+    public let frontierRule:DiscoveryRuleID
+    public let chaosKind:DiscoveryChaosKind?
+    public let lastLearnerMoveFrom:String?
+    public let lastLearnerMoveTo:String?
+    public let seed:UInt64
+
+    public init(
+        world:MicroWorldID,
+        board:Position,
+        fen:String?=nil,
+        whiteToMove:Bool=false,
+        frontierRule:DiscoveryRuleID,
+        chaosKind:DiscoveryChaosKind?=nil,
+        lastLearnerMoveFrom:String?=nil,
+        lastLearnerMoveTo:String?=nil,
+        seed:UInt64=0
+    ) {
+        self.world=world
+        self.board=board
+        self.fen=fen
+        self.whiteToMove=whiteToMove
+        self.frontierRule=frontierRule
+        self.chaosKind=chaosKind
+        self.lastLearnerMoveFrom=lastLearnerMoveFrom
+        self.lastLearnerMoveTo=lastLearnerMoveTo
+        self.seed=seed
+    }
+}
+
+/// Move chosen by `DiscoveryOpponentService` with pedagogical provenance.
+public struct DiscoveryOpponentMove:Codable,Equatable,Sendable {
+    public let from:String
+    public let to:String
+    public let promotion:String?
+    public let uci:String
+    public let san:String?
+    public let stagedRule:DiscoveryRuleID?
+    public let capturedHanging:Bool
+    public let isCheck:Bool
+
+    public init(
+        from:String,
+        to:String,
+        promotion:String?=nil,
+        uci:String,
+        san:String?=nil,
+        stagedRule:DiscoveryRuleID?=nil,
+        capturedHanging:Bool=false,
+        isCheck:Bool=false
+    ) {
+        self.from=from
+        self.to=to
+        self.promotion=promotion
+        self.uci=uci
+        self.san=san
+        self.stagedRule=stagedRule
+        self.capturedHanging=capturedHanging
+        self.isCheck=isCheck
+    }
+}
+
+/// Service contract implemented in `CheckmateEngine` (`DiscoveryMoveSelector`) and consumed by `CheckmateApplication`.
+public protocol DiscoveryOpponentService:AnyObject,Sendable {
+    func chooseMove(request:DiscoveryOpponentRequest)async throws -> DiscoveryOpponentMove?
+}

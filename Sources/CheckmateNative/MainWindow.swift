@@ -144,6 +144,11 @@ final class BoardTitleView:NSView {
         // The evaluation bar and best-move arrow follow the whole-game analysis as it fills in (R-17).
         model.reviewAnalyzer.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.reviewRetry.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.discovery.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.$discoveryActive.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.discovery.onIllegalBounce={[weak self] from,legalDests,_ in
+            self?.board.triggerIllegalBounce(from:from,legalDestinations:legalDests)
+        }
         history.choose={[weak self] index in self?.showPracticeMove(index)};history.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
     }
@@ -271,7 +276,7 @@ final class BoardTitleView:NSView {
 
     /// Board, place pages, activity controls and the shared sheet presenter.
     private func buildBoardArea(){
-        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(learning:model.learning,session:model.session))
+        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,discovery:model.discovery,discoveryActive:model.discoveryActive,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(learning:model.learning,session:model.session))
         reviewWorkspaceView=VisibleHostingView(rootView:ReviewWorkspaceContent(model:model))
         // The workspace fills the board area through its constraints; its list would otherwise feed a size back into them
         // that changes with every layout pass (an endless Update Constraints loop).
@@ -452,6 +457,13 @@ final class BoardTitleView:NSView {
         guard !model.reviewWorkspace,!model.session.peekSnapshot.isActive,!model.lessonPeek.snapshot.isActive else{return}
         if model.review.active,model.reviewRetry.hidesAnswer{retry(sq);return}
         if model.review.active{if let from=model.review.selected,model.review.displayRules?.moves(from).contains(where:{$0.to==sq && $0.promotion != nil})==true{let shown=reviewPromotionKey;showPromotionMenu(at:sq,action:#selector(promoteReview(_:))){ReviewPromotion(from:from,to:sq,piece:$0,shown:shown)};return};do{try model.review.selectSquare(sq)}catch{showError(error)};refresh();return}
+        if model.discoveryActive {
+            Task { @MainActor [weak self] in
+                await self?.model.discovery.select(square:sq)
+                self?.refresh()
+            }
+            return
+        }
 
         let s=model.session
         // The network game takes its own input (LAN-play plan D9): no practice or lesson handling, and the piece
@@ -488,6 +500,9 @@ final class BoardTitleView:NSView {
     func dragMoves(_ square:String)->Bool {
         guard !model.reviewWorkspace,relationships.mode==nil else{return false}
         if model.review.active{return true}
+        if model.discoveryActive {
+            return !model.discovery.isThinking && board.position[square]?.hasPrefix(model.discovery.boardEngine.turn) == true
+        }
         let l=model.learning,s=model.session
         if s.mode == .network{return model.network.canDrag(square)}
         if s.mode == .practice{return shownHistoryPly==nil && board.position[square]?.first.map(String.init)==s.humanSide}
@@ -603,6 +618,30 @@ final class BoardTitleView:NSView {
             if announcedReviewIdentity != review.identity{announcedReviewIdentity=review.identity;let node=review.document?.nodes[review.nodeID];let announcement=review.branch==nil ? (node?.san).map{String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), \($0)",bundle:.checkmate,comment:"Announced when a review opens: move number, side, move")} ?? String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), starting position",bundle:.checkmate,comment:"Announced when a review opens at the start: move number, side"):String(localized:"Imagined line, move \(review.branchPly)",bundle:.checkmate);announce(announcement)}
             board.isHidden=false;puzzles.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
 
+        if model.discoveryActive {
+            controls.rootView.discoveryActive=true
+            let p=discoveryPresentation()
+            applyBoard(p)
+            board.elasticIllegalBounceEnabled=true
+            board.checkThreatRays=model.discovery.threatRays.map {(from:$0.from,to:$0.to)}
+            if let cap=model.discovery.activeCaption {
+                board.wrongMoveCaption=(cap.anchorSquare ?? board.focus,cap.text)
+            } else {
+                board.wrongMoveCaption=nil
+            }
+            board.relationshipMode=nil
+            board.relationshipConnectors=[]
+            board.isHidden=false
+            puzzles.isHidden=true
+            trainingLibraryView.isHidden=true
+            setTitle(model.discovery.statusText)
+            titleView.label.isHidden=false
+            titleView.tabs.isHidden=true
+            board.needsDisplay=true
+            return
+        }
+        controls.rootView.discoveryActive=false
+
         // An exercise's own presentation replaces the activity's before relationships read the selection; it offers no inspection.
         var shown=s.mode == .network ? networkPresentation():model.shownTrainingExercise.map(trainingPresentation) ?? activityPresentation()
         if model.shownTrainingExercise != nil{relationships.dismiss()}
@@ -672,6 +711,30 @@ final class BoardTitleView:NSView {
             p=BoardPresentation(source:"history:\(s.gameGeneration):\(ply)",position:earlier,playable:false,highlights:Self.moveHighlights(last:ply>0 ? (from:records[ply-1].from,to:records[ply-1].to):nil))}
         return p
     }
+    private func discoveryPresentation()->BoardPresentation {
+        let d=model.discovery
+        var highlights:[Highlight]=[]
+        if let from=d.lastMoveFrom,let to=d.lastMoveTo {
+            highlights.append(Highlight(sq:from,kind:"last"))
+            highlights.append(Highlight(sq:to,kind:"last"))
+        }
+        if let blocker=d.blockerHighlightSquare {
+            highlights.append(Highlight(sq:blocker,kind:"hint"))
+        }
+        if d.boardEngine.isInCheck,let kingSq=TrainingGeometry.square(of:d.boardEngine.turn + "k",on:d.board) {
+            highlights.append(Highlight(sq:kingSq,kind:"check"))
+        }
+        return BoardPresentation(
+            source:"discovery:\(d.mastery.currentWorld.rawValue)",
+            position:d.board,
+            selected:d.selectedSquare,
+            destinations:d.selectedSquare.map {d.legalDestinations(from:$0)} ?? [],
+            playable:true,
+            dropsAnywhere:true,
+            highlights:highlights
+        )
+    }
+
     /// The network game: its own board, selection and legal dots; a pending move shows its lifted piece and target.
     private func networkPresentation()->BoardPresentation {
         let game=model.network,rules=game.rules

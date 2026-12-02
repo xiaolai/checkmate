@@ -303,6 +303,8 @@ struct TransportContent:View {
     var resumeGame:()->Void={}
     /// The training controller, when training is enabled, and the way back to its library.
     var training:TrainingController?=nil
+    var discovery:DiscoverySessionController?=nil
+    var discoveryActive:Bool=false
     var openTrainingLibrary:()->Void={}
     /// Opens the next main lesson and plays it, as the lesson panel's Continue does.
     var continueLesson:()->Void={}
@@ -326,7 +328,7 @@ struct TransportContent:View {
     /// The training game's coach is offered: its flag, and a game being played or a session open for it.
     var trainingVoice:Bool {voice.training != nil && (voice.trainingSession || voice.trainingVoiceAvailable)}
     /// The bar for what is shown now; the Lesson menu reads the same model, so menu and bar always agree.
-    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice,historyPly:history.ply(in:.init(generation:session.gameGeneration,position:session.position,history:session.rules.history)))}
+    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice,historyPly:history.ply(in:.init(generation:session.gameGeneration,position:session.position,history:session.rules.history)),discovery:discovery,discoveryActive:discoveryActive)}
     var body:some View {ControlBarView(model:barModel,perform:perform,rowsChanged:rowsChanged,framesChanged:framesChanged,network:network,lowTime:lowTime)}
     /// What each control does; the model decides only which controls show and whether they can act.
     func perform(_ action:ControlBarAction){
@@ -378,6 +380,10 @@ struct TransportContent:View {
         case .trainingTryAgain:training?.retry()
         case .trainingNextExercise:training?.next()
         case .trainingLibrary,.backToTraining:openTrainingLibrary()
+        case .discoveryTakeBack:_ = discovery?.takeBack()
+        case .discoveryReset:discovery?.resetCurrentWorld()
+        case .discoveryIntroduceKnight:discovery?.performAction(.introduceKnight)
+        case .discoveryFullBoard:discovery?.performAction(.advanceFullBoard)
         case .offerDraw:network.offerDraw()
         case .acceptDraw:network.answerDraw(accept:true)
         case .declineDraw:network.answerDraw(accept:false)

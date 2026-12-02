@@ -91,6 +91,47 @@ public struct AudioPolicy {public let automation:Bool;public init(automation:Boo
         return true
     }
     public func stopAll(){stop();effect?.stop();effect=nil;if speechSynthesizer.isSpeaking{speechSynthesizer.stopSpeaking(at:.immediate)}}
+    /// Plays a pre-rendered Cedar Discovery clip (`Resources/discovery/<key>.wav`) under `AudioPolicy`; strictly silent
+    /// in automation or when narration is muted. Returns true when a bundled clip started playing.
+    @discardableResult public func playDiscoveryClip(key:String,settings:AppSettings)->Bool {
+        guard policy.mayPlay(enabled:settings.narration,volume:settings.volume) else {return false}
+        let relative="discovery/\(key).wav"
+        let url=NativeResources.url(relative)
+        guard FileManager.default.fileExists(atPath:url.path) else {return false}
+        do {
+            stop()
+            onNarrationStart()
+            let p=try AVAudioPlayer(contentsOf:url)
+            p.volume=Float(settings.volume)
+            guard p.play() else {return false}
+            narration=p
+            return true
+        } catch {
+            return false
+        }
+    }
+    /// Studio wood/capture/check/undo sound for Discovery mode (Principle #0: identical Studio kit, zero cartoon SFX).
+    public func playDiscoveryWoodMove(capture:Bool,check:Bool,undo:Bool=false,settings:AppSettings) {
+        guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else {return}
+        let tones:[Tone]
+        if undo {
+            tones=StudioSound.undoTones
+        } else if check {
+            tones=StudioSound.check.tones
+        } else if capture {
+            tones=StudioSound.capture.tones
+        } else {
+            tones=StudioSound.place.tones
+        }
+        do {
+            let p=try AVAudioPlayer(data:Self.wave(tones))
+            p.volume=Float(settings.effectsVolume * (narration?.isPlaying == true ? 0.35 : 1))
+            p.play()
+            effect=p
+        } catch {
+            self.error=String(localized:"Move sound could not play.",bundle:.checkmate)
+        }
+    }
     /// A move's sound from the Studio kit, or the undo knock; ducked under narration. Silent in automation and when move
     /// sounds are off or muted.
     public func move(_ move:MoveRecord?,settings:AppSettings,undo:Bool=false){guard policy.mayPlay(enabled:settings.moveSounds,volume:settings.effectsVolume) else{return}

@@ -660,6 +660,29 @@ public final class LearnerStore {
         return bundle
     }
 
+    // MARK: - Profile Extras (Forward-Compatible Per-Profile State)
+
+    /// Reads a Codable value stored under `key` in `profile_extras` for `profileId`, or nil if absent.
+    public func profileExtra<T:Decodable>(profileId:String,key:String,as type:T.Type=T.self)throws -> T? {
+        lock.lock();defer {lock.unlock()}
+        let rows=try database.query(
+            "SELECT value_json FROM profile_extras WHERE profile_id = ? AND field_key = ?;", // not localized: SQL
+            bindings:[.text(profileId),.text(key)]
+        )
+        guard let raw=rows.first?.string(0) else {return nil}
+        return try decoder.decode(type,from:Data(raw.utf8))
+    }
+
+    /// Saves a Codable value into `profile_extras` for `profileId` under `key`, preserved across export/import.
+    public func saveProfileExtra<T:Encodable>(_ value:T,profileId:String,key:String)throws {
+        lock.lock();defer {lock.unlock()}
+        let raw=try encodeJSONString(value)
+        try database.run(
+            "INSERT OR REPLACE INTO profile_extras (profile_id, field_key, value_json) VALUES (?, ?, ?);", // not localized: SQL
+            bindings:[.text(profileId),.text(key),.text(raw)]
+        )
+    }
+
     // MARK: - Private Row Decoders
 
     private func encodeJSONString<T:Encodable>(_ value:T)throws -> String {

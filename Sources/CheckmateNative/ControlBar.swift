@@ -14,6 +14,7 @@ enum ControlBarAction:Hashable {
     case reviewFirst,reviewPrevious,reviewPlayPause,reviewNext,reviewLast,returnToOriginal
     case puzzleLibrary,nextPuzzle,puzzleHint,skipPuzzle
     case trainingHint,trainingTakeBack,trainingTryAgain,trainingNextExercise,trainingLibrary,backToTraining
+    case discoveryTakeBack,discoveryReset,discoveryIntroduceKnight,discoveryFullBoard
     case offerDraw,acceptDraw,declineDraw,resign,flipBoard,reviewNetworkGame,more
 }
 
@@ -75,7 +76,7 @@ enum ControlBarVoice:Equatable {
 
 extension ControlBarModel {
     enum Mode:CaseIterable {
-        case today,lesson,exercise,puzzle,practice,review,miniGame,training,network
+        case today,lesson,exercise,puzzle,practice,review,miniGame,training,network,discovery
 
         var timeAxis:[ControlBarAction] {
             switch self {
@@ -93,6 +94,7 @@ extension ControlBarModel {
             case .puzzle:return [(.retryPuzzle,.tryAgain)]
             case .miniGame:return [(.miniUndo,.takeBack),(.miniNewGame,.newGame)]
             case .training:return [(.trainingTakeBack,.takeBack),(.trainingTryAgain,.tryAgain)]
+            case .discovery:return [(.discoveryTakeBack,.takeBack),(.discoveryReset,.newGame)]
             default:return []
             }
         }
@@ -124,7 +126,9 @@ extension ControlBarModel {
 
     @MainActor static func make(session:GameSession,learning:LearningPlayer,review:ReviewController,
                                 training:TrainingController?,network:NetworkGameController,
-                                voice:ControlBarVoice,trainingVoice:Bool=false,historyPly:Int?=nil)->ControlBarModel {
+                                voice:ControlBarVoice,trainingVoice:Bool=false,historyPly:Int?=nil,
+                                discovery:DiscoverySessionController?=nil,discoveryActive:Bool=false)->ControlBarModel {
+        if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.activity.inReviewWorkspace {return build(.today,status:nil)}
         if review.active {
             let index=review.branch == nil ? review.document?.nodes[review.nodeID].ply ?? 0:review.branchPly
@@ -173,6 +177,24 @@ extension ControlBarModel {
         }
         if let puzzle=learning.activePuzzle {return build(.puzzle,status:.text(puzzle.title))}
         return ControlBarModel()
+    }
+
+    /// Discovery-First Studio Control Bar (<= 5 items: status, Take Back, New Game, and optional contextual verb).
+    @MainActor static func discoveryBar(_ controller:DiscoverySessionController)->ControlBarModel {
+        var bar=build(.discovery,status:.text(controller.statusText)) {action in
+            action == .discoveryTakeBack ? controller.canTakeBack : !controller.isThinking
+        }
+        if let pill=controller.actionPill {
+            switch pill {
+            case .introduceKnight:
+                bar.leading.append(ControlBarItem(action:.discoveryIntroduceKnight,label:String(localized:"Place a Knight",bundle:.checkmate),enabled:!controller.isThinking,prominent:true))
+            case .advanceFullBoard:
+                bar.leading.append(ControlBarItem(action:.discoveryFullBoard,label:String(localized:"Full Board",bundle:.checkmate),enabled:!controller.isThinking))
+            case .resetBoard:
+                break
+            }
+        }
+        return bar
     }
 
     /// Whether a training exercise can take a move back now: a movement drill once it has moved, a game while its
@@ -315,9 +337,9 @@ struct ControlBarView:View {
     /// The shortcut of the menu item that performs the same action.
     static func shortcut(_ action:ControlBarAction)->String? {
         switch action {
-        case .takeBack,.attemptUndo,.trainingTakeBack,.miniUndo:return UnifiedVerb.takeBack.shortcutDisplay
+        case .takeBack,.attemptUndo,.trainingTakeBack,.miniUndo,.discoveryTakeBack:return UnifiedVerb.takeBack.shortcutDisplay
         case .hint,.attemptHint,.trainingHint:return "⇧⌘H"
-        case .newGame,.miniNewGame:return UnifiedVerb.newGame.shortcutDisplay
+        case .newGame,.miniNewGame,.discoveryReset:return UnifiedVerb.newGame.shortcutDisplay
         case .flipBoard:return "⇧⌘F"
         case .playPause,.reviewPlayPause,.demoPlayPause:return "⌥⌘P"
         case .previousStep,.previousLesson,.reviewPrevious,.demoPrevious,.previewPrevious:return "⌘["

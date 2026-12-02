@@ -101,12 +101,14 @@ public enum UnifiedProgressRef:Hashable,Sendable {
     case polgarPuzzle(Int)
     /// A Yesterday's Moment by its identifier.
     case moment(String)
+    /// A Discovery rule node (`R01`–`R18`), tracked in FSRS without counting as a saved chess position.
+    case discoveryRule(String)
 
-    static let lessonPrefix="lesson:",puzzlePrefix="puzzle:",miniGamePrefix="minigame:",momentPrefix="moment:" // not localized: card references
+    static let lessonPrefix="lesson:",puzzlePrefix="puzzle:",miniGamePrefix="minigame:",momentPrefix="moment:",discoveryRulePrefix="discovery:" // not localized: card references
 
     public var sourceType:FSRSCardSourceType {
         switch self {
-        case .lesson,.coursePuzzle,.miniGame:return .microDrill
+        case .lesson,.coursePuzzle,.miniGame,.discoveryRule:return .microDrill
         case .polgarPuzzle:return .polgar
         case .moment:return .errorCard
         }
@@ -119,16 +121,17 @@ public enum UnifiedProgressRef:Hashable,Sendable {
         case .miniGame(let kind,let level):return Self.miniGamePrefix+kind+"@"+level // not localized: card reference
         case .polgarPuzzle(let number):return String(number)
         case .moment(let id):return Self.momentPrefix+id
+        case .discoveryRule(let id):return Self.discoveryRulePrefix+id
         }
     }
 
     public var cardID:String {FSRSCard.cardID(sourceType:sourceType,sourceRef:sourceRef)}
 
-    /// A position on a board the learner can be asked to find again. A lesson check-in and a mini-game tally are
-    /// progress, not positions, so they never count among the positions the learner owns.
+    /// A position on a board the learner can be asked to find again. A lesson check-in, mini-game tally, or discovery
+    /// rule node is progress, not a position, so it never counts among the positions the learner owns.
     public var isPosition:Bool {
         switch self {
-        case .lesson,.miniGame:return false
+        case .lesson,.miniGame,.discoveryRule:return false
         case .coursePuzzle,.polgarPuzzle,.moment:return true
         }
     }
@@ -140,6 +143,7 @@ public enum UnifiedProgressRef:Hashable,Sendable {
         case .microDrill:
             if let id=Self.suffix(ref,after:Self.lessonPrefix) {self = .lesson(id)}
             else if let id=Self.suffix(ref,after:Self.puzzlePrefix) {self = .coursePuzzle(id)}
+            else if let id=Self.suffix(ref,after:Self.discoveryRulePrefix) {self = .discoveryRule(id)}
             else if let rest=Self.suffix(ref,after:Self.miniGamePrefix),let at=rest.lastIndex(of:"@") {
                 let kind=String(rest[..<at]),level=String(rest[rest.index(after:at)...])
                 guard !kind.isEmpty,!level.isEmpty else {return nil}

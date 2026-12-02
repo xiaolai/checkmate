@@ -9,6 +9,8 @@ import RealtimeConnection
     let learnerStore:LearnerStore
     let maiaEngine:MaiaEngine
     let polgarCoordinator:PolgarTrainingCoordinator
+    let discovery:DiscoverySessionController
+    @Published var discoveryActive=false
     @Published var profiles:[LearnerProfile]=[]
     @Published var activeProfile:LearnerProfile=LearnerProfile.defaultAdult()
     @Published var profileSheetPresented=false
@@ -81,6 +83,15 @@ import RealtimeConnection
     /// Changes whenever the user chooses another activity or review source; stale completions compare it.
     var activityGeneration:Int {reviewOpenGeneration}
     func dismissStorageError(){storageError=nil}
+    /// Opens Discovery-First mode on the Studio board (starting at persisted world or `world`).
+    func openDiscovery(world:MicroWorldID?=nil) {
+        discoveryActive=true
+        discovery.start(world:world)
+    }
+    /// Exits Discovery-First mode back to standard activity.
+    func exitDiscovery() {
+        discoveryActive=false
+    }
     /// True only while the session holds a practice reply after a failed saved-review restore. The session owns the
     /// gate (every reply entry point respects it); the banner, practice pane and bottom transport offer the explicit
     /// "Resume Game" action. A new game, restore, import, fork or lesson clears it with the position.
@@ -117,6 +128,21 @@ import RealtimeConnection
         polgarCoordinator=PolgarTrainingCoordinator(repository:polgarRepository,store:learnerStore,engine:engine,maia:maiaEngine,fairness:fairness)
         reviewSaves=ReviewSaveCoordinator(store:reviewStore)
         session=try GameSession(engine:engine,state:state,fairness:fairness);review.fairness=fairness;review.analyzer=reviewAnalyzer;reviewRetry=ReviewRetry(review:review,analyzer:reviewAnalyzer);network=try NetworkGameController(services:Self.networkServices(directory:store.directory),participation:fairness.participation,playerName:Self.defaultPlayerName);session.network=network;networkAssistant=NetworkAssistant(game:network,fairness:fairness,engine:engine);learning=try LearningPlayer(session:session);audio=NativeAudio(scores:learning.library.sounds);learning.audio=audio
+        let discoverySelector=DiscoveryMoveSelector(engine:engine)
+        let activeProfileStore=learnerStore
+        discovery=DiscoverySessionController(
+            opponent:discoverySelector,
+            store:activeProfileStore,
+            profileIDProvider:{(try? activeProfileStore.activeProfile().id) ?? LearnerProfile.defaultAdultID}
+        )
+        discovery.onMoveSound={[weak audio,weak session] capture,check,undo in
+            guard let audio,let settings=session?.state.settings else {return}
+            audio.playDiscoveryWoodMove(capture:capture,check:check,undo:undo,settings:settings)
+        }
+        discovery.onCaptionSpoken={[weak audio,weak session] caption in
+            guard let audio,let settings=session?.state.settings else {return}
+            audio.playDiscoveryClip(key:caption.key,settings:settings)
+        }
         training=TrainingRolloutPolicy.enabled ? TrainingController(session:session,learning:learning):nil;training?.games.engine=engine;training?.games.fairness=fairness
         if TrainingRolloutPolicy.trainingVoiceEnabled,let training{trainingVoice=TrainingVoiceAdapter(session:session,controller:training)}else{trainingVoice=nil}
         companion=try CompanionBroker(session:session,directory:store.directory.appendingPathComponent("companion"));voice=try VoiceCoach(session:session)
