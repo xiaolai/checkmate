@@ -15,7 +15,7 @@ extension NativeModel {
     /// A review gives its shown position and, when it has moves, its original record; practice gives its position and,
     /// once a move is played, its game. Lessons, puzzles, training and the review library give nothing.
     var shownRecord:ShownRecord? {
-        if reviewWorkspace{return nil}
+        if reviewWorkspace || discoveryActive{return nil}
         if review.active{return ShownRecord.make(mode:session.mode,fen:session.displayFen,pgn:review.document.flatMap{$0.historyAvailable ? String(data:$0.original,encoding:.utf8):nil})}
         guard session.mode == .practice else{return nil}
         let pgn=session.rules.history.isEmpty ? nil:(try? ReviewRecordSource.data(session.rules,result:session.state.practice.ending?.result)).flatMap{String(data:$0,encoding:.utf8)}

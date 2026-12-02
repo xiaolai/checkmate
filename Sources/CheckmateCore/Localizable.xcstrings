@@ -1446,6 +1446,9 @@
         }
       }
     },
+    "%lld of 18 rules discovered" : {
+
+    },
     "%lld operations with reported counters · %lld unknown · %lld incomplete" : {
       "localizations" : {
         "en" : {

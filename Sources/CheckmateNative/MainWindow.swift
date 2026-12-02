@@ -165,7 +165,7 @@ final class BoardTitleView:NSView {
         model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.discoveryActive{if let sel=self.model.discovery.selectedSquare{self.model.discovery.selectSourceSquare(sel);self.refresh()}}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
     }
     private func showBoardCue(_ text:String) {
-        guard !text.isEmpty,!model.reviewWorkspace else{return}
+        guard !text.isEmpty,!model.reviewWorkspace,!model.discoveryActive else{return}
         // Refresh first so a source change cannot clear the new position's feedback.
         refresh()
         let sentence=text.range(of:". ").map{String(text[..<$0.lowerBound])+"."} ?? text
@@ -618,14 +618,14 @@ final class BoardTitleView:NSView {
         // The learner's own side sits nearest them in practice, training and a review of their own game; lessons and
         // other reviews keep White at the bottom. Flip Board turns what is shown over until something else is (B-6);
         // the network game keeps its own flip. A mini-game played from Black against the computer puts Black nearest.
-        let natural=model.review.active ? model.review.document.flatMap(model.reviewLearnerSide)=="b":s.mode == .practice && s.humanSide=="b" || model.shownTrainingExercise?.scenario.learner=="b" || s.mode == .network && model.network.blackAtBottom || l.mini && l.miniGame?.computer==true && l.miniLearnerSide=="b"
+        let natural=model.review.active ? model.review.document.flatMap(model.reviewLearnerSide)=="b":(model.discoveryActive && s.mode != .network) ? false:s.mode == .practice && s.humanSide=="b" || model.shownTrainingExercise?.scenario.learner=="b" || s.mode == .network && model.network.blackAtBottom || l.mini && l.miniGame?.computer==true && l.miniLearnerSide=="b"
         board.blackAtBottom = !model.reviewWorkspace && natural != (s.mode != .network && flipped==boardSubject)
         model.boardOrientation.show(blackAtBottom:board.blackAtBottom)
         board.reviewNavigation=model.review.active
         board.evaluation=model.review.active && !model.reviewWorkspace ? model.review.evaluationShare:nil
         // The same score in words: nil with the bar, and nil while engine help is withheld (shownScore is then nil).
         board.evaluationLabel=board.evaluation==nil ? nil:model.review.shownScore.flatMap(ReviewFormat.evaluationLabel)
-        let showsCaption = !model.reviewWorkspace && !model.review.active && (s.mode == .lesson && !l.mini || s.mode == .practice && model.restoreResumePending)
+        let showsCaption = !model.reviewWorkspace && !model.review.active && !model.discoveryActive && (s.mode == .lesson && !l.mini || s.mode == .practice && model.restoreResumePending)
         let stripHeight=showsCaption ? Metrics.captionStripHeight:Metrics.playbackLineHeight
         if playbackHeight.constant != stripHeight {playbackHeight.constant=stripHeight}
         placeView.isHidden=model.placePage == nil && !showsNetworkLobby
@@ -638,7 +638,7 @@ final class BoardTitleView:NSView {
             if announcedReviewIdentity != review.identity{announcedReviewIdentity=review.identity;let node=review.document?.nodes[review.nodeID];let announcement=review.branch==nil ? (node?.san).map{String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), \($0)",bundle:.checkmate,comment:"Announced when a review opens: move number, side, move")} ?? String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), starting position",bundle:.checkmate,comment:"Announced when a review opens at the start: move number, side"):String(localized:"Imagined line, move \(review.branchPly)",bundle:.checkmate);announce(announcement)}
             board.isHidden=false;puzzles.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
 
-        if model.discoveryActive {
+        if model.discoveryActive,s.mode != .network {
             controls.rootView.discoveryActive=true
             let p=discoveryPresentation()
             applyBoard(p)
@@ -782,13 +782,23 @@ final class BoardTitleView:NSView {
         return BoardPresentation(source:"training",position:model.session.displayBoard,selected:exercise.picked,dropsAnywhere:exercise.task == .move || exercise.task == .game,highlights:Self.moveHighlights(last:exercise.lastMove)+target+exercise.selection.map{Highlight(sq:$0,kind:"answer")}+exercise.hintSquares.map{Highlight(sq:$0,kind:"hint")}+coach.squares.map{Highlight(sq:$0,kind:"focus")}+model.voice.trainingFocus.map{Highlight(sq:$0,kind:"focus")},arrows:coach.arrows)
     }
     func validateMenuItem(_ item:NSMenuItem)->Bool {
+        if item.action == #selector(openDiscovery){return model.fairness.engineHelpAllowed}
         if item.action == #selector(typeMove){return typedMoveAvailable}
         // Go (R-8) only while a review's board has the keyboard, so its plain arrow keys never reach a text field.
         if item.action == #selector(goReview(_:)){return model.review.active && !model.reviewWorkspace && !board.isHidden && window?.firstResponder === board}
         // The network game's own items act on its controller (LAN-play plan D9); in network mode nothing else in the
         // Game or Lesson menu shows (`syncMenus`).
         if let action=item.action,let enabled=Self.networkItemEnabled(action,network:model.session.mode == .network,game:model.network){return enabled}
-        if let enabled=Self.voiceMenuItemEnabled(item,model:model,offered:!model.reviewWorkspace && !model.review.active && (model.session.mode == .practice && model.voice.practiceVoiceUnavailability==nil || model.session.mode == .training && controls.rootView.trainingVoice && model.voice.trainingVoiceUnavailability==nil)){return enabled}
+        if let enabled=Self.voiceMenuItemEnabled(item,model:model,offered:!model.reviewWorkspace && !model.review.active && !model.discoveryActive && (model.session.mode == .practice && model.voice.practiceVoiceUnavailability==nil || model.session.mode == .training && controls.rootView.trainingVoice && model.voice.trainingVoiceUnavailability==nil)){return enabled}
+        if model.discoveryActive,!model.review.active,!model.reviewWorkspace,model.session.mode != .network {
+            if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:") {
+                item.title=UnifiedVerb.takeBack.title
+                return model.discovery.canTakeBack
+            }
+            if item.action == #selector(newGame) {return model.fairness.engineHelpAllowed && !model.discovery.isThinking}
+            if item.action == #selector(flipBoard) {return !board.isHidden}
+            if [#selector(showProtection),#selector(showAttacks),#selector(dismissInspection),#selector(restorePrevious),#selector(claimDraw),#selector(resign),#selector(barHint),#selector(lessonPlayPause),#selector(lessonPrevious),#selector(lessonNext),#selector(lessonFromStart)].contains(item.action) {return false}
+        }
         if let action=item.action,[#selector(lessonPlayPause),#selector(lessonPrevious),#selector(lessonNext),#selector(lessonFromStart),#selector(barHint)].contains(action) {
             let shown=barItem(for:action)
             let fallback=[#selector(lessonPlayPause):String(localized:"Play",bundle:.checkmate,comment:"Verb: start playback of a lesson"),#selector(lessonPrevious):String(localized:"Previous Step",bundle:.checkmate),#selector(lessonNext):String(localized:"Next Step",bundle:.checkmate),#selector(lessonFromStart):String(localized:"Play Step from Start",bundle:.checkmate),#selector(barHint):String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint")][action] ?? item.title
@@ -806,15 +816,6 @@ final class BoardTitleView:NSView {
         if item.action == #selector(resign){return !model.review.active && model.session.canResign}
         // Edit ▸ Undo follows `NativeModel.undoAction`: right after a deletion it puts the review back; in a review it
         // has nothing else; elsewhere it is the game's take back.
-        if item.action == #selector(openDiscovery){return model.fairness.engineHelpAllowed}
-        if model.discoveryActive,!model.review.active,!model.reviewWorkspace {
-            if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:") {
-                item.title=UnifiedVerb.takeBack.title
-                return model.discovery.canTakeBack
-            }
-            if item.action == #selector(newGame) {return !model.discovery.isThinking}
-            if [#selector(showProtection),#selector(showAttacks),#selector(dismissInspection),#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action) {return false}
-        }
         if item.action == NSSelectorFromString("undo:"){switch model.undoAction{case .restoreReview:item.title=String(localized:"Undo Delete Review",bundle:.checkmate);return true;case .nothing:item.title=String(localized:"Undo",bundle:.checkmate);return false;case .game:item.title=UnifiedVerb.takeBack.title}}
         if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:"),!model.review.active,!model.reviewWorkspace {
             if model.learning.attemptStep{if item.action == #selector(undo as () -> Void){item.title=UnifiedVerb.takeBack.title};return model.learning.attempt.hasMoves}
@@ -890,6 +891,7 @@ final class BoardTitleView:NSView {
     /// What the board shows, for Flip Board: a flip lasts while the same review, game, exercise or lesson is shown.
     private var boardSubject:String {
         if model.review.active{return "review:"+(model.review.document?.id.uuidString ?? "")}
+        if model.discoveryActive,model.session.mode != .network{return "discovery:\(model.discovery.mastery.currentWorld.rawValue)"}
         if let exercise=model.shownTrainingExercise{return "training:"+exercise.snapshot.id}
         let s=model.session
         switch s.mode {case .practice:return "practice:\(s.gameGeneration)";case .lesson:return "lesson:\(model.learning.lessonIndex):\(model.learning.mini)";default:return "\(s.mode)"}
@@ -925,7 +927,7 @@ final class BoardTitleView:NSView {
     }
     @objc func resign(){
         if model.session.mode == .network{model.resignNetworkGame();return}
-        guard !model.review.active,model.session.canResign else{return}
+        guard !model.review.active,!model.discoveryActive,model.session.canResign else{return}
         let a=NSAlert.destructive(String(localized:"Resign this game?",bundle:.checkmate),String(localized:"The game is recorded as a loss. Start a new game or review it afterwards.",bundle:.checkmate),action:String(localized:"Resign",bundle:.checkmate,comment:"Verb: give up the game"))
         let shown=practiceGame
         present(a){[weak self] r in guard r == .alertFirstButtonReturn,let self,self.stillShowing(shown) else{return};self.model.session.resign();self.refresh()}
@@ -957,6 +959,7 @@ final class BoardTitleView:NSView {
     private var bar:ControlBarModel {controls.rootView.barModel}
     /// The bar control a Lesson menu item stands for now, if the bar shows one.
     private func barItem(for action:Selector)->ControlBarItem? {
+        guard !model.discoveryActive else{return nil}
         let candidates:[ControlBarAction]
         switch action {
         case #selector(lessonPlayPause):candidates=[.playPause,.reviewPlayPause,.demoPlayPause]

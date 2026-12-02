@@ -102,7 +102,7 @@ struct DetailContent:View {
     @MainActor static func attempt(_ session:GameSession,_ action:() throws -> Void){do{try action()}catch{session.report(GameWindow.failureMessage(error))}}
     @State private var lessonGoalsShown=false
     var body:some View {ScrollView {VStack(alignment:.leading,spacing:Metrics.sectionGap) {
-        if model.reviewWorkspace {WorkspaceInspector(library:model.library,theme:session.state.settings.boardTheme)} else if model.review.active{ReviewDetailContent(review:model.review,model:model)}else {
+        if model.reviewWorkspace {WorkspaceInspector(library:model.library,theme:session.state.settings.boardTheme)} else if model.review.active{ReviewDetailContent(review:model.review,model:model)}else if model.discoveryActive && session.mode != .network {discoveryDetail} else {
         if let label=relationships.selectedLabel{RelationshipContent(relationships:relationships,label:label,inspect:inspect);if Self.separatesRelationships(reportShown:relationships.report != nil,network:session.mode == .network){Divider()}}
         if session.mode == .network {NetworkDetail(model:model,game:model.network,assistant:model.networkAssistant,voice:voice)}
         else if session.mode == .practice {practiceDetail}
@@ -116,6 +116,18 @@ struct DetailContent:View {
         }
     }
     }.frame(maxWidth:.infinity,alignment:.leading).padding(Metrics.sectionGap)}.id(session.mode == .lesson ? learning.current.id+(learning.mini ? ":"+learning.miniKind.rawValue:""):session.mode.rawValue)}
+    @ViewBuilder private var discoveryDetail:some View {
+        Text(verbatim:model.discovery.statusText).sectionHeading(.title2.bold())
+        Text(String(localized:"\(model.discovery.mastery.masteredRules.count) of 18 rules discovered",bundle:.checkmate))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        if let caption=model.discovery.activeCaption {
+            Text(verbatim:caption.text)
+                .font(.body)
+                .fixedSize(horizontal:false,vertical:true)
+        }
+    }
     @ViewBuilder private var practiceDetail:some View {
         if !model.fairness.engineHelpAllowed{Text(FairnessPolicy.practicePaused).foregroundStyle(.secondary).accessibilityIdentifier("practice-network-paused")}
         if relationships.report==nil {

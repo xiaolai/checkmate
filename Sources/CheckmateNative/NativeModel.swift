@@ -86,7 +86,7 @@ import RealtimeConnection
     /// Opens Discovery-First mode on the Studio board (starting at persisted world or `world`).
     func openDiscovery(world:MicroWorldID?=nil) {
         guard fairness.engineHelpAllowed else{storageError=FairnessPolicy.destinationUnavailable;return}
-        if review.active || reviewWorkspace {
+        if review.active || reviewWorkspace || session.mode != .practice || session.activity != .at(.practice) {
             guard navigate(.practice) else{return}
         }
         placePage=nil
@@ -280,7 +280,10 @@ import RealtimeConnection
         }.store(in:&observations)
         fairness.participation.observe {[weak self] role in
             guard let self else{return}
-            if role != nil,self.shellSheet != .palette {self.shellSheet=nil}
+            if role != nil {
+                self.exitDiscovery()
+                if self.shellSheet != .palette {self.shellSheet=nil}
+            }
             if self.placePage == .course {self.coursePlace.refresh()}
         }
     }
@@ -361,7 +364,7 @@ import RealtimeConnection
     /// Voice may take the session only in practice itself: never in a lesson, puzzle, review or the review workspace (TX-3),
     /// and never during a network game (D8). A coach for the network game is opened on its own page (assistance plan
     /// A10); connecting from Practice then would open that one, so a practice session's resume waits for the game's end.
-    var voiceMayConnect:Bool {session.activity == .at(.practice) && !session.suspended && fairness.engineHelpAllowed}
+    var voiceMayConnect:Bool {session.activity == .at(.practice) && !discoveryActive && !session.suspended && fairness.engineHelpAllowed}
     /// Away: the app hidden or its window minimised (TX-5). Agents and Stockfish wait, voice disconnects; on return the
     /// connection resumes and a launch check that waited runs.
     private(set) var away=false

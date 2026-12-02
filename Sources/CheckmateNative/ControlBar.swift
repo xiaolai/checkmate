@@ -137,8 +137,8 @@ extension ControlBarModel {
                 return !atEnd || action == .reviewPlayPause && review.playing
             }
         }
-        if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.mode == .network {return networkBar(network)}
+        if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.mode == .practice {
             let count=session.rules.history.count,index=historyPly ?? count
             let status:ControlBarStatus=session.fairness.engineHelpAllowed

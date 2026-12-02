@@ -18,7 +18,7 @@ extension GameWindow {
     var typedMoveAvailable:Bool {if case .none=typedMovePlace(){return false};return true}
     func typedMovePlace()->TypedMovePlace {
         let s=model.session,l=model.learning
-        guard !model.review.active,!model.reviewWorkspace else{return .none}
+        guard !model.review.active,!model.reviewWorkspace,!model.discoveryActive else{return .none}
         if s.mode == .network {
             let game=model.network
             guard let seat=game.seat else{return .none}
