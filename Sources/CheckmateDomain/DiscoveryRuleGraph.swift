@@ -458,7 +458,7 @@ public enum DiscoveryCaptionCatalog {
         Entry(key:"world_w0",text:String(localized:"Try sliding the rook across an open line.",bundle:.checkmate),ruleID:.rookRay),
         Entry(key:"world_w1",text:String(localized:"A bishop joins the board on its diagonal.",bundle:.checkmate),ruleID:.bishopDiagonal),
         Entry(key:"world_w2",text:String(localized:"Pawns and a knight are on the board now.",bundle:.checkmate),ruleID:.pawnForward),
-        Entry(key:"world_w3",text:String(localized:"Push a pawn all the way to the far rank.",bundle:.checkmate),ruleID:.pawnPromotion),
+        Entry(key:"world_w3",text:String(localized:"Guide a pawn forward until it reaches the far edge.",bundle:.checkmate),ruleID:.pawnPromotion),
         Entry(key:"world_w4",text:String(localized:"Both kings enter the board now.",bundle:.checkmate),ruleID:.kingStepAndForbiddenSquare),
         Entry(key:"world_w5",text:String(localized:"Notice the open king side and the opposing pawns.",bundle:.checkmate),ruleID:.castlingSpecial),
         Entry(key:"world_w6",text:String(localized:"All thirty-two pieces are set for a full game.",bundle:.checkmate),ruleID:.drawConditions),

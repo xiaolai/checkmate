@@ -4281,6 +4281,9 @@
     "Guidance" : {
 
     },
+    "Guide a pawn forward until it reaches the far edge." : {
+
+    },
     "Guided" : {
 
     },
@@ -6289,9 +6292,6 @@
     },
     "Provisional engine estimate · depth %lld" : {
       "comment" : "The engine comparison's caption and the search depth it reached"
-    },
-    "Push a pawn all the way to the far rank." : {
-
     },
     "Puzzle attempts: %@" : {
 

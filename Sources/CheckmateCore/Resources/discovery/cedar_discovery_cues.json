@@ -7,7 +7,7 @@
     "world_w0": "Try sliding the rook across an open line.",
     "world_w1": "A bishop joins the board on its diagonal.",
     "world_w2": "Pawns and a knight are on the board now.",
-    "world_w3": "Push a pawn all the way to the far rank.",
+    "world_w3": "Guide a pawn forward until it reaches the far edge.",
     "world_w4": "Both kings enter the board now.",
     "world_w5": "Notice the open king side and the opposing pawns.",
     "world_w6": "All thirty-two pieces are set for a full game.",

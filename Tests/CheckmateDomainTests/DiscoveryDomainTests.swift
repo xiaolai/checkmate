@@ -71,7 +71,7 @@ final class DiscoveryDomainTests:XCTestCase {
         XCTAssertFalse(DiscoveryCopyGuard.isValid("Oops! Hot lava is burning your rook!"))
         XCTAssertFalse(DiscoveryCopyGuard.isValid("Your FSRS score dropped against Stockfish Elo."))
         XCTAssertFalse(DiscoveryCopyGuard.isValid("First sentence here. Second sentence here."))
-        XCTAssertFalse(DiscoveryCopyGuard.isValid("One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen."))
+        XCTAssertFalse(DiscoveryCopyGuard.isValid("Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa."))
         XCTAssertTrue(DiscoveryCopyGuard.isValid("Rooks slide straight across ranks or up and down files."))
 
         // P1-13: CJK sentence terminators, CJK char limit, and Stockfish/Elo denylist.
