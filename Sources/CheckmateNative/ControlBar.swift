@@ -128,7 +128,6 @@ extension ControlBarModel {
                                 training:TrainingController?,network:NetworkGameController,
                                 voice:ControlBarVoice,trainingVoice:Bool=false,historyPly:Int?=nil,
                                 discovery:DiscoverySessionController?=nil,discoveryActive:Bool=false)->ControlBarModel {
-        if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.activity.inReviewWorkspace {return build(.today,status:nil)}
         if review.active {
             let index=review.branch == nil ? review.document?.nodes[review.nodeID].ply ?? 0:review.branchPly
@@ -138,6 +137,7 @@ extension ControlBarModel {
                 return !atEnd || action == .reviewPlayPause && review.playing
             }
         }
+        if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.mode == .network {return networkBar(network)}
         if session.mode == .practice {
             let count=session.rules.history.count,index=historyPly ?? count
@@ -191,7 +191,7 @@ extension ControlBarModel {
             case .advanceFullBoard:
                 bar.leading.append(ControlBarItem(action:.discoveryFullBoard,label:String(localized:"Full Board",bundle:.checkmate),enabled:!controller.isThinking))
             case .resetBoard:
-                break
+                bar.leading.append(ControlBarItem(action:.discoveryReset,label:UnifiedVerb.tryAgain.title,enabled:!controller.isThinking,prominent:true))
             }
         }
         return bar

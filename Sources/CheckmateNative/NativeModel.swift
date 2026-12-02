@@ -85,12 +85,20 @@ import RealtimeConnection
     func dismissStorageError(){storageError=nil}
     /// Opens Discovery-First mode on the Studio board (starting at persisted world or `world`).
     func openDiscovery(world:MicroWorldID?=nil) {
+        guard fairness.engineHelpAllowed else{storageError=FairnessPolicy.destinationUnavailable;return}
+        if review.active || reviewWorkspace {
+            guard navigate(.practice) else{return}
+        }
+        placePage=nil
+        lessonPeek.endPeek()
         discoveryActive=true
         discovery.start(world:world)
     }
     /// Exits Discovery-First mode back to standard activity.
     func exitDiscovery() {
+        guard discoveryActive else{return}
         discoveryActive=false
+        discovery.suspend()
     }
     /// True only while the session holds a practice reply after a failed saved-review restore. The session owns the
     /// gate (every reply entry point respects it); the banner, practice pane and bottom transport offer the explicit
@@ -128,10 +136,12 @@ import RealtimeConnection
         polgarCoordinator=PolgarTrainingCoordinator(repository:polgarRepository,store:learnerStore,engine:engine,maia:maiaEngine,fairness:fairness)
         reviewSaves=ReviewSaveCoordinator(store:reviewStore)
         session=try GameSession(engine:engine,state:state,fairness:fairness);review.fairness=fairness;review.analyzer=reviewAnalyzer;reviewRetry=ReviewRetry(review:review,analyzer:reviewAnalyzer);network=try NetworkGameController(services:Self.networkServices(directory:store.directory),participation:fairness.participation,playerName:Self.defaultPlayerName);session.network=network;networkAssistant=NetworkAssistant(game:network,fairness:fairness,engine:engine);learning=try LearningPlayer(session:session);audio=NativeAudio(scores:learning.library.sounds);learning.audio=audio
-        let discoverySelector=DiscoveryMoveSelector(engine:engine)
+        let discoverySelector=DiscoveryMoveSelector()
         let activeProfileStore=learnerStore
         discovery=DiscoverySessionController(
             opponent:discoverySelector,
+            engine:engine,
+            fairness:fairness,
             store:activeProfileStore,
             profileIDProvider:{(try? activeProfileStore.activeProfile().id) ?? LearnerProfile.defaultAdultID}
         )
@@ -243,6 +253,7 @@ import RealtimeConnection
     }
 
     func selectPlace(_ place:AppPlace) {
+        exitDiscovery()
         guard navigate(.reviewWorkspace) else{return}
         placePage=place
         switch place {
@@ -357,7 +368,7 @@ import RealtimeConnection
     func setAway(_ value:Bool){guard value != away else{return};away=value
         // The session itself holds play, with or without the MCP broker; voice disconnects only once play is held.
         if companion.enabled{companion.suspend(value)}else{session.setConnection(enabled:false,role:session.companionRole,suspended:value)}
-        if value{rememberVoice();voice.disconnect();voicePreview.cancel()}else{resumeConnectionsIfDeferred();resumeVoiceIfIntended()}}
+        if value{discovery.suspend();rememberVoice();voice.disconnect();voicePreview.cancel()}else{resumeConnectionsIfDeferred();resumeVoiceIfIntended()}}
     /// D2: voice the learner had connected when it left Practice (or the app went away) reconnects when Practice is
     /// visible again, without a new greeting. Leaving while voice was off, or an MCP companion taking the session,
     /// leaves it off.
@@ -720,6 +731,7 @@ import RealtimeConnection
         // A staged training exercise is entered only over the record it was staged from: checked before any exit effect.
         guard coordinator.stillCurrent(staged) else{draftDiscardApproved=nil;storageError=WorkspaceTransitionCoordinator.staleTrainingMessage;return false}
         // 3. Exit.
+        exitDiscovery()
         placePage=nil
         lessonPeek.endPeek()
         leave(for:next,reviewing:reviewing,sameReview:sameReview)
@@ -1041,6 +1053,7 @@ import RealtimeConnection
             profiles=try learnerStore.listProfiles()
             activeProfile=try learnerStore.activeProfile()
             polgarCoordinator.syncProfile(activeProfile)
+            discovery.reloadForActiveProfile()
         } catch {
             storageError=userFacingMessage(error,fallback:String(localized:"Could not switch learner profile.",bundle:.checkmate))
         }
@@ -1053,6 +1066,7 @@ import RealtimeConnection
             profiles=try learnerStore.listProfiles()
             activeProfile=try learnerStore.activeProfile()
             polgarCoordinator.syncProfile(activeProfile)
+            discovery.reloadForActiveProfile()
         } catch {
             storageError=userFacingMessage(error,fallback:String(localized:"Could not create learner profile.",bundle:.checkmate))
         }
@@ -1063,6 +1077,7 @@ import RealtimeConnection
             profiles=try learnerStore.listProfiles()
             activeProfile=try learnerStore.activeProfile()
             polgarCoordinator.syncProfile(activeProfile)
+            discovery.reloadForActiveProfile()
         } catch {
             storageError=userFacingMessage(error,fallback:String(localized:"Could not delete learner profile.",bundle:.checkmate))
         }
@@ -1090,6 +1105,7 @@ import RealtimeConnection
                 self.profiles=try self.learnerStore.listProfiles()
                 self.activeProfile=try self.learnerStore.activeProfile()
                 self.polgarCoordinator.syncProfile(self.activeProfile)
+                self.discovery.reloadForActiveProfile()
             } catch {
                 self.storageError=userFacingMessage(error,fallback:String(localized:"Could not import the learner data bundle.",bundle:.checkmate))
             }

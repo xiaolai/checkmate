@@ -64,9 +64,11 @@ public struct DiscoveryOpponentRequest:Codable,Equatable,Sendable {
     public let fen:String?
     public let whiteToMove:Bool
     public let frontierRule:DiscoveryRuleID
+    public let allowCheckmate:Bool
     public let chaosKind:DiscoveryChaosKind?
     public let lastLearnerMoveFrom:String?
     public let lastLearnerMoveTo:String?
+    public let preferredUCIs:[String]?
     public let seed:UInt64
 
     public init(
@@ -75,9 +77,11 @@ public struct DiscoveryOpponentRequest:Codable,Equatable,Sendable {
         fen:String?=nil,
         whiteToMove:Bool=false,
         frontierRule:DiscoveryRuleID,
+        allowCheckmate:Bool?=nil,
         chaosKind:DiscoveryChaosKind?=nil,
         lastLearnerMoveFrom:String?=nil,
         lastLearnerMoveTo:String?=nil,
+        preferredUCIs:[String]?=nil,
         seed:UInt64=0
     ) {
         self.world=world
@@ -85,9 +89,11 @@ public struct DiscoveryOpponentRequest:Codable,Equatable,Sendable {
         self.fen=fen
         self.whiteToMove=whiteToMove
         self.frontierRule=frontierRule
+        self.allowCheckmate=allowCheckmate ?? (frontierRule >= .checkmateWin)
         self.chaosKind=chaosKind
         self.lastLearnerMoveFrom=lastLearnerMoveFrom
         self.lastLearnerMoveTo=lastLearnerMoveTo
+        self.preferredUCIs=preferredUCIs
         self.seed=seed
     }
 }
@@ -127,4 +133,9 @@ public struct DiscoveryOpponentMove:Codable,Equatable,Sendable {
 /// Service contract implemented in `CheckmateEngine` (`DiscoveryMoveSelector`) and consumed by `CheckmateApplication`.
 public protocol DiscoveryOpponentService:AnyObject,Sendable {
     func chooseMove(request:DiscoveryOpponentRequest)async throws -> DiscoveryOpponentMove?
+    func bestAlternativeMove(fen:String,excludingUci:String)->(uci:String,san:String)?
+}
+
+public extension DiscoveryOpponentService {
+    func bestAlternativeMove(fen:String,excludingUci:String)->(uci:String,san:String)? {nil}
 }

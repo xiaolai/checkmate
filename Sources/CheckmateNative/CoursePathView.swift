@@ -42,6 +42,12 @@ struct CoursePathView:View {
                     .accessibilityIdentifier("course-progress-summary")
             }
             Spacer()
+            Button("Discovery Board") {
+                model.onOpenDiscovery?()
+            }
+            .buttonStyle(.bordered)
+            .disabled(!model.engineHelpAllowed)
+            .accessibilityIdentifier("course-discovery-button")
             if let continueAt=model.continueIndex {
                 Button("Continue Learning") {
                     model.openLesson(continueAt)

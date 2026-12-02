@@ -147,10 +147,22 @@ final class BoardTitleView:NSView {
         model.discovery.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.$discoveryActive.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.discovery.onIllegalBounce={[weak self] from,legalDests,_ in
-            self?.board.triggerIllegalBounce(from:from,legalDestinations:legalDests)
+            let dropPoint=self?.lastDiscoveryDropPoint
+            self?.lastDiscoveryDropPoint=nil
+            self?.board.triggerIllegalBounce(from:from,droppedAt:dropPoint,legalDestinations:legalDests)
+        }
+        board.handleDiscoveryDrop={[weak self] from,to,point in
+            guard let self,self.model.discoveryActive else{return false}
+            self.lastDiscoveryDropPoint=point
+            Task { @MainActor [weak self] in
+                await self?.model.discovery.handleDrop(from:from,to:to)
+                self?.lastDiscoveryDropPoint=nil
+                self?.refresh()
+            }
+            return true
         }
         history.choose={[weak self] index in self?.showPracticeMove(index)};history.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
-        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
+        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.discoveryActive{if let sel=self.model.discovery.selectedSquare{self.model.discovery.selectSourceSquare(sel);self.refresh()}}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
     }
     private func showBoardCue(_ text:String) {
         guard !text.isEmpty,!model.reviewWorkspace else{return}
@@ -164,9 +176,10 @@ final class BoardTitleView:NSView {
     private var heldActivity:Activity?
     private var heldSource:String?
     private var diagramMove:[String]?
+    private var lastDiscoveryDropPoint:NSPoint?
     private func beginBoardPeek(explanationOnly:Bool=false) {
         let session=model.session,learning=model.learning
-        guard model.fairness.engineHelpAllowed,!board.isHidden,!model.reviewWorkspace,
+        guard model.fairness.engineHelpAllowed,!board.isHidden,!model.reviewWorkspace,!model.discoveryActive,
               session.mode != .network,shownHistoryPly==nil,!model.reviewRetry.hidesAnswer,
               !session.peekSnapshot.isActive,!model.lessonPeek.snapshot.isActive else{return}
         diagramMove=nil
@@ -263,7 +276,7 @@ final class BoardTitleView:NSView {
     }
 
     private func explainBoard() {
-        guard model.fairness.engineHelpAllowed else{return}
+        guard model.fairness.engineHelpAllowed,!model.discoveryActive else{return}
         let alreadyPeeking=model.lessonPeek.snapshot.isActive || model.session.peekSnapshot.isActive
         if !alreadyPeeking {beginBoardPeek(explanationOnly:true)}
         let text:String
@@ -458,9 +471,16 @@ final class BoardTitleView:NSView {
         if model.review.active,model.reviewRetry.hidesAnswer{retry(sq);return}
         if model.review.active{if let from=model.review.selected,model.review.displayRules?.moves(from).contains(where:{$0.to==sq && $0.promotion != nil})==true{let shown=reviewPromotionKey;showPromotionMenu(at:sq,action:#selector(promoteReview(_:))){ReviewPromotion(from:from,to:sq,piece:$0,shown:shown)};return};do{try model.review.selectSquare(sq)}catch{showError(error)};refresh();return}
         if model.discoveryActive {
-            Task { @MainActor [weak self] in
-                await self?.model.discovery.select(square:sq)
-                self?.refresh()
+            // P0-2: Select source squares synchronously on @MainActor so BoardView.mouseDragged sees `board.selected == press.square`.
+            if model.discovery.selectSourceSquare(sq) {
+                refresh()
+                return
+            }
+            if let from=model.discovery.selectedSquare {
+                Task { @MainActor [weak self] in
+                    await self?.model.discovery.handleDrop(from:from,to:sq)
+                    self?.refresh()
+                }
             }
             return
         }
@@ -558,7 +578,7 @@ final class BoardTitleView:NSView {
     struct PracticePromotion {let from:String,to:String,piece:String,game:(generation:Int,position:Int,history:[String])}
     /// The menu's run loop lets an agent replace the game meanwhile; an identical position in another game is not this one.
     @objc func promote(_ item:NSMenuItem){guard let choice=item.representedObject as? PracticePromotion,stillShowing(choice.game,exactly:true) else{refresh();return};do{try model.session.playWhite(from:choice.from,to:choice.to,promotion:choice.piece)}catch{showError(error)};refresh()}
-    func toggleRelationship(_ mode:RelationshipMode){guard !model.review.active,!model.reviewWorkspace,model.session.mode != .network || model.network.inspectable,model.shownTrainingExercise==nil,let selected=board.selected,board.position[selected] != nil else{return};relationships.toggle(mode,selected:selected);refresh()}
+    func toggleRelationship(_ mode:RelationshipMode){guard !model.review.active,!model.reviewWorkspace,!model.discoveryActive,model.session.mode != .network || model.network.inspectable,model.shownTrainingExercise==nil,let selected=board.selected,board.position[selected] != nil else{return};relationships.toggle(mode,selected:selected);refresh()}
     @objc func showProtection(){toggleRelationship(.protected)}
     @objc func showAttacks(){toggleRelationship(.attacked)}
     @objc func dismissInspection(){relationships.dismiss();refresh()}
@@ -612,9 +632,9 @@ final class BoardTitleView:NSView {
         reviewWorkspaceView.isHidden = !model.reviewWorkspace || model.placePage != nil;controls.isHidden=model.reviewWorkspace;if workspaceFill.isActive != model.reviewWorkspace{workspaceAboveControls.isActive=false;workspaceFill.isActive=model.reviewWorkspace;workspaceAboveControls.isActive = !model.reviewWorkspace}
 
         trainingLibraryView.isHidden=true
-        if model.reviewWorkspace{board.isHidden=true;puzzles.isHidden=true;setTitle(model.placePage?.title ?? String(localized:"Game review",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;return}
+        if model.reviewWorkspace{clearDiscoveryBoardOverlaysIfNeeded();board.isHidden=true;puzzles.isHidden=true;setTitle(model.placePage?.title ?? String(localized:"Game review",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;return}
         board.theme=s.state.settings.boardTheme
-        if model.review.active{let review=model.review;applyBoard(reviewPresentation(review));board.relationshipMode=nil;board.relationshipConnectors=[]
+        if model.review.active{clearDiscoveryBoardOverlaysIfNeeded();let review=model.review;applyBoard(reviewPresentation(review));board.relationshipMode=nil;board.relationshipConnectors=[]
             if announcedReviewIdentity != review.identity{announcedReviewIdentity=review.identity;let node=review.document?.nodes[review.nodeID];let announcement=review.branch==nil ? (node?.san).map{String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), \($0)",bundle:.checkmate,comment:"Announced when a review opens: move number, side, move")} ?? String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), starting position",bundle:.checkmate,comment:"Announced when a review opens at the start: move number, side"):String(localized:"Imagined line, move \(review.branchPly)",bundle:.checkmate);announce(announcement)}
             board.isHidden=false;puzzles.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
 
@@ -640,7 +660,7 @@ final class BoardTitleView:NSView {
             board.needsDisplay=true
             return
         }
-        controls.rootView.discoveryActive=false
+        clearDiscoveryBoardOverlaysIfNeeded()
 
         // An exercise's own presentation replaces the activity's before relationships read the selection; it offers no inspection.
         var shown=s.mode == .network ? networkPresentation():model.shownTrainingExercise.map(trainingPresentation) ?? activityPresentation()
@@ -678,6 +698,14 @@ final class BoardTitleView:NSView {
     private static func moveHighlights(last move:(from:String,to:String)?,check rules:(any NetworkBoardModel)?=nil)->[Highlight] {
         let king=rules.flatMap{$0.check ? TrainingGeometry.square(of:$0.turn+"k",on:$0.board):nil}
         return (move.map{[Highlight(sq:$0.from,kind:"last"),Highlight(sq:$0.to,kind:"last")]} ?? [])+(king.map{[Highlight(sq:$0,kind:"check")]} ?? [])
+    }
+    private func clearDiscoveryBoardOverlaysIfNeeded() {
+        controls.rootView.discoveryActive=false
+        if board.elasticIllegalBounceEnabled {
+            board.elasticIllegalBounceEnabled=false
+            board.checkThreatRays=[]
+            board.wrongMoveCaption=nil
+        }
     }
     private func applyBoard(_ p:BoardPresentation){board.displaySource=p.source;board.position=p.position;board.selected=p.selected;board.destinations=p.destinations;board.destinationsPlayable=p.playable;board.dropsAnywhere=p.dropsAnywhere;board.attacked=p.attacked;board.highlights=p.highlights;board.arrows=p.arrows;board.guards=p.guards;board.counts=p.counts;board.explicitMotion=p.motion}
     /// A review: the last move (and an imagined line's arrow), check, then the review's and the voice coach's marks.
@@ -778,6 +806,15 @@ final class BoardTitleView:NSView {
         if item.action == #selector(resign){return !model.review.active && model.session.canResign}
         // Edit ▸ Undo follows `NativeModel.undoAction`: right after a deletion it puts the review back; in a review it
         // has nothing else; elsewhere it is the game's take back.
+        if item.action == #selector(openDiscovery){return model.fairness.engineHelpAllowed}
+        if model.discoveryActive,!model.review.active,!model.reviewWorkspace {
+            if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:") {
+                item.title=UnifiedVerb.takeBack.title
+                return model.discovery.canTakeBack
+            }
+            if item.action == #selector(newGame) {return !model.discovery.isThinking}
+            if [#selector(showProtection),#selector(showAttacks),#selector(dismissInspection),#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action) {return false}
+        }
         if item.action == NSSelectorFromString("undo:"){switch model.undoAction{case .restoreReview:item.title=String(localized:"Undo Delete Review",bundle:.checkmate);return true;case .nothing:item.title=String(localized:"Undo",bundle:.checkmate);return false;case .game:item.title=UnifiedVerb.takeBack.title}}
         if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:"),!model.review.active,!model.reviewWorkspace {
             if model.learning.attemptStep{if item.action == #selector(undo as () -> Void){item.title=UnifiedVerb.takeBack.title};return model.learning.attempt.hasMoves}
@@ -785,8 +822,14 @@ final class BoardTitleView:NSView {
             if item.action == #selector(undo as () -> Void){item.title=UnifiedVerb.takeBack.title}
         }
         if [#selector(showProtection),#selector(showAttacks),#selector(dismissInspection)].contains(item.action){if item.action == #selector(dismissInspection){return relationships.mode != nil};item.state=(item.action == #selector(showProtection) && relationships.mode == .protected || item.action == #selector(showAttacks) && relationships.mode == .attacked) ? .on:.off;return !model.review.active && model.shownTrainingExercise==nil && (model.session.mode != .network || model.network.inspectable) && board.selected.flatMap{board.position[$0]} != nil && !board.isHidden};guard [#selector(newGame),#selector(undo as () -> Void),NSSelectorFromString("undo:"),#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action) else{return true};guard !model.review.active,!model.reviewWorkspace else{return false};if model.learning.mini,![#selector(restorePrevious),#selector(claimDraw),#selector(resign)].contains(item.action){return item.action == #selector(newGame) || model.learning.miniGame?.history.isEmpty == false};guard model.session.mode == .practice else{return false};if item.action == #selector(undo as () -> Void) || item.action == NSSelectorFromString("undo:"){return model.session.canTakeBack};if item.action == #selector(claimDraw){return model.session.claimableDraw != nil};if item.action == #selector(resign){return !model.session.finished && !model.session.rules.history.isEmpty};if item.action == #selector(restorePrevious){return !model.session.state.practice.previousGame.isEmpty};return true}
+    @objc func openDiscovery(){model.openDiscovery();refresh()}
     @objc func newGame(){
         guard model.fairness.engineHelpAllowed,!model.review.active,(!model.reviewWorkspace || model.placePage != nil) else{return}
+        if model.discoveryActive,!model.reviewWorkspace {
+            model.discovery.resetCurrentWorld()
+            refresh()
+            return
+        }
         if model.learning.mini,!model.reviewWorkspace {
             if model.learning.miniGame?.history.isEmpty != false{model.learning.restartMini();return}
             // The sheet answers for the mini-game it was shown over: one replaced meanwhile (an agent, a restart) is kept.
@@ -898,9 +941,13 @@ final class BoardTitleView:NSView {
     func openSettings(category:SettingsCategory){if settings==nil{settings=SettingsWindow(model:model)};settings?.show(category:category)}
     /// Edit ▸ Undo (⌘Z) reaches here when no text field claims it: it takes back the move, as Game ▸ Take Back does. In a
     /// review it undoes the window's last undoable action instead (a saved review's deletion).
-    @objc func undo(_ sender:Any?){switch model.undoAction{case .restoreReview:model.undoDeletion();case .nothing:return;case .game:undo()}}
+    @objc func undo(_ sender:Any?){
+        if model.discoveryActive,!model.review.active,!model.reviewWorkspace{undo();return}
+        switch model.undoAction{case .restoreReview:model.undoDeletion();case .nothing:return;case .game:undo()}
+    }
     @objc func undo(){
         guard !model.review.active,!model.reviewWorkspace else{return};board.cancelAnimation()
+        if model.discoveryActive{_ = model.discovery.takeBack();refresh();return}
         if model.learning.mini{model.learning.undoMini()}
         else if model.learning.attemptStep{model.learning.attempt.undo()}
         else if let exercise=model.shownTrainingExercise{if let training=model.training,ControlBarModel.canTakeBack(training,exercise){training.undo()}}

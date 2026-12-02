@@ -9,39 +9,18 @@ import Foundation
 /// - `W5–W6` (10–32 pieces): optional Stockfish `multiPv: 6` (`.nodes(12_000)`) candidate generation re-ranked by `U(m)`,
 ///   falling back cleanly to pure-Swift `FastBoard` when offline or in unit tests.
 public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sendable {
-    private weak var engine:(any EngineService)?
     private static let pieceValueCp:[Character:Int]=["p":100,"n":320,"b":330,"r":500,"q":900,"k":20_000]
 
-    public init(engine:(any EngineService)?=nil) {
-        self.engine=engine
-    }
+    public init() {}
 
     public func chooseMove(request:DiscoveryOpponentRequest)async throws -> DiscoveryOpponentMove? {
+        try Task.checkCancellation()
         if !request.world.usesStandardRules || request.fen == nil {
             return chooseKinglessMove(request:request)
         }
         guard let fen=request.fen else {return nil}
-
-        // W5–W6: optionally gather up to 6 natural Stockfish candidates via multiPv, then re-rank with SafetyGate x U(m).
-        var engineCandidateUCIs:Set<String>?=nil
-        if request.world >= .w5,let engine=self.engine {
-            let analysis=try? await MainActor.run {
-                engine
-            }.analyzeHistory(
-                startFEN:fen,
-                moves:[],
-                profile:.skill(4),
-                limit:.nodes(12_000),
-                multiPv:6
-            )
-            if let lines=analysis?.lines,!lines.isEmpty {
-                let firstMoves=Set(lines.compactMap {$0.pv.first})
-                if !firstMoves.isEmpty {
-                    engineCandidateUCIs=firstMoves
-                }
-            }
-        }
-        return try chooseStandardMove(request:request,fen:fen,preferredUCIs:engineCandidateUCIs)
+        let preferred=request.preferredUCIs.flatMap {$0.isEmpty ? nil : Set($0)}
+        return try chooseStandardMove(request:request,fen:fen,preferredUCIs:preferred)
     }
 
     /// Synchronous pure-Swift selector for `W0–W4` and calibration harnesses (`< 1 ms`).
@@ -50,7 +29,43 @@ public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sen
             return chooseKinglessMove(request:request)
         }
         guard let fen=request.fen else {return nil}
-        return try chooseStandardMove(request:request,fen:fen,preferredUCIs:nil)
+        let preferred=request.preferredUCIs.flatMap {$0.isEmpty ? nil : Set($0)}
+        return try chooseStandardMove(request:request,fen:fen,preferredUCIs:preferred)
+    }
+
+    /// Computes a stronger legal alternative move from `fen` excluding `excludingUci` for `YesterdayMoment` seeding (P1-1).
+    public func bestAlternativeMove(fen:String,excludingUci:String)->(uci:String,san:String)? {
+        guard let state=try? FastBoard(fen:fen),let rules=try? ChessRules(fen:fen) else {return nil}
+        let allLegal=state.legalMoves().filter {$0.uci != excludingUci}
+        guard !allLegal.isEmpty else {return nil}
+
+        var bestMove:FastMove?=nil
+        var bestScore=Int.min
+        for m in allLegal {
+            var after=state;after.apply(m)
+            // 1-ply minimax (opponent best static reply) so we never recommend another immediate blunder.
+            let replies=after.legalMoves()
+            let score:Int
+            if replies.isEmpty {
+                score = after.isKingInCheck(white:after.whiteToMove) ? 50_000 : 0
+            } else {
+                var worstForMover=Int.max
+                for r in replies {
+                    var afterReply=after;afterReply.apply(r)
+                    let eval=afterReply.staticEvalForSideToMove()
+                    if eval < worstForMover {worstForMover=eval}
+                }
+                score=worstForMover
+            }
+            if score > bestScore {
+                bestScore=score
+                bestMove=m
+            }
+        }
+        guard let chosen=bestMove,chosen.uci != excludingUci else {return nil}
+        let matching=rules.moves().first {$0.uci == chosen.uci}
+        guard let rec=matching else {return nil}
+        return (rec.uci,rec.san)
     }
 
     // MARK: - Kingless Micro-World Selector (W0–W3)
@@ -245,25 +260,14 @@ public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sen
         let allLegal=state.legalMoves()
         guard !allLegal.isEmpty else {return nil}
 
-        // If Stockfish multiPv provided candidates, start with those (preserving Consequence capture and En Passant
-        // staging candidates so pedagogical goals are never missed).
+        // Score across allLegal so R11/R12/R13/R15/R17 staging moves are never discarded when outside Stockfish multiPv;
+        // moves in `preferredUCIs` receive a naturalness bonus below (P1-7).
         let epTargetFileSet=learnerFifthRankPawnFiles(state:state)
         let lastToIdx=request.lastLearnerMoveTo.flatMap {FastBoard.parseSq($0)}
+        let pool=allLegal
 
-        let pool:[FastMove]
-        if let preferred=preferredUCIs,!preferred.isEmpty {
-            let filtered=allLegal.filter {m in
-                preferred.contains(m.uci)
-                    || (lastToIdx != nil && m.to == lastToIdx)
-                    || isEnPassantStagingPush(move:m,state:state,learnerFifthRankFiles:epTargetFileSet)
-            }
-            pool = filtered.isEmpty ? allLegal : filtered
-        } else {
-            pool = allLegal
-        }
-
-        // Hard SafetyGate #1: Veto premature checkmate (and forced mate-in-1) when frontierRule < R14.
-        let vetoMate = request.frontierRule < .checkmateWin
+        // Hard SafetyGate #1: Veto premature checkmate and forced mate-in-1 whenever R14 is unmastered (P1-6).
+        let vetoMate = !request.allowCheckmate
         let safePool:[FastMove]
         if vetoMate {
             let nonMating=pool.filter {m in
@@ -272,15 +276,14 @@ public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sen
                 return !isImmediateMate
             }
             if !nonMating.isEmpty {
-                // Also prefer moves that do not deliver forced mate-in-1 if alternatives exist.
-                safePool=nonMating
-            } else {
-                // Check full legal list before giving up on non-mating moves!
-                let allNonMating=allLegal.filter {m in
+                // Also avoid moves that force mate-in-1 (every learner reply allows an immediate opponent checkmate).
+                let nonForcedMate=nonMating.filter {m in
                     var next=state;next.apply(m)
-                    return !(next.isKingInCheck(white:next.whiteToMove) && !next.hasAnyLegalMove())
+                    return !isForcedMateInOne(afterOpponentMove:next)
                 }
-                safePool = allNonMating.isEmpty ? pool : allNonMating
+                safePool = nonForcedMate.isEmpty ? nonMating : nonForcedMate
+            } else {
+                safePool=pool
             }
         } else {
             safePool=pool
@@ -342,7 +345,10 @@ public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sen
                 }
             }
 
-            // Naturalness: mild static eval so moves look like real chess without crushing a beginner.
+            // Naturalness: mild static eval + bonus for Stockfish multiPv candidates so moves look like real chess.
+            if let preferred=preferredUCIs,preferred.contains(m.uci) {
+                score += 120
+            }
             let eval = -next.staticEvalForSideToMove()
             score += max(-150,min(150,eval / 4))
             score += Int(rng.next() % 13)
@@ -469,6 +475,23 @@ public final class DiscoveryMoveSelector:DiscoveryOpponentService,@unchecked Sen
             f += stepF;r += stepR
         }
         return betweenLearner == 1 && betweenOpp == 0
+    }
+
+    /// True if every legal learner reply from `afterOpponentMove` allows the opponent an immediate checkmate on the next move.
+    private func isForcedMateInOne(afterOpponentMove state:FastBoard)->Bool {
+        let learnerReplies=state.legalMoves()
+        // Bounded check so latency stays < 2ms; forced mate-in-1 typically occurs with few legal evasions.
+        guard !learnerReplies.isEmpty,learnerReplies.count <= 8 else {return false}
+        for reply in learnerReplies {
+            var afterReply=state;afterReply.apply(reply)
+            let oppResponses=afterReply.legalMoves()
+            let hasImmediateMate=oppResponses.contains {opp in
+                var afterOpp=afterReply;afterOpp.apply(opp)
+                return afterOpp.isKingInCheck(white:afterOpp.whiteToMove) && !afterOpp.hasAnyLegalMove()
+            }
+            if !hasImmediateMate {return false}
+        }
+        return true
     }
 }
 

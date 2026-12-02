@@ -33,37 +33,56 @@ public final class DiscoverySessionController:ObservableObject {
     public let boardEngine:DiscoveryBoardEngine
     public private(set) var chaosTracker=DiscoveryChaosTracker(windowSize:6)
     public private(set) var restraint:DiscoveryRestraintEngine
+    public private(set) var masteryLoadFailed:Bool=false
 
     private let opponent:any DiscoveryOpponentService
+    private let engine:(any EngineService)?
+    private let fairness:FairnessPolicy
     private let store:LearnerStore?
     private let profileIDProvider:()->String
     private let now:()->Date
     private var moveSeedCounter:UInt64=1
+    private var replyGeneration:UInt64=0
     private var lastOpponentMove:DiscoveryOpponentMove?
+    private var undoneMoveKeys:Set<String>=[]
 
     public init(
         opponent:any DiscoveryOpponentService,
+        engine:(any EngineService)?=nil,
+        fairness:FairnessPolicy?=nil,
         store:LearnerStore?=nil,
         profileIDProvider:@escaping ()->String={LearnerProfile.defaultAdultID},
         restraint:DiscoveryRestraintEngine=DiscoveryRestraintEngine(minSilentTurns:2,cooldownSeconds:4.0),
         now:@escaping ()->Date={Date()}
     ) {
         self.opponent=opponent
+        self.engine=engine
+        self.fairness=fairness ?? FairnessPolicy()
         self.store=store
         self.profileIDProvider=profileIDProvider
         self.restraint=restraint
         self.now=now
 
         let initialMastery:DiscoveryMasteryState
-        if let store,
-           let saved=try? store.profileExtra(
-                profileId:profileIDProvider(),
-                key:DiscoveryMasteryState.profileExtraKey,
-                as:DiscoveryMasteryState.self
-           ) {
-            initialMastery=saved
+        if let store {
+            do {
+                if let saved=try store.profileExtra(
+                    profileId:profileIDProvider(),
+                    key:DiscoveryMasteryState.profileExtraKey,
+                    as:DiscoveryMasteryState.self
+                ) {
+                    initialMastery=saved
+                } else {
+                    initialMastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
+                }
+                self.masteryLoadFailed=false
+            } catch {
+                self.masteryLoadFailed=true
+                initialMastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
+            }
         } else {
             initialMastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
+            self.masteryLoadFailed=false
         }
         self.mastery=initialMastery
         self.boardEngine=DiscoveryBoardEngine(world:initialMastery.currentWorld)
@@ -94,31 +113,54 @@ public final class DiscoverySessionController:ObservableObject {
         jumpToWorld(target)
     }
 
-    /// Reloads persisted `DiscoveryMasteryState` for the active profile.
+    /// Suspends Discovery mode cleanly (invalidating any in-flight opponent reply).
+    public func suspend() {
+        cancelPendingReply()
+        clearTransientHighlights()
+    }
+
+    /// Reloads persisted `DiscoveryMasteryState` for the active profile without overwriting on failure.
     public func reloadForActiveProfile() {
-        if let store,
-           let saved=try? store.profileExtra(
-                profileId:profileIDProvider(),
-                key:DiscoveryMasteryState.profileExtraKey,
-                as:DiscoveryMasteryState.self
-           ) {
-            mastery=saved
+        cancelPendingReply()
+        if let store {
+            do {
+                if let saved=try store.profileExtra(
+                    profileId:profileIDProvider(),
+                    key:DiscoveryMasteryState.profileExtraKey,
+                    as:DiscoveryMasteryState.self
+                ) {
+                    mastery=saved
+                } else {
+                    mastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
+                }
+                masteryLoadFailed=false
+            } catch {
+                masteryLoadFailed=true
+                mastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
+            }
         } else {
+            masteryLoadFailed=false
             mastery=DiscoveryMasteryState(currentWorld:.w0,lastUpdatedAt:now())
         }
-        jumpToWorld(mastery.currentWorld)
+        loadWorldIntoBoard(mastery.currentWorld,customFEN:nil,customBoard:nil,persist:false)
     }
 
     /// Direct placement escape hatch (`W0–W6`), or custom position setup for tests/scenarios.
     public func jumpToWorld(_ world:MicroWorldID,customFEN:String?=nil,customBoard:Position?=nil) {
+        cancelPendingReply()
+        loadWorldIntoBoard(world,customFEN:customFEN,customBoard:customBoard,persist:true)
+    }
+
+    private func loadWorldIntoBoard(_ world:MicroWorldID,customFEN:String?,customBoard:Position?,persist:Bool) {
         mastery.currentWorld=world
         boardEngine.load(world:world,customFEN:customFEN,customBoard:customBoard)
         board=boardEngine.board
         chaosTracker.reset()
+        undoneMoveKeys.removeAll()
         clearTransientHighlights()
         actionPill = world == .w5 ? .advanceFullBoard : nil
         activeCaption=DiscoveryCaptionCatalog.worldInvitation(for:world)
-        persistMastery()
+        if persist {persistMastery()}
     }
 
     /// Resets the current micro-world cleanly.
@@ -126,23 +168,24 @@ public final class DiscoverySessionController:ObservableObject {
         jumpToWorld(mastery.currentWorld)
     }
 
-    /// Handles tap-to-select / tap-to-move interaction on the Studio board.
-    public func select(square:String)async {
-        guard !isThinking else {return}
+    /// Synchronously selects a friendly source square (or toggles/switches selection) on `@MainActor`.
+    /// Returns `true` if handled synchronously without needing an async drop; returns `false` when `selectedSquare`
+    /// is already set and `square` is a target drop square (caller should invoke `handleDrop`).
+    @discardableResult
+    public func selectSourceSquare(_ square:String)->Bool {
+        guard !isThinking else {return true}
         if let from=selectedSquare {
             if from == square {
                 selectedSquare=nil
                 flashDestinations=[]
-                return
+                return true
             }
             if let piece=board[square],piece.hasPrefix(boardEngine.turn) {
                 selectedSquare=square
                 flashDestinations=boardEngine.legalDestinations(from:square)
-                return
+                return true
             }
-            selectedSquare=nil
-            await handleDrop(from:from,to:square)
-            return
+            return false
         }
         if let piece=board[square],piece.hasPrefix(boardEngine.turn) {
             selectedSquare=square
@@ -150,6 +193,17 @@ public final class DiscoverySessionController:ObservableObject {
         } else {
             selectedSquare=nil
             flashDestinations=[]
+        }
+        return true
+    }
+
+    /// Handles tap-to-select / tap-to-move interaction on the Studio board.
+    public func select(square:String)async {
+        guard !isThinking else {return}
+        if selectSourceSquare(square) {return}
+        if let from=selectedSquare {
+            selectedSquare=nil
+            await handleDrop(from:from,to:square)
         }
     }
 
@@ -188,8 +242,9 @@ public final class DiscoverySessionController:ObservableObject {
                 state:mastery,
                 now:timestamp
             ) {
-                presentCaption(caption)
-            } else {
+                presentCaption(caption,suppressAudio:tracked.shouldSuppressAudio)
+                mastery.captionedTurns += 1
+            } else if tracked.chaos == .illegalGeometry && tracked.consecutiveForPiece < 2 {
                 // Silent physics-before-words on 1st Type 1 geometry slip!
                 activeCaption=nil
             }
@@ -223,20 +278,24 @@ public final class DiscoverySessionController:ObservableObject {
                 at:timestamp
             )
 
-            let newlyMastered=updateMasteryAndFSRS(move:move,evidence:unlockedEvidence,at:timestamp)
+            let moveKey="\(mastery.currentWorld.rawValue):\(move.uci)"
+            let wasUndoneRepeat=undoneMoveKeys.remove(moveKey) != nil
+            let newlyMastered = wasUndoneRepeat ? [] : updateMasteryAndFSRS(move:move,evidence:unlockedEvidence,at:timestamp)
+            let wasUndefended=boardEngine.isSquareUndefended(move.to)
 
             // Seed Yesterday's Moment on severe W4–W6 blunders without scolding today.
             if boardEngine.usesStandardRules,hangingValueCp >= 300,let fenBefore {
                 seedBlunderMoment(fenBefore:fenBefore,move:move,at:timestamp)
             }
 
-            // Edge case: self-stalemate in W4–W5 unlocks R15 calmly.
+            // Edge case: self-stalemate in W4–W5 unlocks R15 calmly and offers reset CTA.
             if move.isStalemate {
                 _ = mastery.recordEvidence(for:.stalemateDraw,at:timestamp)
+                actionPill = .resetBoard
                 if let stalemateCap=DiscoveryCaptionCatalog.caption(forKey:"edge_stalemate",anchorSquare:move.to) {
                     presentCaption(stalemateCap)
                     mastery.captionedTurns += 1
-                    restraint.markCaptionEmitted(at:timestamp)
+                    restraint.markCaptionEmitted(key:stalemateCap.key,at:timestamp)
                 }
                 persistMastery()
                 return
@@ -271,7 +330,20 @@ public final class DiscoverySessionController:ObservableObject {
                 return
             }
 
-            if boardEngine.isCheckmate || boardEngine.isInsufficientMaterial {
+            if boardEngine.isCheckmate {
+                actionPill = .resetBoard
+                if activeCaption == nil,let cap=DiscoveryCaptionCatalog.caption(forKey:"milestone_checkmate",anchorSquare:move.to) {
+                    presentCaption(cap)
+                }
+                persistMastery()
+                return
+            }
+
+            if boardEngine.isInsufficientMaterial || boardEngine.isThreefoldRepetition {
+                actionPill = .resetBoard
+                if activeCaption == nil,let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_draw",anchorSquare:move.to) {
+                    presentCaption(cap)
+                }
                 persistMastery()
                 return
             }
@@ -281,6 +353,7 @@ public final class DiscoverySessionController:ObservableObject {
                 lastMoveFrom:move.from,
                 lastMoveTo:move.to,
                 hangingWarning:hangingWarning,
+                wasUndefended:wasUndefended,
                 at:timestamp
             )
             persistMastery()
@@ -289,6 +362,7 @@ public final class DiscoverySessionController:ObservableObject {
 
     /// Executes a contextual "Yes, And..." action from the Control Bar.
     public func performAction(_ action:DiscoveryAction) {
+        cancelPendingReply()
         switch action {
         case .introduceKnight:
             if let sq=boardEngine.insertKnight(for:"w") {
@@ -311,11 +385,18 @@ public final class DiscoverySessionController:ObservableObject {
     @discardableResult
     public func takeBack()->Bool {
         guard canTakeBack else {return false}
-        let plies = boardEngine.turn == "w" ? 2 : 1
-        let undone=boardEngine.undo(plies:plies)
+        cancelPendingReply()
+        if let lastLearner=boardEngine.history.last(where:{$0.color == "w"}) {
+            undoneMoveKeys.insert("\(mastery.currentWorld.rawValue):\(lastLearner.uci)")
+        }
+        let undone=boardEngine.undoLastLearnerTurn(learnerColor:"w")
         guard undone > 0 else {return false}
         board=boardEngine.board
+        chaosTracker.reset()
         clearTransientHighlights()
+        lastMoveFrom=boardEngine.history.last?.from
+        lastMoveTo=boardEngine.history.last?.to
+        actionPill = mastery.currentWorld == .w5 ? .advanceFullBoard : nil
         activeCaption=nil
         onMoveSound?(false,false,true)
         return true
@@ -323,15 +404,54 @@ public final class DiscoverySessionController:ObservableObject {
 
     // MARK: - Opponent Reply & Graduation
 
+    private func cancelPendingReply() {
+        replyGeneration &+= 1
+        isThinking=false
+    }
+
+    /// Fetches up to 6 natural Stockfish candidates in `W5–W6`, strictly guarded by `FairnessPolicy` (P0-6).
+    private func fetchEngineCandidates(fen:String)async throws -> [String]? {
+        guard fairness.engineHelpAllowed,let engine else {return nil}
+        do {
+            let analysis=try await engine.analyzeHistory(
+                startFEN:fen,
+                moves:[],
+                profile:.skill(4),
+                limit:.nodes(12_000),
+                multiPv:6
+            )
+            let firstMoves=analysis.lines.compactMap {$0.pv.first}
+            return firstMoves.isEmpty ? nil : firstMoves
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
+    }
+
     private func playOpponentReply(
         chaosSignal:DiscoveryChaosKind?,
         lastMoveFrom:String,
         lastMoveTo:String,
         hangingWarning:HangingPieceWarning?,
+        wasUndefended:Bool,
         at timestamp:Date
     )async {
+        let gen=replyGeneration
         isThinking=true
-        defer {isThinking=false}
+        defer {if gen == replyGeneration {isThinking=false}}
+
+        var preferredUCIs:[String]?=nil
+        if mastery.currentWorld >= .w5,let fen=boardEngine.currentFEN {
+            do {
+                preferredUCIs=try await fetchEngineCandidates(fen:fen)
+            } catch is CancellationError {
+                return
+            } catch {
+                preferredUCIs=nil
+            }
+            guard gen == replyGeneration,!Task.isCancelled else {return}
+        }
 
         moveSeedCounter &+= 1
         let request=DiscoveryOpponentRequest(
@@ -340,15 +460,46 @@ public final class DiscoverySessionController:ObservableObject {
             fen:boardEngine.currentFEN,
             whiteToMove:boardEngine.turn == "w",
             frontierRule:mastery.frontierRule,
+            allowCheckmate:mastery.masteredRules.contains(.checkmateWin),
             chaosKind:chaosSignal,
             lastLearnerMoveFrom:lastMoveFrom,
             lastLearnerMoveTo:lastMoveTo,
+            preferredUCIs:preferredUCIs,
             seed:moveSeedCounter
         )
 
-        guard let reply=try? await opponent.chooseMove(request:request) else {
+        var chosenReply:DiscoveryOpponentMove?=nil
+        do {
+            chosenReply=try await opponent.chooseMove(request:request)
+        } catch is CancellationError {
             return
+        } catch {
+            chosenReply=nil
         }
+        guard gen == replyGeneration,!Task.isCancelled else {return}
+
+        // P0-5: Never leave turn stranded on "b" when opponent has no kingless move or selector returned nil/threw.
+        if chosenReply == nil {
+            if !boardEngine.usesStandardRules {
+                boardEngine.forceKinglessTurn("w")
+                if boardEngine.allKinglessLegalMoves().isEmpty {
+                    resetCurrentWorld()
+                } else if let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_opponent_blocked") {
+                    presentCaption(cap)
+                }
+                return
+            } else {
+                // Standard rules fallback: play first legal move if non-terminal, else surface terminal CTA.
+                if let fallback=firstStandardFallbackMove() {
+                    chosenReply=fallback
+                } else {
+                    handlePostReplyTerminalState(anchorSquare:lastMoveTo,at:timestamp)
+                    return
+                }
+            }
+        }
+
+        guard let reply=chosenReply else {return}
         lastOpponentMove=reply
 
         let replyOutcome=boardEngine.attemptMove(from:reply.from,to:reply.to,promotion:reply.promotion)
@@ -358,12 +509,21 @@ public final class DiscoverySessionController:ObservableObject {
             self.lastMoveTo=oppMove.to
             onMoveSound?(oppMove.captured != nil,oppMove.isCheck,false)
 
-            // If opponent delivered check, illuminate the attack ray to the learner's King.
+            // If opponent delivered check, illuminate rays from ALL checking pieces (handles discovered checks!).
             if oppMove.isCheck,let kingSq=TrainingGeometry.square(of:"wk",on:board) {
-                threatRays=[DiscoveryThreatRay(from:oppMove.to,to:kingSq)]
+                let checkers=TrainingGeometry.attackers(of:kingSq,color:"b",board:board).sorted()
+                threatRays = checkers.isEmpty
+                    ? [DiscoveryThreatRay(from:oppMove.to,to:kingSq)]
+                    : checkers.map {DiscoveryThreatRay(from:$0,to:kingSq)}
             } else if reply.capturedHanging || (hangingWarning != nil && oppMove.to == lastMoveTo) {
                 // Brief capture trace line for honest consequence on Type 5 hangs.
                 threatRays=[DiscoveryThreatRay(from:oppMove.from,to:oppMove.to)]
+                // P1-10: Emit sabotage caption only after opponent actually captures the hanging piece.
+                if chaosSignal == .deliberateSabotage,
+                   let cap=restraint.captionForSabotageConsequence(undefended:wasUndefended,anchorSquare:oppMove.to,now:timestamp) {
+                    presentCaption(cap)
+                    mastery.captionedTurns += 1
+                }
             }
 
             // Edge case: learner lost all pieces in kingless W0–W3 -> calm reset, never "You Lose!".
@@ -374,6 +534,49 @@ public final class DiscoverySessionController:ObservableObject {
                 if let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_no_pieces") {
                     presentCaption(cap)
                 }
+                return
+            }
+
+            // P1-8: Evaluate post-reply terminal states in W4–W6 so learner is never dead-ended.
+            if boardEngine.usesStandardRules {
+                handlePostReplyTerminalState(anchorSquare:oppMove.to,at:timestamp)
+            }
+        } else if !boardEngine.usesStandardRules {
+            boardEngine.forceKinglessTurn("w")
+        }
+    }
+
+    private func firstStandardFallbackMove()->DiscoveryOpponentMove? {
+        for sq in boardEngine.board.keys.sorted() {
+            guard let p=boardEngine.board[sq],p.hasPrefix(boardEngine.turn) else {continue}
+            if let to=boardEngine.legalDestinations(from:sq).first {
+                let promo:String? = (p.last == "p" && (to.hasSuffix("1") || to.hasSuffix("8"))) ? "q" : nil
+                return DiscoveryOpponentMove(from:sq,to:to,promotion:promo,uci:sq + to + (promo ?? ""))
+            }
+        }
+        return nil
+    }
+
+    private func handlePostReplyTerminalState(anchorSquare:String?,at timestamp:Date) {
+        if boardEngine.isCheckmate {
+            actionPill = .resetBoard
+            if let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_checkmate_loss",anchorSquare:anchorSquare) {
+                presentCaption(cap)
+                restraint.markCaptionEmitted(key:cap.key,at:timestamp)
+            }
+        } else if boardEngine.isStalemate {
+            _ = mastery.recordEvidence(for:.stalemateDraw,at:timestamp)
+            actionPill = .resetBoard
+            if let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_stalemate",anchorSquare:anchorSquare) {
+                presentCaption(cap)
+                restraint.markCaptionEmitted(key:cap.key,at:timestamp)
+            }
+        } else if boardEngine.isInsufficientMaterial || boardEngine.isThreefoldRepetition {
+            _ = mastery.recordEvidence(for:.drawConditions,at:timestamp)
+            actionPill = .resetBoard
+            if let cap=DiscoveryCaptionCatalog.caption(forKey:"edge_draw",anchorSquare:anchorSquare) {
+                presentCaption(cap)
+                restraint.markCaptionEmitted(key:cap.key,at:timestamp)
             }
         }
     }
@@ -386,6 +589,9 @@ public final class DiscoverySessionController:ObservableObject {
                     if ff == tf || fr == tr {mastery.queenStraightSeen=true}
                     else if abs(tf - ff) == abs(tr - fr) {mastery.queenDiagonalSeen=true}
                 }
+                // P0-3: Increment evidenceCounts[.queenCombined] so W2 graduation is never deadlocked!
+                mastery.evidenceCounts[.queenCombined,default:0] += 1
+                mastery.lastUpdatedAt=timestamp
                 if mastery.queenStraightSeen && mastery.queenDiagonalSeen && !mastery.masteredRules.contains(.queenCombined) {
                     mastery.masteredRules.insert(.queenCombined)
                     newlyMastered.append(.queenCombined)
@@ -413,7 +619,7 @@ public final class DiscoverySessionController:ObservableObject {
         case .w2:
             return mastery.masteredRules.contains(.knightLeap)
                 && mastery.masteredRules.contains(.pawnDiagonalCapture)
-                && (mastery.evidenceCounts[.queenCombined] ?? 0) >= 1
+                && (mastery.masteredRules.contains(.queenCombined) || (mastery.evidenceCounts[.queenCombined] ?? 0) >= 1)
         case .w3:
             return mastery.masteredRules.contains(.pawnPromotion)
         case .w4:
@@ -428,22 +634,26 @@ public final class DiscoverySessionController:ObservableObject {
 
     private func transitionToNextMicroWorld(at timestamp:Date) {
         guard let next=mastery.currentWorld.next else {return}
+        cancelPendingReply()
         mastery.currentWorld=next
         boardEngine.load(world:next)
         board=boardEngine.board
         chaosTracker.reset()
+        undoneMoveKeys.removeAll()
         clearTransientHighlights()
         actionPill = next == .w5 ? .advanceFullBoard : nil
         let invitation=DiscoveryCaptionCatalog.worldInvitation(for:next)
         presentCaption(invitation)
-        restraint.markCaptionEmitted(at:timestamp)
+        restraint.markCaptionEmitted(key:invitation.key,at:timestamp)
         persistMastery()
     }
 
-    private func presentCaption(_ caption:DiscoveryCaption) {
+    private func presentCaption(_ caption:DiscoveryCaption,suppressAudio:Bool=false) {
         guard DiscoveryCopyGuard.isValid(caption.text) else {return}
         activeCaption=caption
-        onCaptionSpoken?(caption)
+        if !suppressAudio {
+            onCaptionSpoken?(caption)
+        }
     }
 
     private func clearTransientHighlights() {
@@ -457,7 +667,7 @@ public final class DiscoverySessionController:ObservableObject {
     }
 
     private func persistMastery() {
-        guard let store else {return}
+        guard let store,!masteryLoadFailed else {return}
         try? store.saveProfileExtra(
             mastery,
             profileId:profileIDProvider(),
@@ -483,6 +693,9 @@ public final class DiscoverySessionController:ObservableObject {
 
     private func seedBlunderMoment(fenBefore:String,move:DiscoveryMoveRecord,at timestamp:Date) {
         guard let store else {return}
+        // P1-1: Compute a genuine stronger alternative; never store the blunder itself as `bestUci`.
+        guard let best=opponent.bestAlternativeMove(fen:fenBefore,excludingUci:move.uci),
+              best.uci != move.uci else {return}
         let profileId=profileIDProvider()
         let tomorrow=timestamp.addingTimeInterval(86_400)
         let moment=YesterdayMoment(
@@ -492,8 +705,8 @@ public final class DiscoverySessionController:ObservableObject {
             side:move.color,
             fenBefore:fenBefore,
             playedSan:move.san,
-            bestSan:move.san,
-            bestUci:move.uci,
+            bestSan:best.san,
+            bestUci:best.uci,
             wdlLoss:0.25,
             scheduledFor:tomorrow
         )

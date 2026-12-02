@@ -73,6 +73,12 @@ final class DiscoveryDomainTests:XCTestCase {
         XCTAssertFalse(DiscoveryCopyGuard.isValid("First sentence here. Second sentence here."))
         XCTAssertFalse(DiscoveryCopyGuard.isValid("One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen."))
         XCTAssertTrue(DiscoveryCopyGuard.isValid("Rooks slide straight across ranks or up and down files."))
+
+        // P1-13: CJK sentence terminators, CJK char limit, and Stockfish/Elo denylist.
+        XCTAssertTrue(DiscoveryCopyGuard.isValid("车只能沿直线横走或竖走。"))
+        XCTAssertFalse(DiscoveryCopyGuard.isValid("第一句。第二句。"))
+        XCTAssertFalse(DiscoveryCopyGuard.isValid("Stockfish recommends this move."))
+        XCTAssertFalse(DiscoveryCopyGuard.isValid("Your Elo rating increased."))
     }
 
     func testUnifiedProgressRefDiscoveryRuleRoundTripAndNotPosition() {
@@ -121,9 +127,19 @@ final class DiscoveryDomainTests:XCTestCase {
         XCTAssertNotNil(cap2)
         XCTAssertEqual(cap2?.key,"geom_rook")
 
-        // 3rd rapid mash on same square within 2s suppresses audio.
+        // 3rd rapid mash on same square within 2s suppresses audio AND is restrained by cooldown (P1-12).
         let third=tracker.recordIllegal(reason:.offGeometry,pieceKind:"r",square:"d1",at:t0.addingTimeInterval(1.0))
         XCTAssertTrue(third.shouldSuppressAudio)
+        let cap3=restraint.captionForIllegal(
+            chaos:third.chaos,
+            reason:.offGeometry,
+            pieceKind:"r",
+            anchorSquare:"d1",
+            consecutiveForPiece:third.consecutiveForPiece,
+            state:state,
+            now:t0.addingTimeInterval(1.0)
+        )
+        XCTAssertNil(cap3,"Rapid drag-mashing inside cooldown must not spam illegal captions")
 
         // 10 routine legal moves maintain >= 65% silence ratio.
         var silentCount=0

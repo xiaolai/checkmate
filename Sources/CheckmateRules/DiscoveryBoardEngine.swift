@@ -99,7 +99,13 @@ public final class DiscoveryBoardEngine {
     public private(set) var turn:String // "w" or "b"
     public private(set) var history:[DiscoveryMoveRecord]=[]
 
-    private var kinglessSnapshots:[(board:Position,turn:String)]=[]
+    private struct KinglessSnapshot {
+        let board:Position
+        let turn:String
+        let isMove:Bool
+    }
+
+    private var kinglessSnapshots:[KinglessSnapshot]=[]
     private var rules:ChessRules?
 
     private static let pieceValueCp:[Character:Int]=["p":100,"n":320,"b":330,"r":500,"q":900,"k":20_000]
@@ -190,9 +196,20 @@ public final class DiscoveryBoardEngine {
         guard !usesStandardRules else {return nil}
         let candidates = color == "w" ? ["b1","g1","c3","f3","b3","g3"] : ["b8","g8","c6","f6"]
         guard let square=candidates.first(where:{board[$0] == nil}) else {return nil}
-        kinglessSnapshots.append((board,turn))
+        kinglessSnapshots.append(KinglessSnapshot(board:board,turn:turn,isMove:false))
         board[square]=color + "n"
         return square
+    }
+
+    /// Passes turn in kingless worlds (`W0–W3`) when the opponent has no legal moves remaining.
+    public func forceKinglessTurn(_ newTurn:String) {
+        guard !usesStandardRules,(newTurn == "w" || newTurn == "b") else {return}
+        turn=newTurn
+    }
+
+    /// True if `square` currently holds a piece with zero friendly defenders on the current board.
+    public func isSquareUndefended(_ square:String)->Bool {
+        TrainingGeometry.defenders(of:square,board:board).isEmpty
     }
 
     /// Attempts a move `(from, to, promotion)` without ever blocking legal blunders pre-drop.
@@ -226,10 +243,12 @@ public final class DiscoveryBoardEngine {
     }
 
     /// Undoes `plies` half-moves cleanly (for `Take Back (⌘Z)`).
+    /// Non-move snapshots (such as `insertKnight`) are undone without corrupting `history` or leaving the wrong turn.
     @discardableResult
     public func undo(plies:Int=1)->Int {
         var undone=0
-        for _ in 0..<max(0,plies) {
+        var remaining=max(0,plies)
+        while remaining > 0 {
             if let rules {
                 guard !rules.history.isEmpty else {break}
                 do {
@@ -238,6 +257,7 @@ public final class DiscoveryBoardEngine {
                     turn=rules.turn
                     if !history.isEmpty {history.removeLast()}
                     undone += 1
+                    remaining -= 1
                 } catch {
                     break
                 }
@@ -245,9 +265,27 @@ public final class DiscoveryBoardEngine {
                 guard let snap=kinglessSnapshots.popLast() else {break}
                 board=snap.board
                 turn=snap.turn
-                if !history.isEmpty {history.removeLast()}
-                undone += 1
+                if snap.isMove {
+                    if !history.isEmpty {history.removeLast()}
+                    undone += 1
+                    remaining -= 1
+                } else {
+                    undone += 1
+                }
             }
+        }
+        return undone
+    }
+
+    /// Undoes back to `targetTurn` (e.g. `"w"`) after taking back at least one learner move.
+    @discardableResult
+    public func undoLastLearnerTurn(learnerColor:String="w")->Int {
+        let initialPlies = turn == learnerColor ? 2 : 1
+        var undone=undo(plies:initialPlies)
+        while turn != learnerColor && canUndo {
+            let extra=undo(plies:1)
+            if extra == 0 {break}
+            undone += extra
         }
         return undone
     }
@@ -272,10 +310,12 @@ public final class DiscoveryBoardEngine {
         let leapedOver = pieceKind == "n" && Self.knightLeapedOverBlocker(from:from,to:to,board:beforeBoard)
         let dist=Self.chebyshevDistance(from:from,to:to)
 
-        kinglessSnapshots.append((beforeBoard,turn))
+        kinglessSnapshots.append(KinglessSnapshot(board:beforeBoard,turn:turn,isMove:true))
         board.removeValue(forKey:from)
         let isPromo = pieceKind == "p" && Self.isPromotionRank(square:to,color:turn)
-        let chosenPromo = isPromo ? (promotion ?? "q") : nil
+        let validPromos:Set<String>=["q","r","b","n"]
+        let normalizedPromo = promotion.flatMap {validPromos.contains($0.lowercased()) ? $0.lowercased() : nil}
+        let chosenPromo = isPromo ? (normalizedPromo ?? "q") : nil
         let finalPiece = chosenPromo.map {turn + $0} ?? piece
         board[to]=finalPiece
 
@@ -304,7 +344,7 @@ public final class DiscoveryBoardEngine {
             movedPiece:finalPiece,
             capturedPiece:captured
         )
-        let evidence=Self.extractEvidence(move:move,wasInCheck:false)
+        let evidence=Self.extractEvidence(move:move,wasInCheck:false,hadPinnedPiece:false)
         return .legal(move:move,unlockedEvidence:evidence,hangingWarning:warning,hangingValueCp:hangingCp,fenBefore:nil)
     }
 
@@ -328,8 +368,10 @@ public final class DiscoveryBoardEngine {
             // Classify why this move was illegal in W4–W6!
             let allLegalDestsForPiece=Array(Set(legalMoves.map(\.to))).sorted()
 
-            // Castling attempt (King dragged 2 files horizontally)?
-            if pieceKind == "k",let (ff,fr)=TrainingGeometry.coordinates(from),let (tf,tr)=TrainingGeometry.coordinates(to),
+            // Castling attempt (King on home square e1/e8 dragged 2 files horizontally)?
+            let isKingHomeSquare = (turn == "w" && from == "e1") || (turn == "b" && from == "e8")
+            if pieceKind == "k",isKingHomeSquare,
+               let (ff,fr)=TrainingGeometry.coordinates(from),let (tf,tr)=TrainingGeometry.coordinates(to),
                fr == tr,abs(tf - ff) == 2 {
                 let rays=Self.attackRaysToSquares(
                     squares:[from,to,TrainingGeometry.square((ff + tf) / 2,fr) ?? to],
@@ -346,10 +388,26 @@ public final class DiscoveryBoardEngine {
             }
 
             // Is the move geometrically pseudo-legal? If yes, it failed strictly due to King safety!
-            let pseudoLegal=Self.kinglessLegalDestinations(from:from,board:beforeBoard).contains(to)
-                || Self.isPseudoLegalEnPassant(from:from,to:to,piece:piece,enPassantTarget:rules.enPassantTarget)
+            let isPseudoEP=Self.isPseudoLegalEnPassant(from:from,to:to,piece:piece,enPassantTarget:rules.enPassantTarget)
+            let pseudoLegal=Self.kinglessLegalDestinations(from:from,board:beforeBoard).contains(to) || isPseudoEP
             if pseudoLegal {
                 let enemyColor:Character = turn == "w" ? "b" : "w"
+                // Check kingIntoAttack FIRST for King moves (even if already in check) so threat rays point to `to`!
+                if pieceKind == "k" {
+                    var simulated=beforeBoard
+                    simulated.removeValue(forKey:from)
+                    simulated[to]=piece
+                    let rays=Self.attackRaysToSquares(squares:[to],enemyColor:enemyColor,board:simulated)
+                    if !rays.isEmpty || !wasInCheck {
+                        return .illegal(
+                            reason:.kingIntoAttack,
+                            pieceKind:pieceKind,
+                            legalDestinations:allLegalDestsForPiece,
+                            threatRays:rays,
+                            blockerSquare:nil
+                        )
+                    }
+                }
                 if wasInCheck {
                     let kingSq=TrainingGeometry.square(of:turn + "k",on:beforeBoard)
                     let rays=kingSq.map {Self.attackRaysToSquares(squares:[$0],enemyColor:enemyColor,board:beforeBoard)} ?? []
@@ -362,22 +420,13 @@ public final class DiscoveryBoardEngine {
                         blockerSquare:nil
                     )
                 }
-                if pieceKind == "k" {
-                    var simulated=beforeBoard
-                    simulated.removeValue(forKey:from)
-                    simulated[to]=piece
-                    let rays=Self.attackRaysToSquares(squares:[to],enemyColor:enemyColor,board:simulated)
-                    return .illegal(
-                        reason:.kingIntoAttack,
-                        pieceKind:pieceKind,
-                        legalDestinations:allLegalDestsForPiece,
-                        threatRays:rays,
-                        blockerSquare:nil
-                    )
-                }
-                // Moved a pinned piece!
+                // Moved a pinned piece (including horizontal En Passant pin)!
                 var simulated=beforeBoard
                 simulated.removeValue(forKey:from)
+                if isPseudoEP,let (_,fr)=TrainingGeometry.coordinates(from),let (tf,_)=TrainingGeometry.coordinates(to),
+                   let capturedPawnSq=TrainingGeometry.square(tf,fr) {
+                    simulated.removeValue(forKey:capturedPawnSq)
+                }
                 simulated[to]=piece
                 let kingSq=TrainingGeometry.square(of:turn + "k",on:simulated)
                 let rays=kingSq.map {Self.attackRaysToSquares(squares:[$0],enemyColor:enemyColor,board:simulated)} ?? []
@@ -400,23 +449,27 @@ public final class DiscoveryBoardEngine {
             )
         }
 
+        // Detect whether the moving side had an absolutely pinned piece prior to this legal move (for R13 evidence).
+        let hadPinnedPiece = !wasInCheck && Self.hasAbsolutelyPinnedPiece(for:turn,board:beforeBoard)
+
         // Compute hanging warning from fenBefore without ever blocking the legal move.
-        let promo = promotion ?? "q"
+        let validPromos:Set<String>=["q","r","b","n"]
+        let promo = promotion.flatMap {validPromos.contains($0.lowercased()) ? $0.lowercased() : nil} ?? "q"
         let hangingWarning = (try? HangingPieceGuardrail.check(fen:fenBefore,from:from,to:to,promotion:promo)) ?? nil
-        let capturedBefore = beforeBoard[to]
-        let hangingCp:Int
-        if hangingWarning != nil {
-            let movedVal = Self.pieceValueCp[pieceKind] ?? 100
-            let capVal = capturedBefore.flatMap {Self.pieceValueCp[$0.last ?? "p"]} ?? 0
-            hangingCp = max(0,movedVal - capVal)
-        } else {
-            hangingCp = 0
-        }
 
         do {
             let rec=try rules.move(from,to,promo)
             board=rules.board
             turn=rules.turn
+            let hangingCp:Int
+            if hangingWarning != nil {
+                let finalKind=rec.promotion?.first ?? pieceKind
+                let movedVal = Self.pieceValueCp[finalKind] ?? 100
+                let capVal = rec.captured.flatMap {Self.pieceValueCp[$0.last ?? "p"]} ?? 0
+                hangingCp = max(0,movedVal - capVal)
+            } else {
+                hangingCp = 0
+            }
             let leapedOver = pieceKind == "n" && Self.knightLeapedOverBlocker(from:from,to:to,board:beforeBoard)
             let dist=Self.chebyshevDistance(from:from,to:to)
             let isCastle = rec.flags.contains("k") || rec.flags.contains("q")
@@ -450,7 +503,7 @@ public final class DiscoveryBoardEngine {
                 checkEscapeMode:checkEscapeMode
             )
             history.append(move)
-            let evidence=Self.extractEvidence(move:move,wasInCheck:wasInCheck)
+            let evidence=Self.extractEvidence(move:move,wasInCheck:wasInCheck,hadPinnedPiece:hadPinnedPiece)
             return .legal(
                 move:move,
                 unlockedEvidence:evidence,
@@ -632,7 +685,43 @@ public final class DiscoveryBoardEngine {
         return (warning,max(0,movedVal - capturedVal))
     }
 
-    private static func extractEvidence(move:DiscoveryMoveRecord,wasInCheck:Bool)->[DiscoveryRuleID] {
+    /// True if `color` has at least one non-king piece that is absolutely pinned to its King on `board`.
+    private static func hasAbsolutelyPinnedPiece(for color:String,board:Position)->Bool {
+        guard let kingSq=TrainingGeometry.square(of:color + "k",on:board),
+              let (kf,kr)=TrainingGeometry.coordinates(kingSq),
+              let ownChar=color.first else {return false}
+        let enemyColor:Character = ownChar == "w" ? "b" : "w"
+        let dirs:[(Int,Int,Bool)]=[
+            (1,0,true),(-1,0,true),(0,1,true),(0,-1,true),
+            (1,1,false),(1,-1,false),(-1,1,false),(-1,-1,false)
+        ]
+        for (df,dr,orthogonal) in dirs {
+            var f=kf + df,r=kr + dr
+            var firstFriendly:String?=nil
+            while let sq=TrainingGeometry.square(f,r) {
+                if let p=board[sq],p.count == 2 {
+                    if p.first == ownChar {
+                        if firstFriendly == nil {
+                            firstFriendly=sq
+                        } else {
+                            break // Two friendly pieces shield the king; no absolute pin on this ray.
+                        }
+                    } else if p.first == enemyColor {
+                        let k=p.last!
+                        let matchesRay = orthogonal ? (k == "r" || k == "q") : (k == "b" || k == "q")
+                        if firstFriendly != nil && matchesRay {
+                            return true
+                        }
+                        break
+                    }
+                }
+                f += df;r += dr
+            }
+        }
+        return false
+    }
+
+    private static func extractEvidence(move:DiscoveryMoveRecord,wasInCheck:Bool,hadPinnedPiece:Bool)->[DiscoveryRuleID] {
         var evidence:[DiscoveryRuleID]=[.turnAlternation]
         guard let kind=move.piece.last else {return evidence}
         if move.captured != nil {evidence.append(.captureDisplacement)}
@@ -658,6 +747,7 @@ public final class DiscoveryBoardEngine {
         }
         if move.isCheck {evidence.append(.checkConcept)}
         if wasInCheck {evidence.append(.checkResolutionTriad)}
+        if hadPinnedPiece {evidence.append(.pinnedPieceConstraint)}
         if move.isCheckmate {evidence.append(.checkmateWin)}
         if move.isStalemate {evidence.append(.stalemateDraw)}
         if move.isInsufficientMaterial || move.isThreefoldRepetition {evidence.append(.drawConditions)}

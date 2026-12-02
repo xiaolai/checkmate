@@ -61,10 +61,35 @@ public enum DiscoveryPrincipleZeroDenylist {
 
 /// Hard validator for every Discovery caption (authored template or optional live voice).
 public enum DiscoveryCopyGuard {
+    /// Maximum CJK characters allowed for a single Discovery caption in non-whitespace-delimited scripts.
+    public static let discoveryCaptionCJKCharLimit=36
+
+    /// Additional engine/rating jargon disallowed specifically in Discovery captions (kept separate from `CopyDenylist.terms`
+    /// which is asserted verbatim by `CopyGuideTests`).
+    private static let discoveryJargonTerms:[String]=["Stockfish","Elo"] // not localized: denylist terms
+    private static let discoveryJargonRegex:NSRegularExpression={
+        let pattern="(?<![\\p{L}\\p{N}])(?:"+discoveryJargonTerms.map{NSRegularExpression.escapedPattern(for:$0)}.joined(separator:"|")+")s?(?![\\p{L}\\p{N}])"
+        do {return try NSRegularExpression(pattern:pattern,options:[.caseInsensitive])}
+        catch {preconditionFailure("DiscoveryCopyGuard.discoveryJargonRegex does not compile: \(error)")} // not localized: programmer error
+    }()
+
+    private static func isCJKScalar(_ scalar:Unicode.Scalar)->Bool {
+        switch scalar.value {
+        case 0x3040...0x30FF, // Hiragana & Katakana
+             0x3400...0x4DBF, // CJK Extension A
+             0x4E00...0x9FFF, // CJK Unified Ideographs
+             0xAC00...0xD7AF, // Hangul Syllables
+             0xF900...0xFAFF: // CJK Compatibility Ideographs
+            return true
+        default:
+            return false
+        }
+    }
+
     public static func sentenceCount(_ text:String)->Int {
         let trimmed=text.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !trimmed.isEmpty else {return 0}
-        let terminators=CharacterSet(charactersIn:".!?")
+        let terminators=CharacterSet(charactersIn:".!?。！？")
         let parts=trimmed.components(separatedBy:terminators).map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}.filter{!$0.isEmpty}
         return max(1,parts.count)
     }
@@ -72,11 +97,20 @@ public enum DiscoveryCopyGuard {
     public static func violations(in text:String)->[String] {
         var issues:[String]=[]
         let trimmed=text.trimmingCharacters(in:.whitespacesAndNewlines)
-        let words=CopyGuide.wordCount(trimmed)
-        if words==0 {issues.append("empty")}
-        if words>CopyGuide.discoveryCaptionWordLimit {issues.append("word_limit:\(words)")}
+        let cjkCount=trimmed.unicodeScalars.filter(isCJKScalar).count
+        if cjkCount > 0 {
+            if cjkCount > discoveryCaptionCJKCharLimit {issues.append("cjk_char_limit:\(cjkCount)")}
+        } else {
+            let words=CopyGuide.wordCount(trimmed)
+            if words==0 {issues.append("empty")}
+            if words>CopyGuide.discoveryCaptionWordLimit {issues.append("word_limit:\(words)")}
+        }
         if sentenceCount(trimmed)>1 {issues.append("multiple_sentences")}
         for term in CopyDenylist.violations(in:trimmed) {issues.append("jargon:\(term)")}
+        let nsTrimmed=trimmed as NSString
+        for match in discoveryJargonRegex.matches(in:trimmed,range:NSRange(location:0,length:nsTrimmed.length)) {
+            issues.append("jargon:\(nsTrimmed.substring(with:match.range))")
+        }
         for term in DiscoveryPrincipleZeroDenylist.violations(in:trimmed) {issues.append("principle_zero:\(term)")}
         return issues
     }

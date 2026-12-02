@@ -169,6 +169,8 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
     var canDrag:((String)->Bool)?
     /// A dragged piece dropped on a square it cannot reach (it snaps back): the host may explain why.
     var refusedDrop:((String,String)->Void)?
+    /// Discovery-First drag-drop handler receiving `(from, to, dropPoint)` for both legal and illegal drops (including drag-onto-friendly).
+    var handleDiscoveryDrop:((String,String,NSPoint)->Bool)?
     // A press that never becomes a drag is a click on the square it started on, however far the pointer drifts,
     // even across a square edge; only a release off the board cancels it. Dragging a piece selects it as the drag
     // starts and, on release over another square, activates that square, so drops reuse the click rules for
@@ -401,6 +403,10 @@ final class BoardView:NSView,NSAccessibilityCustomRotorItemSearchDelegate {
         defer{press=nil;drag=nil;cursor(at:point).set();needsDisplay=true}
         guard let press=press else{return};let target=square(at:point)
         guard let drag=drag else{if target != nil{if e.clickCount==2,let onDoubleTapBoard{onDoubleTapBoard()}else{activate?(press.square)}};return}
+        if let target,target != drag.from,selected==drag.from,handleDiscoveryDrop?(drag.from,target,point) == true {
+            focus=target
+            return
+        }
         // A drop anywhere but a playable destination snaps back and keeps the piece selected.
         guard let target=target,target != drag.from,selected==drag.from,dropsAnywhere || destinationsPlayable && destinations.contains(target) else{
             if let target,target != drag.from{

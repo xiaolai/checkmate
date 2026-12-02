@@ -249,8 +249,8 @@ public enum MicroWorldID:String,CaseIterable,Codable,Hashable,Comparable,Sendabl
             // 3 White Pawns (one advanced on 6th rank) + Rook vs 3 Black Pawns + Rook.
             return ["d6":"wp","b5":"wp","f4":"wp","a1":"wr","b7":"bp","f7":"bp","h6":"bp","h8":"br"]
         case .w4:
-            // Kings enter: minimal K+R+P vs K+P.
-            return ["e1":"wk","a1":"wr","b2":"wp","e8":"bk","f7":"bp"]
+            // Kings enter: minimal K+R+P vs K+R+P so Black can naturally stage checks (R12) and pins (R13).
+            return ["e1":"wk","a1":"wr","b2":"wp","e8":"bk","h8":"br","f7":"bp"]
         case .w5:
             // Open e1-h1 for castling, 5th-rank white pawn vs 7th-rank black pawns for En Passant & Stalemate.
             return [
@@ -268,7 +268,7 @@ public enum MicroWorldID:String,CaseIterable,Codable,Hashable,Comparable,Sendabl
         case .w0,.w1,.w2,.w3:
             return nil
         case .w4:
-            return "4k3/5p2/8/8/8/8/1P6/R3K3 w - - 0 1"
+            return "4k2r/5p2/8/8/8/8/1P6/R3K3 w - - 0 1"
         case .w5:
             return "r3k2r/2p1ppp1/8/3P4/8/8/5PPP/R2QK2R w KQkq - 0 1"
         case .w6:
@@ -352,7 +352,9 @@ public struct DiscoveryCaption:Codable,Equatable,Sendable {
 /// Per-profile Discovery Agent state persisted losslessly in `LearnerStore` `profile_extras`.
 public struct DiscoveryMasteryState:Codable,Equatable,Sendable {
     public static let profileExtraKey="discovery_mastery_v1"
+    public static let currentSchemaVersion=1
 
+    public var schemaVersion:Int
     public var currentWorld:MicroWorldID
     public var masteredRules:Set<DiscoveryRuleID>
     public var evidenceCounts:[DiscoveryRuleID:Int]
@@ -365,6 +367,7 @@ public struct DiscoveryMasteryState:Codable,Equatable,Sendable {
     public var lastUpdatedAt:Date
 
     public init(
+        schemaVersion:Int=DiscoveryMasteryState.currentSchemaVersion,
         currentWorld:MicroWorldID = .w0,
         masteredRules:Set<DiscoveryRuleID> = [],
         evidenceCounts:[DiscoveryRuleID:Int] = [:],
@@ -376,6 +379,7 @@ public struct DiscoveryMasteryState:Codable,Equatable,Sendable {
         captionedTurns:Int = 0,
         lastUpdatedAt:Date = Date()
     ) {
+        self.schemaVersion=schemaVersion
         self.currentWorld=currentWorld
         self.masteredRules=masteredRules
         self.evidenceCounts=evidenceCounts
@@ -386,6 +390,26 @@ public struct DiscoveryMasteryState:Codable,Equatable,Sendable {
         self.totalTurns=totalTurns
         self.captionedTurns=captionedTurns
         self.lastUpdatedAt=lastUpdatedAt
+    }
+
+    private enum CodingKeys:String,CodingKey {
+        case schemaVersion,currentWorld,masteredRules,evidenceCounts,checkEscapeModes
+        case queenStraightSeen,queenDiagonalSeen,knightIntroduced,totalTurns,captionedTurns,lastUpdatedAt
+    }
+
+    public init(from decoder:Decoder)throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        self.schemaVersion=try c.decodeIfPresent(Int.self,forKey:.schemaVersion) ?? Self.currentSchemaVersion
+        self.currentWorld=try c.decodeIfPresent(MicroWorldID.self,forKey:.currentWorld) ?? .w0
+        self.masteredRules=try c.decodeIfPresent(Set<DiscoveryRuleID>.self,forKey:.masteredRules) ?? []
+        self.evidenceCounts=try c.decodeIfPresent([DiscoveryRuleID:Int].self,forKey:.evidenceCounts) ?? [:]
+        self.checkEscapeModes=try c.decodeIfPresent(Set<String>.self,forKey:.checkEscapeModes) ?? []
+        self.queenStraightSeen=try c.decodeIfPresent(Bool.self,forKey:.queenStraightSeen) ?? false
+        self.queenDiagonalSeen=try c.decodeIfPresent(Bool.self,forKey:.queenDiagonalSeen) ?? false
+        self.knightIntroduced=try c.decodeIfPresent(Bool.self,forKey:.knightIntroduced) ?? false
+        self.totalTurns=try c.decodeIfPresent(Int.self,forKey:.totalTurns) ?? 0
+        self.captionedTurns=try c.decodeIfPresent(Int.self,forKey:.captionedTurns) ?? 0
+        self.lastUpdatedAt=try c.decodeIfPresent(Date.self,forKey:.lastUpdatedAt) ?? Date()
     }
 
     /// The single active frontier rule (`activeRuleBudget == 1`).
@@ -468,6 +492,7 @@ public enum DiscoveryCaptionCatalog {
         // Type 5: Deliberate piece-throwing
         Entry(key:"sabotage_first",text:String(localized:"That piece had no defender, so the opponent captured it.",bundle:.checkmate),chaosKind:.deliberateSabotage),
         Entry(key:"sabotage_repeat",text:String(localized:"Leaving pieces undefended hands them over, and you can take back anytime.",bundle:.checkmate),chaosKind:.deliberateSabotage),
+        Entry(key:"sabotage_exchange",text:String(localized:"That trade favors your opponent, and you can take back anytime.",bundle:.checkmate),chaosKind:.deliberateSabotage),
 
         // Milestones (first-ever discoveries)
         Entry(key:"milestone_knight",text:String(localized:"The knight leaps cleanly over pieces in its path.",bundle:.checkmate),ruleID:.knightLeap),
@@ -479,7 +504,10 @@ public enum DiscoveryCaptionCatalog {
 
         // Edge cases
         Entry(key:"edge_no_pieces",text:String(localized:"No pieces remain to move, so the board resets cleanly.",bundle:.checkmate),ruleID:.captureDisplacement),
+        Entry(key:"edge_opponent_blocked",text:String(localized:"The opponent has no legal move, so it is your turn again.",bundle:.checkmate),ruleID:.turnAlternation),
         Entry(key:"edge_stalemate",text:String(localized:"Stalemate—the king is not in check, yet has no legal move.",bundle:.checkmate),ruleID:.stalemateDraw),
+        Entry(key:"edge_checkmate_loss",text:String(localized:"Checkmate—your king has no escape, and you can try again anytime.",bundle:.checkmate),ruleID:.checkmateWin),
+        Entry(key:"edge_draw",text:String(localized:"The game ended in a draw—reset the board to play again.",bundle:.checkmate),ruleID:.drawConditions),
         Entry(key:"edge_knight_placed",text:String(localized:"A knight joined the board—try leaping over the pawn wall.",bundle:.checkmate),ruleID:.knightLeap)
     ]
 
@@ -544,7 +572,7 @@ public struct DiscoveryChaosTracker:Equatable,Sendable {
             illegalHistory.removeFirst(illegalHistory.count - windowSize * 2)
         }
 
-        // Rapid drag-mashing debouncer: >= 4 illegal drops on the same square within 2.0s suppresses audio after #2.
+        // Rapid drag-mashing debouncer: >= 3 illegal drops on the same square within 2.0s suppresses audio.
         let recentSameSquare=illegalHistory.filter {
             $0.square == square && now.timeIntervalSince($0.timestamp) <= 2.0
         }.count
@@ -640,6 +668,7 @@ public struct DiscoveryRestraintEngine:Equatable,Sendable {
     public let cooldownSeconds:TimeInterval
     public private(set) var silentTurnsSinceCaption:Int
     public private(set) var lastCaptionAt:Date?
+    public private(set) var lastCaptionKey:String?=nil
     public private(set) var sabotageCaptionCount:Int=0
 
     public init(minSilentTurns:Int=2,cooldownSeconds:TimeInterval=4.0) {
@@ -701,8 +730,19 @@ public struct DiscoveryRestraintEngine:Equatable,Sendable {
             return nil
         }
 
+        // Invariant #3: Enforce cooldown / silence restraint on illegal-move captions so drag-mashing never spams.
+        let cooldownElapsed = lastCaptionAt.map {now.timeIntervalSince($0) >= cooldownSeconds} ?? true
+        if chaos == .kingSafetyViolation {
+            // Urgent King safety always explains a new reason, but suppresses rapid identical repeats inside cooldown.
+            if !cooldownElapsed && lastCaptionKey == key && silentTurnsSinceCaption == 0 {
+                return nil
+            }
+        } else if !cooldownElapsed && silentTurnsSinceCaption < minSilentTurns {
+            return nil
+        }
+
         guard let caption=DiscoveryCaptionCatalog.caption(forKey:key,anchorSquare:anchorSquare) else {return nil}
-        markCaptionEmitted(at:now)
+        markCaptionEmitted(key:key,at:now)
         return caption
     }
 
@@ -749,14 +789,8 @@ public struct DiscoveryRestraintEngine:Equatable,Sendable {
                     }
                 }
             case .deliberateSabotage:
-                if silentTurnsSinceCaption >= 1 || sabotageCaptionCount == 0 {
-                    let key = sabotageCaptionCount == 0 ? "sabotage_first" : "sabotage_repeat"
-                    sabotageCaptionCount += 1
-                    if let caption=DiscoveryCaptionCatalog.caption(forKey:key,anchorSquare:anchorSquare) {
-                        markCaptionEmitted(at:now)
-                        return caption
-                    }
-                }
+                // Sabotage caption is deferred until after opponent reply confirms capture (P1-10).
+                break
             default:
                 break
             }
@@ -767,13 +801,33 @@ public struct DiscoveryRestraintEngine:Equatable,Sendable {
         return nil
     }
 
+    /// Emits a calm Type 5 consequence caption after the opponent actually captures a hanging piece.
+    public mutating func captionForSabotageConsequence(
+        undefended:Bool,
+        anchorSquare:String?,
+        now:Date=Date()
+    )->DiscoveryCaption? {
+        guard silentTurnsSinceCaption >= 1 || sabotageCaptionCount == 0 else {return nil}
+        let key:String
+        if !undefended {
+            key="sabotage_exchange"
+        } else {
+            key = sabotageCaptionCount == 0 ? "sabotage_first" : "sabotage_repeat"
+        }
+        sabotageCaptionCount += 1
+        guard let caption=DiscoveryCaptionCatalog.caption(forKey:key,anchorSquare:anchorSquare) else {return nil}
+        markCaptionEmitted(key:key,at:now)
+        return caption
+    }
+
     public mutating func recordSilentTurn() {
         silentTurnsSinceCaption += 1
     }
 
-    public mutating func markCaptionEmitted(at now:Date=Date()) {
+    public mutating func markCaptionEmitted(key:String?=nil,at now:Date=Date()) {
         silentTurnsSinceCaption=0
         lastCaptionAt=now
+        if let key {lastCaptionKey=key}
     }
 
     private static func milestoneKey(for rule:DiscoveryRuleID)->String? {

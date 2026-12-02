@@ -88,6 +88,7 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
     var onOpenMoment:((YesterdayMoment)->Void)?
     var onOpenMistake:((FSRSCard)->Void)?
     var onOpenLesson:((Int)->Void)?
+    var onOpenDiscovery:(()->Void)?
     var onOpenPuzzle:((String)->Void)?
     var onOpenPolgarPuzzle:((Int)->Void)?
     var onPlayGame:(()->Void)?
@@ -113,6 +114,7 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
             now:now
         )
         onOpenLesson={[weak model] index in model?.lesson(index)}
+        onOpenDiscovery={[weak model] in model?.openDiscovery()}
         onOpenPuzzle={[weak model] id in
             guard let model,model.fairness.engineHelpAllowed else {return}
             model.puzzles()
@@ -332,6 +334,7 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
     @Published private(set) var engineHelpAllowed:Bool=true
 
     var onOpenLesson:((Int)->Void)?
+    var onOpenDiscovery:(()->Void)?
 
     private let learning:LearningPlayer
     private let session:GameSession
@@ -341,6 +344,7 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
     convenience init(model:NativeModel) {
         self.init(learning:model.learning,session:model.session,fairness:model.fairness)
         onOpenLesson={[weak model] index in model?.lesson(index)}
+        onOpenDiscovery={[weak model] in model?.openDiscovery()}
     }
 
     init(learning:LearningPlayer,session:GameSession,fairness:FairnessPolicy) {
@@ -850,6 +854,7 @@ enum PlaySideChoice:String,CaseIterable,Identifiable,Sendable {
 enum CommandDestination:Equatable,Sendable {
     case place(AppPlace)
     case play
+    case discovery
     case lesson(index:Int,id:String)
     case savedReview(UUID)
     case libraryGame(String)
@@ -879,6 +884,7 @@ struct CommandPaletteItem:Identifiable,Equatable {
 
     var onSelectPlace:((AppPlace)->Void)?
     var onOpenPlay:(()->Void)?
+    var onOpenDiscovery:(()->Void)?
     var onOpenLesson:((Int)->Void)?
     var onOpenSavedReview:((UUID)->Void)?
     var onOpenLibraryGame:((String)->Void)?
@@ -900,6 +906,7 @@ struct CommandPaletteItem:Identifiable,Equatable {
             libraryGamesProvider:{[weak model] in model?.library.loadedLibrary?.games ?? initialLibrary?.games ?? []}
         )
         onOpenLesson={[weak model] index in model?.lesson(index)}
+        onOpenDiscovery={[weak model] in model?.openDiscovery()}
         onOpenSavedReview={[weak model] id in model?.openSavedReview(id)}
         onOpenLibraryGame={[weak model] gameID in
             guard let model,let library=model.library.loadedLibrary ?? initialLibrary,
@@ -962,6 +969,17 @@ struct CommandPaletteItem:Identifiable,Equatable {
             symbol:.play,
             destination:.play,
             keywords:["new game","play","match","opponent"], // not localized: search keywords
+            actionCount:2
+        ))
+
+        items.append(CommandPaletteItem(
+            id:"action:discovery",
+            title:String(localized:"Discovery Board",bundle:.checkmate),
+            subtitle:String(localized:"Learn pieces and rules by playing on the board",bundle:.checkmate),
+            category:String(localized:"Actions",bundle:.checkmate),
+            symbol:.lesson,
+            destination:.discovery,
+            keywords:["discovery","explore","learn","rules","board"], // not localized: search keywords
             actionCount:2
         ))
 
@@ -1077,6 +1095,8 @@ struct CommandPaletteItem:Identifiable,Equatable {
             onSelectPlace?(place)
         case .play:
             onOpenPlay?()
+        case .discovery:
+            onOpenDiscovery?()
         case .lesson(let index,_):
             onOpenLesson?(index)
         case .savedReview(let id):
