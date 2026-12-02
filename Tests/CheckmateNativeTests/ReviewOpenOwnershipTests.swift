@@ -149,7 +149,7 @@ final class ReviewStoreStartPositionTests:XCTestCase {
         // A take back after the deletion is the learner's newer action: Undo no longer restores the review.
         model.deleteReview(document.id);try await settle("the deletion"){model.deletingReviewID==nil && model.reviews.count==1}
         model.session.undo();XCTAssertEqual(learnerMoves(),0)
-        XCTAssertEqual(model.undoAction,.game);_ = game.validateMenuItem(item);XCTAssertEqual(item.title,"Undo")
+        XCTAssertEqual(model.undoAction,.game);_ = game.validateMenuItem(item);XCTAssertEqual(item.title,"Take Back")
         try model.session.playWhite(from:"d2",to:"d4");XCTAssertEqual(model.undoAction,.game,"a dropped restore never returns")
         // Going elsewhere and back drops it too, though the board then looks as it did.
         model.restoreDeletedReview(document.id);try await settle("the restored review"){model.reviews.count==2}
@@ -236,7 +236,7 @@ final class ReviewStoreStartPositionTests:XCTestCase {
         model.reviewStore.onPurge?(UUID());try await Task.sleep(for:.milliseconds(100))
         XCTAssertEqual(model.undoAction,.restoreReview(document.id),"another review's purge leaves it")
         model.reviewStore.onPurge?(document.id);try await Task.sleep(for:.milliseconds(100))
-        XCTAssertEqual(model.undoAction,.game,"a purged review is not offered back");_ = game.validateMenuItem(item);XCTAssertEqual(item.title,"Undo")
+        XCTAssertEqual(model.undoAction,.game,"a purged review is not offered back");_ = game.validateMenuItem(item);XCTAssertEqual(item.title,"Take Back")
     }
 }
 

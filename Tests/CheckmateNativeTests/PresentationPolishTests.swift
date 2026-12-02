@@ -9,9 +9,13 @@ import CheckmateCore
 @MainActor final class PresentationPolishTests:XCTestCase {
     override func setUpWithError()throws{try isolateDataDirectory()}
 
-    /// About counts what the sidebar lists: the main lessons its progress counts, the practice lessons under them,
-    /// and every row of its Mini-games section.
-    func testAboutCountsWhatTheSidebarShows()throws {
+    func testSidebarOffersThreeNamedPlaces() {
+        XCTAssertEqual(AppPlace.allCases.map(\.title),["Today","Course","Games"])
+        XCTAssertEqual(AppPlace.allCases.map(\.symbol),[.trackToday,.lesson,.gameActivity])
+    }
+
+    /// About reflects the course catalog and its mini-games.
+    func testAboutCountsTheCourseCatalog()throws {
         let model=try NativeModel();defer{model.shutdown()}
         let facts=AboutFacts(model:model),library=model.learning.library
         XCTAssertEqual(facts.lessons,model.learning.courseProgress.total,"the lesson count matches Learn & explore's progress")

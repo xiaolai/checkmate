@@ -29,3 +29,7 @@ xcuserdata/
 # Local agent instructions
 AGENT.md
 AGENTS.md
+
+# Private Polgar 5334 source material (pre-release IP sign-off pending)
+/chess-5334/
+Sources/CheckmateCore/Resources/polgar_5334.sqlite

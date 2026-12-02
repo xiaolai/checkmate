@@ -23,76 +23,60 @@ enum SidebarSelection {
     @MainActor static func networkBadge(_ activity:Activity,_ network:NetworkGameController)->String? {activity == .at(.network) ? nil:network.badge}
 }
 struct SidebarContent:View {
-    @ObservedObject var session:GameSession
-    @ObservedObject var learning:LearningPlayer
     @ObservedObject var model:NativeModel
-    @ObservedObject var network:NetworkGameController
-    private var selected:String {SidebarSelection.tag(session.activity,saved:Set(model.reviews.map(\.id)),lessonIndex:learning.lessonIndex)}
-    /// VoiceOver hears what the indent shows: which lesson an activity practises.
-    private func practiceHint(_ lesson:CourseLesson)->String {
-        guard let parent=lesson.practiceFor,let index=learning.library.lessons.firstIndex(where:{$0.id==parent}) else{return ""}
-        return String(localized:"Practice activity for \(learning.localizedTitle(index:index))",bundle:.checkmate)
-    }
-    private func navigate(_ value:String?) {
-        guard let value=value else{return}
-        if value=="review:draft" {return}
-        if value=="review" {model.showReviewWorkspace()}
-        else if value=="reviews:all" {model.showReviewWorkspace();model.library.query="";model.library.scope = .saved}
-        else if value.hasPrefix("mini:"),let kind=MiniGameKind(rawValue:String(value.dropFirst(5))) {model.playMiniGame(kind)}
-        else if value.hasPrefix("review:"),let id=UUID(uuidString:String(value.dropFirst(7))) {model.openSavedReview(id)}
-        else if value=="practice" {model.practice()}
-        else if value=="puzzles" {model.puzzles()}
-        else if value=="training" {model.trainingLibrary()}
-        else if value=="network" {model.playOnNetwork()}
-        else if let i=Int(value.replacingOccurrences(of:"lesson:",with:"")) {model.lesson(i)}
-    }
-    /// During a network game lessons, puzzles and training are closed (LAN-play plan D8): their rows say why.
-    private var participating:Bool {!model.fairness.engineHelpAllowed}
-    /// Why the closed destinations are closed: shown once in the sidebar, and read as each closed row's value, not only
-    /// on hover (D-33).
-    private var closedReason:String? {participating ? FairnessPolicy.destinationUnavailable:nil}
-    /// A lesson row's VoiceOver value: its status, whether learning continues here, and why it is closed.
+
     static func lessonValue(status:String,here:Bool,closedReason:String?)->String {
         let value=here ? String(localized:"\(status), continue here",bundle:.checkmate,comment:"A lesson's status, then that the learner continues from it"):status
         return closedReason.map{String(localized:"\(value). \($0)",bundle:.checkmate,comment:"A lesson's status, then why it is closed")} ?? value
     }
-    /// A closed row is drawn disabled and cannot be selected; its value says why.
-    private func destination(_ title:String,symbol:AppSymbol,tag:String)->some View {
-        Label(title,symbol:symbol).tag(tag).closedRow(participating).accessibilityValue(closedReason ?? "")
-    }
-    var body:some View {let continueAt=learning.continueIndex,progress=learning.courseProgress;List(selection:Binding<String?>(get:{selected},set:navigate)){
-        Section {
-            Label("Practice a game",symbol:.practice).tag("practice")
-            if NetworkPolicy.availableHere{Label{VStack(alignment:.leading,spacing:1){Text("Play on Network");if let badge=SidebarSelection.networkBadge(session.activity,network){Text(badge).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("network-sidebar-badge")}}}icon:{AppSymbol.network.image}.tag("network")}
-            // Said once, beside the game that closes them, for every disabled row below.
-            if let closedReason{Text(closedReason).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("sidebar-closed-reason")}
-            destination(String(localized:"Quick puzzles",bundle:.checkmate),symbol:.puzzles,tag:"puzzles")
-            if model.training != nil{destination(String(localized:"Training",bundle:.checkmate),symbol:.training,tag:"training")}
-            Label("Review game",symbol:.review).tag("review")
-            if model.review.active,let document=model.review.document,!model.reviews.contains(where:{$0.id==document.id}){Label("Unsaved review",symbol:.unsavedReview).tag("review:draft")}
-        }
-        // The most recent saved reviews (and the one open, if older); the library's Saved scope lists, searches and
-        // sorts them all (R-11).
-        if !model.reviews.isEmpty {
-            Section("Saved reviews"){
-                ForEach(SidebarSelection.recentReviews(model.reviews,open:model.review.document?.id)){record in Label(record.title=="?" ? String(localized:"Untitled game",bundle:.checkmate):record.title,symbol:.savedReview).tag("review:"+record.id.uuidString)
-                    .contextMenu{Button("Rename…"){model.requestRenameReview(record.id)};Button("Delete Saved Review…",role:.destructive){model.requestDeleteReview(record.id)}.disabled(model.deletingReviewID != nil)}}
-                if model.reviews.count>SidebarSelection.recentLimit{Label("All Saved Reviews (\(model.reviews.count))",symbol:.allSavedReviews).tag("reviews:all").accessibilityIdentifier("sidebar-all-saved-reviews")}
+    var body:some View {
+        VStack(alignment:.leading,spacing:Metrics.smallGap) {
+            ForEach(AppPlace.allCases) {place in
+                Button {model.selectPlace(place)} label: {
+                    Label(place.title,symbol:place.symbol).frame(maxWidth:.infinity,alignment:.leading)
+                        .padding(Metrics.smallGap).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(model.placePage == place ? Color.accentColor.opacity(0.15):Color.clear,in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
+                .accessibilityAddTraits(model.placePage == place ? .isSelected:[])
+                .accessibilityIdentifier("sidebar-"+place.rawValue)
             }
+            Divider()
+            Button {model.openPlaySheet()} label: {
+                Label(String(localized:"Play",bundle:.checkmate),symbol:.play).frame(maxWidth:.infinity)
+            }
+            .buttonStyle(.borderedProminent).disabled(!model.fairness.engineHelpAllowed)
+            .accessibilityIdentifier("sidebar-play")
+            Button {model.openPalette()} label: {
+                HStack {
+                    Label(String(localized:"Command Palette",bundle:.checkmate),symbol:.search)
+                    Spacer()
+                    Text(verbatim:"⌘K").foregroundStyle(.secondary)
+                }
+            }.buttonStyle(.borderless).accessibilityIdentifier("sidebar-command-palette")
+            Spacer()
+        }.padding(Metrics.padding).safeAreaInset(edge:.top,spacing:0){
+        Button {model.profileSheetPresented=true} label: {
+            HStack(spacing:8) {
+                AppSymbol.avatar(model.activeProfile.avatar).image
+                    .font(.title3)
+                    .foregroundStyle(model.activeProfile.mode == .kid ? Color.orange : Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:1) {
+                    Text(model.activeProfile.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(model.activeProfile.mode.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength:4)
+                AppSymbol.profileSwitch.image.font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal,10)
+            .padding(.vertical,6)
+            .contentShape(Rectangle())
         }
-        // The mini-games, otherwise reached only inside their lessons (L-33). Each opens from its lesson, as there.
-        // Closed during a network game, they are disabled and say why as each row's value, not only on hover (D-33).
-        Section("Mini-games"){
-            ForEach(SidebarSelection.miniGames(learning.library),id:\.kind){entry in Label(entry.kind.title,symbol:.miniGame).accessibilityIdentifier("sidebar-mini-"+entry.kind.rawValue).tag("mini:"+entry.kind.rawValue).closedRow(participating).accessibilityValue(closedReason ?? "").help(closedReason ?? "")}
-        }
-        // A practice lesson sits indented under its piece lesson, off the main path but one click away. It is a lesson
-        // (it teaches its mini-games' rules, then offers them), so it has the lesson icon: the game controller marks only
-        // the games themselves. How far the learner has taken it is a trailing badge VoiceOver reads.
-        Section {
-            if let next=continueAt {Button{model.lesson(next)}label:{Label("Continue Learning",symbol:.continueLearning)}.disabled(participating).help(participating ? FairnessPolicy.destinationUnavailable:String(localized:"Open \(learning.localizedTitle(index:next))",bundle:.checkmate)).accessibilityIdentifier("sidebar-continue-learning")}
-            ForEach(Array(learning.library.lessons.enumerated()),id:\.element.id){i,l in let status=learning.status(index:i),here=i==continueAt;Label {HStack(spacing:Metrics.smallGap){Text(learning.localizedTitle(index:i));if here{AppSymbol.continueHere.image.foregroundStyle(participating ? AnyShapeStyle(ClosedRowStyle.color):AnyShapeStyle(.tint)).help("Continue here").accessibilityHidden(true)}}} icon:{AppSymbol.lesson.image}.badge(status.title.map{Text($0)}).accessibilityValue(Self.lessonValue(status:status.title ?? String(localized:"Not started",bundle:.checkmate),here:here,closedReason:closedReason)).padding(.leading,l.isPractice ? Metrics.practiceIndent:0).accessibilityHint(participating ? FairnessPolicy.destinationUnavailable:practiceHint(l)).accessibilityIdentifier("sidebar-lesson-"+l.id).tag("lesson:\(i)").closedRow(participating)}
-        } header:{HStack{Text("Learn & explore");Spacer();Text(progress.text).monospacedDigit().accessibilityLabel("\(progress.explored) of \(progress.total) lessons explored")}.accessibilityElement(children:.combine).accessibilityIdentifier("sidebar-course-progress")}
-    }.listStyle(.sidebar).scrollContentBackground(.hidden).overlay(alignment:.bottom){if model.importingReview{VStack{ProgressView("Loading review…");Button("Cancel Import"){model.cancelReviewImport()}}.padding().background(.regularMaterial)}}}
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar-profile-switcher")
+        .sheet(isPresented:$model.profileSheetPresented) {ProfileSwitcherSheet(model:model)}
+    }.overlay(alignment:.bottom){if model.importingReview{VStack{ProgressView("Loading review…");Button("Cancel Import"){model.cancelReviewImport()}}.padding().background(.regularMaterial)}}}
 }
 struct DetailContent:View {
     @ObservedObject var session:GameSession
@@ -200,7 +184,8 @@ struct DetailContent:View {
         switch learning.miniAdvice {
         case .stepUp(let level)?:Text("You won your last three games at \(MiniGameOffering.title(learning.miniPreferredLevel)). Ready for a stronger opponent?").accessibilityIdentifier("mini-advice");Button("Play at \(MiniGameOffering.title(level))"){learning.takeMiniAdvice()}.accessibilityIdentifier("mini-take-advice")
         case .stepDown(let level)?:Text("You lost your last three games at \(MiniGameOffering.title(learning.miniPreferredLevel)). An easier opponent may help you learn.").accessibilityIdentifier("mini-advice");Button("Play at \(MiniGameOffering.title(level))"){learning.takeMiniAdvice()}.accessibilityIdentifier("mini-take-advice")
-        case nil:EmptyView()
+        case nil:
+            EmptyView()
         }
     }
     @ViewBuilder private var lessonOrPuzzleDetail:some View {
@@ -222,7 +207,7 @@ struct DetailContent:View {
                 }
             }
             if learning.attemptStep {LessonAttemptPanel(learning:learning,continueLesson:{model.continueLesson()},restart:{model.requestRestartAttempt()});Divider()}
-            Picker("Transcript",selection:Binding(get:{learning.step},set:{learning.seek(step:$0)})){ForEach(learning.current.beats.indices,id:\.self){i in Text("\(i+1). \(learning.localizedStepTitle(index:learning.lessonIndex,step:i))").tag(i)}}
+            Picker("Lesson Step",selection:Binding(get:{learning.step},set:{learning.seek(step:$0)})){ForEach(learning.current.beats.indices,id:\.self){i in Text("\(i+1). \(learning.localizedStepTitle(index:learning.lessonIndex,step:i))").tag(i)}}
                 .labelsHidden()
             if let fallback=learning.fallbackMessage{Text(fallback).font(.caption).foregroundStyle(.secondary)}
             Text(learning.subtitle).textSelection(.enabled)
@@ -304,7 +289,10 @@ struct TransportContent:View {
     @ObservedObject var review:ReviewController
     /// The network game, whose bar carries its turn, clocks and actions (B-1).
     @ObservedObject var network:NetworkGameController
-    let newGame:()->Void,showDetails:()->Void
+    let newGame:()->Void
+    var showDetails:()->Void={} // Kept for existing transport callers.
+    @ObservedObject var history=PracticeHistory()
+    var stepHistory:(Int)->Void={_ in}
     /// Flip Board and Resign, which the window performs as its Game menu does (each asks first where it must).
     var gameCommand:(ControlBarAction)->Void={_ in}
     /// The network clock's low-time warning, held by the window so it sounds once per game (B-2).
@@ -338,11 +326,14 @@ struct TransportContent:View {
     /// The training game's coach is offered: its flag, and a game being played or a session open for it.
     var trainingVoice:Bool {voice.training != nil && (voice.trainingSession || voice.trainingVoiceAvailable)}
     /// The bar for what is shown now; the Lesson menu reads the same model, so menu and bar always agree.
-    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice)}
+    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice,historyPly:history.ply(in:.init(generation:session.gameGeneration,position:session.position,history:session.rules.history)))}
     var body:some View {ControlBarView(model:barModel,perform:perform,rowsChanged:rowsChanged,framesChanged:framesChanged,network:network,lowTime:lowTime)}
     /// What each control does; the model decides only which controls show and whether they can act.
     func perform(_ action:ControlBarAction){
         switch action {
+        case .historyPrevious:stepHistory(-1)
+        case .historyNext:stepHistory(1)
+        case .retryPuzzle:if let puzzle=learning.activePuzzle {learning.openPuzzle(id:puzzle.id)}
         case .stepFromStart:learning.replay()
         case .previousStep:learning.seek(step:learning.step-1)
         case .previousLesson:previousLessonEnd()
@@ -350,12 +341,12 @@ struct TransportContent:View {
         case .nextStep:learning.next()
         case .nextLesson:learning.complete();continueLesson()
         case .resumeAttempt:learning.attempt.resume()
-        case .attemptHint:learning.attempt.hint();showDetails()
+        case .attemptHint:learning.attempt.hint()
         case .attemptUndo:learning.attempt.undo()
         case .attemptRestart:restartAttempt()
         case .newGame,.miniNewGame:newGame()
         case .takeBack:session.undo()
-        case .hint:session.hint();showDetails()
+        case .hint:session.hint()
         case .tryMove,.tryAnotherMove:DetailContent.attempt(session){try session.beginPreview()}
         case .resumeGame:resumeGame()
         case .continueWithStockfish:continueWithStockfish()
@@ -395,24 +386,151 @@ struct TransportContent:View {
         }
     }
 }
-// A passive edge indicator keeps playback feedback out of the transport controls.
+struct PlacePageContent:View {
+    @ObservedObject var model:NativeModel
+    var body:some View {
+        switch model.placePage {
+        case .today:TodayView(model:model.todayPlace)
+        case .course:
+            VStack {
+                CoursePathView(model:model.coursePlace)
+                HStack {
+                    Button("Quick Puzzles"){model.puzzles()}
+                    if model.training != nil {Button("Training"){model.trainingLibrary()}}
+                }.disabled(!model.fairness.engineHelpAllowed)
+            }
+        case .games:
+            VStack {
+                GamesView(model:model.gamesPlace)
+                Button("Return to Game"){model.practice()}
+            }
+        case nil:
+            if model.session.activity == .at(.network) {ScrollView {NetworkDetail(model:model,game:model.network,assistant:model.networkAssistant,voice:model.voice).padding()}}
+        }
+    }
+}
+
 struct LessonProgressContent:View {
+    @ObservedObject var model:NativeModel
     @ObservedObject var review:ReviewController
     @ObservedObject var session:GameSession
     @ObservedObject var learning:LearningPlayer
     private var fraction:Double {if review.active{return review.progress};return learning.duration>0 ? min(1,max(0,learning.seconds/learning.duration)):0}
+    var caption:String {
+        guard !model.reviewWorkspace,!review.active,session.mode == .lesson,!learning.mini else{return ""}
+        return learning.activeCaption
+    }
     var body:some View {
-        if review.active || session.mode == .lesson && !learning.mini && learning.activePuzzle==nil {
-            GeometryReader {geometry in
-                Rectangle().fill(Color.accentColor).frame(width:geometry.size.width*fraction,height:Metrics.playbackLineHeight)
+        VStack(spacing:0) {
+            if !caption.isEmpty {
+                Text(verbatim:caption).font(.callout).multilineTextAlignment(.center)
+                    .lineLimit(2).padding(.horizontal,Metrics.padding)
+                    .accessibilityIdentifier("lesson-active-caption")
+            } else if !model.reviewWorkspace,session.mode == .practice,model.restoreResumePending {
+                Button("Resume Game"){model.resumeAfterFailedRestore()}
             }
-            .allowsHitTesting(false)
-            .accessibilityElement(children:.ignore)
-            .accessibilityLabel(review.active ? String(localized:"Review playback",bundle:.checkmate):String(localized:"Transcript playback",bundle:.checkmate))
-            .accessibilityValue("\(Int(fraction*100)) percent")
+            if !model.reviewWorkspace,(review.active || session.mode == .lesson && !learning.mini) {
+                GeometryReader {geometry in
+                    Rectangle().fill(Color.accentColor).frame(width:geometry.size.width*fraction)
+                }.frame(height:Metrics.playbackLineHeight)
+                .accessibilityElement(children:.ignore)
+                .accessibilityLabel(String(localized:"Playback",bundle:.checkmate))
+                .accessibilityValue("\(Int(fraction*100)) percent")
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+        .sheet(item:$model.shellSheet,onDismiss:{if model.placePage == .today {model.todayPlace.refresh()}}) {sheet in
+            switch sheet {
+            case .play:if let play=model.playSheet {PlaySheetView(model:play)}
+            case .palette:CommandPaletteView(model:model.palette) {if model.shellSheet == .palette {model.shellSheet=nil}}
+            case .moment,.drill:DailyPositionContent(model:model,drill:model.polgarCoordinator.polgarDrill,moment:sheet == .moment ? model.moment:nil)
+            }
         }
     }
 }
+
+/// The daily position has its own rules board. A guess never plays a move in the practice game.
+private struct DailyPositionContent:View {
+    @ObservedObject var model:NativeModel
+    @ObservedObject var drill:PolgarDrillSession
+    let moment:YesterdayMoment?
+    @State private var typedMove=""
+    @State private var feedback=""
+    @State private var missed=false
+    @State private var busy=false
+    @State private var solved=false
+    @State private var picked:String?
+    @State private var promotion:String?
+    private var fen:String {moment?.fenBefore ?? drill.currentFEN}
+    var body:some View {
+        VStack(spacing:Metrics.padding) {
+            Text(moment?.prompt ?? String(localized:"Find the Stronger Move",bundle:.checkmate)).font(.headline)
+            DailyBoard(board:TrainingMaterial.board(fen:fen) ?? [:],selected:picked,
+                       flipped:(moment?.side ?? drill.sideToMove)=="b",choose:choose)
+            if let promotion {
+                IconPromotionPickerView(side:moment?.side ?? drill.sideToMove) {choice in
+                    self.promotion=nil
+                    submit(promotion+choice)
+                }
+            }
+            HStack {
+                TextField("Your Move",text:$typedMove).onSubmit {submit(typedMove)}
+                Button("Check Move"){submit(typedMove)}.disabled(typedMove.isEmpty || busy || solved)
+            }
+            Text(verbatim:feedback).accessibilityIdentifier("daily-position-feedback")
+            Button("Done"){model.shellSheet=nil}.keyboardShortcut(.cancelAction)
+        }.padding().frame(width:400,height:490)
+    }
+    private func choose(_ square:String) {
+        guard !solved,!busy,model.fairness.engineHelpAllowed,let board=TrainingMaterial.board(fen:fen) else{return}
+        if let piece=board[square],piece.hasPrefix(moment?.side ?? drill.sideToMove) {
+            picked=square
+        } else if let picked {
+            self.picked=nil
+            let move=picked+square
+            if board[picked]?.last=="p",square.last=="1" || square.last=="8" {promotion=move}
+            else {submit(move)}
+        }
+    }
+    private func submit(_ text:String) {
+        guard !solved,!busy,model.fairness.engineHelpAllowed else{return}
+        do {
+            let rules=try ChessRules(fen:fen)
+            let token=text.trimmingCharacters(in:.whitespacesAndNewlines)
+            let move=try ChessRules.validUCI(token) ? rules.move(uci:token):rules.move(san:token)
+            typedMove=""
+            if let moment {
+                if moment.isSolution(move.uci) {
+                    _=try model.todayPlace.recordMomentSolved(id:moment.id,firstTry:!missed,hintsUsed:0)
+                    solved=true
+                } else {missed=true}
+                feedback=solved ? String(localized:"You found it.",bundle:.checkmate):String(localized:"Try another move.",bundle:.checkmate)
+            } else {
+                busy=true
+                Task {
+                    defer {busy=false}
+                    do {
+                        let correct=try await drill.submitMove(uci:move.uci)
+                        if case .solved=drill.status {solved=true}
+                        feedback=correct ? String(localized:"Good move.",bundle:.checkmate):String(localized:"Try another move.",bundle:.checkmate)
+                    } catch {feedback=GameWindow.failureMessage(error)}
+                }
+            }
+        } catch {feedback=GameWindow.failureMessage(error)}
+    }
+}
+
+private struct DailyBoard:NSViewRepresentable {
+    let board:Position,selected:String?,flipped:Bool,choose:(String)->Void
+    func makeNSView(context:Context)->BoardView {BoardView()}
+    func updateNSView(_ view:BoardView,context:Context) {
+        view.position=board
+        view.blackAtBottom=flipped
+        view.selected=selected
+        view.activate=choose
+        view.needsDisplay=true
+    }
+}
+
 struct PuzzleLibraryContent:View {
     @ObservedObject var learning:LearningPlayer
     @ObservedObject var session:GameSession
@@ -429,5 +547,3 @@ struct PuzzleLibraryContent:View {
     }.padding(Metrics.sectionGap)}
 }
 extension PuzzleStatusFilter {var title:String{switch self{case .all:return String(localized:"All",bundle:.checkmate);case .unsolved:return String(localized:"Unsolved",bundle:.checkmate);case .review:return String(localized:"To review",bundle:.checkmate);case .due:return String(localized:"Review due",bundle:.checkmate)}}}
-struct WelcomeContent:View {let title:String;var body:some View {VStack(spacing:Metrics.sectionGap){Image("LessonKnight",bundle:.main).resizable().renderingMode(.template).scaledToFit().foregroundStyle(.primary).frame(width:Metrics.mascotSize,height:Metrics.mascotSize).accessibilityHidden(true);Text(title).sectionHeading(.largeTitle.bold())}.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)}}
-/// Exercise controls under the board: hint, try again or next, and the way back to the library.

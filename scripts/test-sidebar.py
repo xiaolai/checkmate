@@ -65,8 +65,13 @@ try:
     wait(snapshot.exists)
     listing = act("list")
     (evidence / "sidebar-initial-ax.txt").write_text(listing)
-    assert "Review game" in listing
+    assert all(item in listing for item in (
+        "sidebar-today", "sidebar-course", "sidebar-games",
+        "sidebar-play", "sidebar-command-palette", "sidebar-profile-switcher"
+    ))
+    assert "Review game" not in listing
     assert "Saved reviews" not in listing
+    assert "Play on Network" not in listing
     assert "awaiting novice acceptance" not in listing
 
     def review_files():
@@ -79,29 +84,48 @@ try:
             records[path.name] = path.read_bytes()
         return records
 
-    act("select", "Review game")
-    wait(lambda: "Choose a game or position to explore." in act("list"))
+    act("press", "sidebar-today")
+    wait(lambda: "today-view" in act("list") and "today-primary-next-step" in act("list"))
+    act("press", "sidebar-course")
+    wait(lambda: "course-path-view" in act("list"))
+    act("press", "sidebar-play")
+    wait(lambda: "play-sheet-view" in act("list"))
+    act("press", "play-sheet-cancel")
+    wait(lambda: "play-sheet-view" not in act("list"))
+    key("shortcut", "40", "c")
+    wait(lambda: "command-palette-view" in act("list"))
+    key("escape")
+    wait(lambda: "command-palette-view" not in act("list"))
+
+    act("press", "sidebar-games")
+    wait(lambda: "games-view" in act("list"))
     listing = act("list")
-    # One primary way to start; the others sit behind one menu, checked when it opens below.
-    assert "AXButton: Open PGN…" in listing, "Open PGN…"
-    assert "More Ways to Review" in listing, "More Ways to Review"
+    assert "games-import-button" in listing and "Import PGN or FEN…" in listing
+    assert "games-search-field" in listing
     assert not review_files(), "Navigation created a saved review"
-    act("select", "Practice a game")
+    act("press", "Return to Game")
     wait(lambda: "practice-heading" in act("list"))
     act("press", "e2, White, pawn")
     act("press", "e4, move destination")
-    act("select", "Review game")
-    wait(lambda: "Choose a game or position to explore." in act("list"))
-    act("press", "review-start-more")
-    wait(lambda: "Review Current Game" in act("list"))
-    assert "Paste PGN or FEN" in act("list"), "Paste PGN or FEN"
-    act("press", "Review Current Game")
+    act("press", "sidebar-games")
+    wait(lambda: "games-entry-current-practice-game" in act("list"))
+    act("press", "games-entry-current-practice-game")
+    wait(lambda: "bar-reviewNext" in act("list"))
+    if "review-document-actions" not in act("list"):
+        act("press", "Details")
     wait(lambda: "AXButton: Save Review" in act("list"))
     assert not review_files(), "Opening a draft saved it without user intent"
     act("press", "Save Review")
     wait(lambda: len(review_files()) == 1)
-    wait(lambda: "Saved reviews" in act("list"))
-    assert "AXStaticText: Current game" in act("list")
+    saved_uuid = next(iter(review_files()))[:-5]
+    act("press", "sidebar-games")
+    wait(lambda: "games-view" in act("list") and "Current game" in act("list") and saved_uuid in act("list"))
+    saved_line = next(line for line in act("list").splitlines() if "games-entry-" in line and saved_uuid in line)
+    saved_id = next(part for part in saved_line.split(" | ") if "games-entry-" in part).strip()
+    act("press", saved_id)
+    wait(lambda: "bar-reviewNext" in act("list"))
+    if "review-document-actions" not in act("list"):
+        act("press", "Details")
     # Choosing another game is in the review's action menu, the same two-step route as Delete below.
     act("press", "review-document-actions")
     wait(lambda: "Choose Another Game…" in act("list"))
@@ -117,7 +141,6 @@ try:
     wait(lambda: len(review_files()) == 2)
 
     # Cancel is the default; cancelling deletion leaves the active review intact.
-    wait(lambda: "Saved reviews" in act("list"))
     before = review_files()
     act("press", "review-document-actions")
     act("press", "Delete Saved Review…")
@@ -145,11 +168,12 @@ try:
 
     # The keyboard on a delete confirmation: Return and Escape both cancel, only a click on Delete deletes, and
     # ⌘Z right after puts the review back.
-    act("select", "Review game")
-    wait(lambda: "Choose a game or position to explore." in act("list"))
-    act("press", "review-start-more")
-    wait(lambda: "Review Current Game" in act("list"))
-    act("press", "Review Current Game")
+    act("press", "sidebar-games")
+    wait(lambda: "games-entry-current-practice-game" in act("list"))
+    act("press", "games-entry-current-practice-game")
+    wait(lambda: "bar-reviewNext" in act("list"))
+    if "review-document-actions" not in act("list"):
+        act("press", "Details")
     wait(lambda: "AXButton: Save Review" in act("list"))
     act("press", "Save Review")
     wait(lambda: len(review_files()) == len(before))
@@ -169,7 +193,8 @@ try:
     key("shortcut", "6", "c")
     wait(lambda: review_files().keys() == kept.keys())
     quit_app()
-    result = {"passed": True, "reviewNavigation": True, "returnToPractice": True,
+    result = {"passed": True, "threePlaceSidebar": True, "playSheet": True, "commandPalette": True,
+              "reviewNavigation": True, "returnToPractice": True,
               "workspaceActionsVisible": True, "explicitSave": True, "navigationCreatesNoRecord": True, "emptyReviewsHidden": True, "deleteCancel": True, "keyboardCancels": True, "undoRestores": True,
               "deletePersistsAcrossRestart": True, "otherReviewsPreserved": True, "ordinaryReviewDefaults": True, "silent": True}
     (evidence / "sidebar-results.json").write_text(json.dumps(result, indent=2))

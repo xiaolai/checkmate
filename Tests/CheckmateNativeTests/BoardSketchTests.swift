@@ -58,7 +58,7 @@ final class BoardSketchTests:XCTestCase {
     func testEveryBrushReadsOnBothSquaresOfEveryTheme(){
         func luminance(_ color:NSColor)->Double {let c=color.usingColorSpace(.sRGB)!;func linear(_ x:CGFloat)->Double {let v=Double(x);return v<=0.04045 ? v/12.92:pow((v+0.055)/1.055,2.4)};return 0.2126*linear(c.redComponent)+0.7152*linear(c.greenComponent)+0.0722*linear(c.blueComponent)}
         func contrast(_ x:NSColor,_ y:NSColor)->Double {let a=luminance(x),b=luminance(y);return (max(a,b)+0.05)/(min(a,b)+0.05)}
-        for theme in ["wood","green","blue","neutral"] {for dark in [false,true] {let p=BoardPalette.theme(theme,dark:dark);for square in [p.lightSquare,p.darkSquare] {
+        for theme in AppSettings.themes.keys.sorted()+AppSettings.legacyThemes {for dark in [false,true] {let p=BoardPalette.theme(theme,dark:dark);for square in [p.lightSquare,p.darkSquare] {
             XCTAssertGreaterThanOrEqual(contrast(BoardPalette.sketchCasing,square),3,"\(theme) casing, dark \(dark)")
         }}}
         for brush in BoardSketch.Brush.allCases {XCTAssertGreaterThanOrEqual(contrast(brush.color,BoardPalette.sketchCasing),3,"\(brush) inside its casing")}

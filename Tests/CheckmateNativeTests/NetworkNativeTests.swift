@@ -29,10 +29,10 @@ import CheckmateCore
         model.lesson(0);XCTAssertEqual(model.session.activity,.at(.network),"a lesson is refused");XCTAssertEqual(model.storageError,FairnessPolicy.destinationUnavailable)
         model.storageError=nil;model.puzzles();XCTAssertEqual(model.session.activity,.at(.network),"puzzles are refused")
         if model.training != nil{model.trainingLibrary();XCTAssertEqual(model.session.activity,.at(.network),"training is refused")}
-        // Practice stays viewable, with Stockfish paused and hints off; the network place is one click back.
+        // Practice stays viewable, with Stockfish paused and New Game / Take Back off; the network place is one click back.
         model.practice();XCTAssertEqual(model.session.activity,.at(.practice))
         let paused=model.testBar();XCTAssertEqual(paused.status,.text(FairnessPolicy.practicePaused))
-        XCTAssertEqual(paused.trailing.first{$0.action == .hint}?.enabled,false);XCTAssertEqual(paused.trailing.first{$0.action == .tryMove}?.enabled,false)
+        XCTAssertEqual(paused.trailing.first{$0.action == .takeBack}?.enabled,false);XCTAssertEqual(paused.trailing.first{$0.action == .newGame}?.enabled,false)
         XCTAssertTrue(paused.trailingGroups.isEmpty,"no voice controls during a network game")
         model.playOnNetwork();XCTAssertEqual(model.session.activity,.at(.network));XCTAssertEqual(model.testBar(),ControlBarModel(),"no game to act on yet: the bar stays empty")
         // Once the game ends, everything opens again.

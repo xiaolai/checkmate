@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "maxDurationSeconds": 4,
+  "cues": {
+    "rook_go": { "en": "Zoom straight to the star!", "zh": "小车直冲吃星星！" },
+    "bishop_go": { "en": "Slide sideways to the star!", "zh": "大象斜着滑过去！" },
+    "queen_go": { "en": "Queen zooms anywhere!", "zh": "皇后想怎么飞都行！" },
+    "pawn_go": { "en": "Little step up!", "zh": "小兵向前走一步！" },
+    "pawn_boost": { "en": "Big two-step jump!", "zh": "出发大跳两步！" },
+    "pawn_bite": { "en": "Chomp diagonally!", "zh": "斜着一口吃掉它！" },
+    "king_go": { "en": "One safe king step!", "zh": "国王慢慢走一步！" },
+    "knight_go": { "en": "Hop like a pony!", "zh": "小马跳一个L字！" },
+    "knight_hop": { "en": "Jump right over!", "zh": "小马直接跳过去！" },
+    "star_two": { "en": "Catch both stars!", "zh": "把两颗星都抓住！" },
+    "star_many": { "en": "Grab every star!", "zh": "星星全部收光光！" },
+    "lava_watch": { "en": "Watch out for red lava!", "zh": "小心红红的熔岩！" },
+    "lava_hidden": { "en": "Where can the bad guy reach?", "zh": "猜猜坏蛋能打到哪？" },
+    "king_run": { "en": "Help the king run away!", "zh": "快带国王逃跑！" },
+    "king_block": { "en": "Put a friend in front!", "zh": "派小伙伴挡住它！" },
+    "king_zap": { "en": "Catch the attacker!", "zh": "直接把坏蛋吃掉！" },
+    "mate_or_draw": { "en": "Crown win, or sleepy draw?", "zh": "是皇冠赢，还是和棋呀？" },
+    "free_lunch": { "en": "Yummy free piece!", "zh": "免费的美味大餐！" },
+    "guard_friend": { "en": "Save your friend!", "zh": "快保护小伙伴！" },
+    "promo_crown": { "en": "Pick a super hero!", "zh": "选一个超级英雄！" },
+    "castle_go": { "en": "King jumps two to hide!", "zh": "国王跳两步进城堡！" },
+    "ep_magic": { "en": "Magic side capture!", "zh": "神奇的过路吃兵！" },
+    "lava_oops": { "en": "Oops! Hot lava! Try again!", "zh": "哎呀踩到熔岩啦，再来！" },
+    "well_done": { "en": "Yay! You got it!", "zh": "太棒啦！过关咯！" }
+  }
+}

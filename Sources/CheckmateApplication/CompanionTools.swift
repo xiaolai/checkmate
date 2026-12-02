@@ -7,6 +7,8 @@ import Foundation
     public var reviewTools:ReviewTools?
     /// Training tools, when training is enabled; the session advertises them only while they are attached.
     public var trainingTools:TrainingTools? {didSet{session.trainingToolsAvailable=trainingTools != nil}}
+    /// Learner store attached for read-only v2 diagnostics and personal error-cabinet queries (F-29).
+    public var learnerStore:LearnerStore?
     private var waiting=false
     private var receipts:[String:(payload:String,time:Date,task:Task<Any,Error>)]=[:]
     public init(session:GameSession) throws {self.session=session;schemas=try ToolSchemas()}
@@ -22,6 +24,26 @@ import Foundation
         if name=="get_turn_brief"{guard session.activity == .at(.practice) else{throw ProtocolFailure(session.reviewSuspended ? "REVIEW_ACTIVE":"UNSUPPORTED_MODE")};return ["state":session.publicState(),"facts":turnFacts()]}
         if name=="wait_for_change"{return try await wait(a,lease:lease)}
         if name=="list_training_entries"{guard let tools=trainingTools else{throw ProtocolFailure("UNSUPPORTED_MODE")};return try await tools.call(name,args:a,lease:lease)}
+        if name=="get_position_facts"{
+            let fen=session.displayFen.flatMap {$0.isEmpty ? nil : $0} ?? session.rules.fen
+            let facts=try PositionFactSheetExtractor.extract(fen:fen)
+            return jsonObject(facts)
+        }
+        if name=="get_training_diagnostics"{
+            guard let store=learnerStore else{throw ProtocolFailure("UNSUPPORTED_MODE")}
+            let profile=try store.activeProfile()
+            let diag=try store.diagnostics(profileId:profile.id)
+            let due=FSRSScheduler.dueQueue(from:try store.allFSRSCards(profileId:profile.id),dailyCap:profile.preferences.dailyReviewCap)
+            return ["profile":jsonObject(profile),"dueReviewCount":due.count,"diagnostics":jsonObject(diag)]
+        }
+        if name=="get_error_cabinet"{
+            guard let store=learnerStore else{throw ProtocolFailure("UNSUPPORTED_MODE")}
+            let profile=try store.activeProfile()
+            let motif=a["motif"] as? String
+            let limit=max(1,min(50,a["limit"] as? Int ?? 20))
+            let cards=Array((try store.errorCards(profileId:profile.id,motif:motif)).prefix(limit))
+            return ["profileId":profile.id,"count":cards.count,"cards":cards.map {jsonObject($0)}]
+        }
         if let id=a["requestId"] as? String {
             receipts=receipts.filter{Date().timeIntervalSince($0.value.time)<600};let key=lease+":"+id,payload=String(decoding:try JSONSerialization.data(withJSONObject:["name":name,"args":a],options:.sortedKeys),as:UTF8.self)
             if let r=receipts[key]{guard r.payload==payload else{throw ProtocolFailure("INVALID_ARGUMENT","Request ID was used for different arguments.")};let value=try await join(key,r.task);try requireAllowed(name);return value}

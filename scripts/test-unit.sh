@@ -34,3 +34,6 @@ python3 scripts/test-run-gates.py
 python3 -I scripts/test-fresh-sources.py
 # Every engine and voice entry is classified for network-game fairness (LAN-play plan D8).
 python3 -I scripts/test-fairness-inventory.py > /dev/null
+# Checkmate v2 Polgar Edition audits: Stage 0 micro-drills BFS + 8-class mutations (G-TRUTH-01) & 100-pos coach grounding (G-AI-01/02).
+python3 -I Tools/audit-micro-drills.py --mutations > /dev/null
+python3 -I Tools/audit-coach-grounding.py > /dev/null

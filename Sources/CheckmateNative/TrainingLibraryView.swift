@@ -57,6 +57,7 @@ struct TrainingLibraryView:View {
     /// Whether this build offers an entry: saved work and suggestions for a disabled increment stay hidden.
     private func offered(_ id:String)->Bool {training.catalog?.entry(id).map(TrainingRolloutPolicy.offered) ?? false}
     var body:some View {ScrollView{VStack(alignment:.leading,spacing:Metrics.padding){
+        PolgarTrainingHubView(model:model,coordinator:model.polgarCoordinator) // draws its own divider when it shows anything
         Text("Training").sectionHeading(.largeTitle.bold())
         Text("Short exercises for the basics. This is foundational practice, not a complete beginner course.").foregroundStyle(.secondary)
         if let error=training.contentError{Text(error).foregroundStyle(Color(nsColor:NativeColors.error))}

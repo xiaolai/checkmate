@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import CheckmateCore
 /// Every SF Symbol the app draws, named by what it means (D-18). A raw value may appear once, so the compiler refuses
 /// a second meaning for one symbol; views name the meaning and never a symbol string.
 enum AppSymbol:String,CaseIterable {
@@ -15,6 +16,12 @@ enum AppSymbol:String,CaseIterable {
     case flipBoard="arrow.up.arrow.down",library="square.grid.2x2",microphone="mic",microphoneOff="mic.slash",stopSpeaking="stop.fill"
     // Window and settings
     case sidebar="sidebar.left",inspector="sidebar.right",settings="gearshape",board="checkerboard.rectangle",sound="speaker.wave.2",voice="waveform",connections="cable.connector",usage="chart.bar",about="info.circle"
+    // Polgar v2 profiles, islands and tracks
+    case profileSwitch="chevron.up.chevron.down",addProfile="plus.circle.fill",starFilled="star.fill",starOutline="star"
+    case trackToday="sun.max.fill",trackIslands="sparkles",trackVision="eye.fill",trackMiniatures="flame.fill",trackEndgames="crown.fill",trackOpenings="book.fill",trackSparring="figure.fencing",trackCabinet="tray.full.fill",trackDiagnostics="chart.xyaxis.line"
+    case microBack="chevron.left",microStalemate="hands.clap.fill",microNext="arrow.right.circle.fill"
+    case avatarStar="star.circle.fill",avatarRocket="paperplane.circle.fill",avatarOwl="bird.circle.fill",avatarShield="shield.lefthalf.filled",avatarFlame="flame.circle.fill",avatarLeaf="leaf.circle.fill",avatarBolt="bolt.circle.fill"
+    static func avatar(_ avatar:LearnerAvatar)->AppSymbol {AppSymbol(rawValue:avatar.symbolName) ?? .avatarStar}
     var image:Image {Image(systemName:rawValue)}
     func nsImage(_ description:String?=nil)->NSImage? {NSImage(systemSymbolName:rawValue,accessibilityDescription:description)}
 }

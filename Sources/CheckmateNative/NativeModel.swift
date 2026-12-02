@@ -5,6 +5,13 @@ import CheckmateCore
 import RealtimeConnection
 @MainActor final class NativeModel:ObservableObject {
     let session:GameSession,learning:LearningPlayer,audio:NativeAudio,store:StateStore
+    let polgarRepository:PolgarRepository?
+    let learnerStore:LearnerStore
+    let maiaEngine:MaiaEngine
+    let polgarCoordinator:PolgarTrainingCoordinator
+    @Published var profiles:[LearnerProfile]=[]
+    @Published var activeProfile:LearnerProfile=LearnerProfile.defaultAdult()
+    @Published var profileSheetPresented=false
     let companion:CompanionBroker,voice:VoiceCoach
     let voicePreview=VoicePreview()
     let usage:UsageLedger,lessonLanguages:LessonLanguageController
@@ -84,8 +91,30 @@ import RealtimeConnection
     init() throws {
         if !NativePolicy.silent {Task.detached{CodexSubscriptionClient.cleanAbandonedPrivateHomes()}}
         store=StateStore(directory:ApplicationDataPaths.defaultDirectory());let state=try store.load();store.preserveFirstLaunchBackup()
+        var startupWarnings:[String]=[]
+        if PolgarRepository.bundledFileExists {
+            do {polgarRepository=try PolgarRepository()} catch {
+                polgarRepository=nil
+                NativeLog.storage.error("Tactical puzzle library could not be opened")
+                startupWarnings.append(String(localized:"The tactical puzzle library could not be opened.",bundle:.checkmate))
+            }
+        } else {
+            polgarRepository=nil
+        }
+        learnerStore=try LearnerStore(directory:store.directory)
+        do {profiles=try learnerStore.listProfiles()} catch {
+            profiles=[LearnerProfile.defaultAdult()]
+            NativeLog.storage.error("Learner profiles could not be listed")
+            startupWarnings.append(String(localized:"Your learner profiles could not be loaded.",bundle:.checkmate))
+        }
+        do {activeProfile=try learnerStore.activeProfile()} catch {
+            NativeLog.storage.error("Active learner could not be loaded")
+            startupWarnings.append(String(localized:"Your active learner profile could not be loaded.",bundle:.checkmate))
+        }
         // One fairness check for every component that can reach the engine or the voice coach (LAN-play plan D8).
         let engine=NativeEngine(),fairness=FairnessPolicy();self.fairness=fairness;reviewAnalyzer=ReviewAnalyzer(engine:engine,cacheDirectory:store.directory.appendingPathComponent("ReviewAnalysis"),fairness:fairness);reviewStore=ReviewStore(directory:store.directory.appendingPathComponent("Reviews"))
+        maiaEngine=MaiaEngine()
+        polgarCoordinator=PolgarTrainingCoordinator(repository:polgarRepository,store:learnerStore,engine:engine,maia:maiaEngine,fairness:fairness)
         reviewSaves=ReviewSaveCoordinator(store:reviewStore)
         session=try GameSession(engine:engine,state:state,fairness:fairness);review.fairness=fairness;review.analyzer=reviewAnalyzer;reviewRetry=ReviewRetry(review:review,analyzer:reviewAnalyzer);network=try NetworkGameController(services:Self.networkServices(directory:store.directory),participation:fairness.participation,playerName:Self.defaultPlayerName);session.network=network;networkAssistant=NetworkAssistant(game:network,fairness:fairness,engine:engine);learning=try LearningPlayer(session:session);audio=NativeAudio(scores:learning.library.sounds);learning.audio=audio
         training=TrainingRolloutPolicy.enabled ? TrainingController(session:session,learning:learning):nil;training?.games.engine=engine;training?.games.fairness=fairness
@@ -103,6 +132,8 @@ import RealtimeConnection
         // goes when the Trash lets the review go. A failure only leaves files for LRU eviction.
         // A review Undo offers to put back that the Trash let go (to make room) can no longer come back: Undo stops offering it.
         reviewStore.onPurge={[weak self] id in Task{@MainActor in if self?.undoableDeletion?.id==id{self?.undoableDeletion=nil};do{try await self?.reviewAnalyzer.forgetAnalysis(documentID:id)}catch{NativeLog.storage.error("A purged review's analysis could not be removed: \(String(describing:error),privacy:.public)")}}}
+        storageError=startupWarnings.isEmpty ? nil:startupWarnings.joined(separator:" ")
+        wirePlaces()
         wireLessonLanguages();wireAgentTools();wirePersistence();wireSounds();loadSavedReviews();observeSession()
         voiceHelp.attach(self)
         // Views that hide engine output during a network game redraw when it begins or ends; a practice coach that
@@ -118,6 +149,103 @@ import RealtimeConnection
         // before the Mac sleeps.
         NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.willSleepNotification).sink{[weak self] _ in MainActor.assumeIsolated{self?.network.systemWillSleep()}}.store(in:&observations)
         NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didWakeNotification).sink{[weak self] _ in MainActor.assumeIsolated{self?.network.systemDidWake()}}.store(in:&observations)
+    }
+    enum ShellSheet:String,Identifiable {
+        case play,palette,moment,drill
+        var id:String {rawValue}
+    }
+    @Published var shellSheet:ShellSheet?
+    @Published private(set) var placePage:AppPlace?
+    private(set) var moment:YesterdayMoment?
+    private(set) var playSheet:PlaySheetModel?
+    lazy var coursePlace=CoursePlaceModel(model:self)
+    lazy var gamesPlace=GamesPlaceModel(model:self)
+    lazy var todayPlace:TodayPlaceModel={
+        let today=TodayPlaceModel(model:self)
+        today.onPlayGame={[weak self] in self?.openPlaySheet()}
+        today.onOpenMoment={[weak self] moment in
+            guard let self,self.fairness.engineHelpAllowed else{return}
+            self.moment=moment
+            self.shellSheet = .moment
+        }
+        today.onOpenPuzzle={[weak self] id in
+            guard let self,self.navigate(.puzzles) else{return}
+            self.learning.openPuzzle(id:id)
+        }
+        today.onOpenPolgarPuzzle={[weak self] number in
+            guard let self,self.fairness.engineHelpAllowed else{return}
+            do {
+                guard let puzzle=try self.polgarRepository?.puzzle(id:number) else{throw CheckmateError.unavailable(Self.missingPosition)}
+                try self.polgarCoordinator.polgarDrill.load(puzzles:[puzzle])
+                self.shellSheet = .drill
+            } catch {self.storageError=userFacingMessage(error,fallback:Self.missingPosition)}
+        }
+        today.onOpenMistake={[weak self] card in
+            guard let self,self.fairness.engineHelpAllowed else{return}
+            do {
+                guard let entry=try self.learnerStore.errorCards(profileId:self.activeProfile.id).first(where:{$0.id==card.sourceRef}) else{throw CheckmateError.unavailable(Self.missingPosition)}
+                try self.polgarCoordinator.polgarDrill.load(errorCard:entry)
+                self.shellSheet = .drill
+            } catch {self.storageError=userFacingMessage(error,fallback:Self.missingPosition)}
+        }
+        return today
+    }()
+    private static let missingPosition=String(localized:"This practice position could not be loaded.",bundle:.checkmate)
+    lazy var palette:CommandPaletteModel={
+        let palette=CommandPaletteModel(model:self)
+        palette.onSelectPlace={[weak self] in self?.selectPlace($0)}
+        palette.onOpenPlay={[weak self] in self?.openPlaySheet()}
+        palette.onFlipBoard={[weak self] in self?.onFlipBoard?()}
+        palette.onOpenSettings={[weak self] in self?.onOpenSettings?()}
+        palette.onPlayFriendNearby={[weak self] in if NetworkPolicy.availableHere{self?.playOnNetwork()}}
+        return palette
+    }()
+    var onFlipBoard:(()->Void)?
+    var onOpenSettings:(()->Void)?
+    lazy var lessonPeek=PeekController(fairness:fairness)
+
+    func openPlaySheet() {
+        guard fairness.engineHelpAllowed else{storageError=FairnessPolicy.destinationUnavailable;return}
+        playSheet=PlaySheetModel(model:self)
+        shellSheet = .play
+    }
+
+    func openPalette() {
+        palette.query=""
+        palette.selectedID=palette.results.first?.id
+        shellSheet = .palette
+    }
+
+    func selectPlace(_ place:AppPlace) {
+        guard navigate(.reviewWorkspace) else{return}
+        placePage=place
+        switch place {
+        case .today:todayPlace.refresh()
+        case .course:coursePlace.refresh()
+        case .games:library.load();gamesPlace.refresh()
+        }
+    }
+
+    private func wirePlaces() {
+        polgarCoordinator.syncProfile(activeProfile)
+        reviewAnalyzer.$batchStatus.filter{$0=="ready"}.sink {[weak self] _ in
+            guard let self,let document=self.review.document,document.result != "*",
+                  let side=self.reviewLearnerSide(document),let owner=self.momentOwners[document.id] else{return}
+            do {
+                let date=DateFormatter()
+                date.locale=Locale(identifier:"en_US_POSIX")
+                date.dateFormat="yyyy.MM.dd"
+                let finishedAt=document.header("Date").flatMap{date.date(from:$0)} ?? document.importedAt
+                if let moment=try self.reviewAnalyzer.yesterdaysMoment(document,learnerSide:side,finishedAt:finishedAt) {
+                    try self.learnerStore.saveYesterdayMoment(moment,profileId:owner)
+                }
+            } catch {self.storageError=userFacingMessage(error,fallback:Self.progressSaveFailure)}
+        }.store(in:&observations)
+        fairness.participation.observe {[weak self] role in
+            guard let self else{return}
+            if role != nil,self.shellSheet != .palette {self.shellSheet=nil}
+            if self.placePage == .course {self.coursePlace.refresh()}
+        }
     }
     /// Answers "Leave the game? It counts as a resignation." and "Resign this game?" (D9). Tests inject an answer;
     /// otherwise the learner is asked.
@@ -150,16 +278,17 @@ import RealtimeConnection
         reviewTools.activityGeneration={[weak self] in self?.reviewOpenGeneration ?? -1}
         if let training{let tools=TrainingTools(session:session,controller:training);tools.onStart={[weak self] entry,resume in guard let self else{return false};let kind=training.catalog?.entry(entry)?.legacyKind;let next:Navigation=resume ? .trainingResume:kind.map{.trainingLegacy($0,restart:false)} ?? .trainingExercise(entry:entry);return self.navigate(next)};companion.tools.trainingTools=tools}
         companion.tools.reviewOpenAllowed={[weak self] in guard let self else{return false};return self.reviewWorkspace || self.review.active}
+        companion.tools.learnerStore=learnerStore
     }
     /// Progress saves debounced off every change, and the open review saves on each of its events.
     private func wirePersistence(){
-        session.onPersist={[weak self] state in guard let self=self else{return};self.saveTask?.cancel();self.saveTask=Task{try? await Task.sleep(nanoseconds:250_000_000);guard !Task.isCancelled else{return};do{try self.store.save(state);if self.storageError==Self.progressSaveFailure{self.storageError=nil}}catch{NativeLog.storage.error("State save failed; export remains available");self.storageError=Self.progressSaveFailure}}}
+        session.onPersist={[weak self] state in guard let self=self else{return};self.saveTask?.cancel();self.saveTask=Task{do{try await Task.sleep(nanoseconds:250_000_000)}catch{return};do{try self.store.save(state);if self.storageError==Self.progressSaveFailure{self.storageError=nil}}catch{NativeLog.storage.error("State save failed; export remains available");self.storageError=Self.progressSaveFailure}}}
         review.onEvent={[weak self] in self?.session.signalEvent();self?.saveReview()}
     }
     /// Move, illustration and undo sounds; a move's sound waits for its animation.
     private func wireSounds(){
         learning.onIllustration={[weak self] piece,capture in guard let self=self else{return};self.audio.illustration(piece:piece,capture:capture,settings:self.session.state.settings)}
-        session.onMove={[weak self] move in guard let self=self else{return};let settings=self.session.state.settings;let delay=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || self.movePlacedDirectly?(move)==true ? 0:settings.pieceDuration;let id=UUID();self.soundTasks[id]=Task{defer{self.soundTasks.removeValue(forKey:id)};try? await Task.sleep(nanoseconds:UInt64(delay)*1_000_000);guard !Task.isCancelled else{return};self.audio.move(move,settings:settings)}}
+        session.onMove={[weak self] move in guard let self=self else{return};let settings=self.session.state.settings;let delay=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || self.movePlacedDirectly?(move)==true ? 0:settings.pieceDuration;let id=UUID();self.soundTasks[id]=Task{defer{self.soundTasks.removeValue(forKey:id)};do{try await Task.sleep(nanoseconds:UInt64(delay)*1_000_000)}catch{return};self.audio.move(move,settings:settings)}}
         learning.onMiniMove=session.onMove
         learning.onAttemptMove=session.onMove
         training?.onMove=session.onMove
@@ -425,7 +554,8 @@ import RealtimeConnection
             guard response == .OK,let url=panel.url else{return}
             do {
                 // Read no more than an archive may hold, so an oversized file is refused without loading it whole.
-                let handle=try FileHandle(forReadingFrom:url);defer{try? handle.close()}
+                let handle=try FileHandle(forReadingFrom:url)
+                defer{do{try handle.close()}catch{NativeLog.storage.error("Closing the import file failed")}}
                 let archive=try handle.read(upToCount:StateStore.maximumBytes+1) ?? Data()
                 guard archive.count<=StateStore.maximumBytes else{throw CheckmateError.invalid(String(localized:"Invalid progress archive.",bundle:.checkmate))}
                 var state=self.session.state
@@ -478,7 +608,7 @@ import RealtimeConnection
         }
         guard !shuttingDown else{return false}
         let snapshots=pendingReviewSnapshots
-        reviewSaveTask=Task{[weak self] in try? await Task.sleep(for:.milliseconds(250));guard let self,!Task.isCancelled,!self.shuttingDown else{return}
+        reviewSaveTask=Task{[weak self] in do{try await Task.sleep(for:.milliseconds(250))}catch{return};guard let self,!self.shuttingDown else{return}
             for (id,snapshot) in snapshots {
                 self.reviewSaves.save(snapshot.document,cursor:snapshot.cursor,branches:snapshot.branches,learnerSide:self.reviewSides[id]){[weak self] result in Task{@MainActor in
                     guard let self=self,!self.shuttingDown,self.reviewSaveGeneration==generation else{return}
@@ -503,6 +633,8 @@ import RealtimeConnection
     /// The learner's side in each review of a game they played (B-6), so it opens from their side; it is saved with the
     /// review and read back when a saved review opens. An imported record has none and opens from White's.
     private var reviewSides:[UUID:String]=[:]
+    // Saved reviews are shared. Only create a personal exercise when the source identifies its learner.
+    private var momentOwners:[UUID:String]=[:]
     func reviewLearnerSide(_ document:GameDocument)->String? {reviewSides[document.id]}
     @discardableResult func openReview(_ document:GameDocument,saved:SavedReview?=nil,draft:Bool=false,stillWanted:()->Bool={true})->Bool{
         navigate(.review(document,saved:saved,draft:draft),stillWanted:stillWanted)
@@ -562,6 +694,8 @@ import RealtimeConnection
         // A staged training exercise is entered only over the record it was staged from: checked before any exit effect.
         guard coordinator.stillCurrent(staged) else{draftDiscardApproved=nil;storageError=WorkspaceTransitionCoordinator.staleTrainingMessage;return false}
         // 3. Exit.
+        placePage=nil
+        lessonPeek.endPeek()
         leave(for:next,reviewing:reviewing,sameReview:sameReview)
         // 4. Application entry; the host owns save notifications and native lifecycle effects.
         if case .review=next{restoringReview=true}
@@ -752,8 +886,13 @@ import RealtimeConnection
         }
         supersedeReviewOpen();let provenance:ReviewProvenance=previous ? .previousGame:.currentGame,fallback=String(localized:"This game could not be opened for review. Your practice is unchanged.",bundle:.checkmate)
         let data:Data;do{data=previous ? try ReviewRecordSource.data(previousGame:session.state.practice.previousGame,result:session.state.practice.previousEnding?.result):try ReviewRecordSource.data(session.rules,result:session.state.practice.ending?.result)}catch{storageError=userFacingMessage(error,fallback:fallback);return}
-        let side=previous ? session.state.practice.previousSide:session.humanSide
-        parseForReview(data,provenance:provenance,fallback:fallback){documents,_ in self.reviewSides[documents[0].id]=side;self.openReview(documents[0],draft:true)}
+        let owner=activeProfile.id,side=previous ? session.state.practice.previousSide:session.humanSide
+        parseForReview(data,provenance:provenance,fallback:fallback){documents,_ in
+            let document=documents[0]
+            self.reviewSides[document.id]=side
+            self.momentOwners[document.id]=owner
+            self.openReview(document,draft:true)
+        }
     }
     /// The finished training game shown, as a draft review (mini-games plan D6): read from the attempt's own start and
     /// actions, never the practice game. The review covers the training entry, so Return to game leads back to it.
@@ -761,8 +900,13 @@ import RealtimeConnection
         supersedeReviewOpen();let fallback=String(localized:"This game could not be opened for review. Your training is unchanged.",bundle:.checkmate)
         guard let training else{return}
         let data:Data;do{data=try training.reviewRecord()}catch{storageError=userFacingMessage(error,fallback:fallback);return}
-        let side=shownTrainingExercise?.scenario.learner
-        parseForReview(data,provenance:.trainingGame,fallback:fallback){documents,_ in self.reviewSides[documents[0].id]=side;self.openReview(documents[0],draft:true)}
+        let owner=activeProfile.id,side=shownTrainingExercise?.scenario.learner
+        parseForReview(data,provenance:.trainingGame,fallback:fallback){documents,_ in
+            let document=documents[0]
+            self.reviewSides[document.id]=side
+            self.momentOwners[document.id]=owner
+            self.openReview(document,draft:true)
+        }
     }
     /// The review workspace's game library (bundled games and imported collections), in the data directory's own
     /// `Library/` folder, apart from `Reviews/`.
@@ -780,11 +924,18 @@ import RealtimeConnection
     func importReviewData(_ data:Data,learnerSide:String?=nil){
         // Many games (R-9) join the library as a collection, searchable and sortable there, with the first selected; the
         // collection reads them once, under its own limit rather than the review's.
+        let owner=activeProfile.id
         let collection={self.showReviewWorkspace();self.library.load();self.library.importCollection(data)}
         parseForReview(data,delay:NativePolicy.silent ? min(2000,max(0,automationReviewImportDelayMs)):0,fallback:String(localized:"This record could not be imported. Your current game and reviews are unchanged.",bundle:.checkmate),several:collection){documents,skipped in
             // Unreadable games beside the readable ones are skipped, and the learner is told which.
             if let first=skipped.first{self.storageError=String(localized:"\(skipped.count) games in this file could not be read and were skipped.",bundle:.checkmate)+" "+(first.errorDescription ?? "")}
-            if documents.count==1{self.reviewSides[documents[0].id]=learnerSide;self.openReview(documents[0],draft:true);return}
+            if documents.count==1 {
+                let document=documents[0]
+                self.reviewSides[document.id]=learnerSide
+                if learnerSide != nil {self.momentOwners[document.id]=owner}
+                self.openReview(document,draft:true)
+                return
+            }
             // The review parse may still find several games where the lexer's recovery found one.
             collection()
         }
@@ -858,8 +1009,68 @@ import RealtimeConnection
     private static var exportFailure:String {String(localized:"The export could not be written. Choose another location.",bundle:.checkmate)}
     /// Why a practice fork did not start, before anything changed.
     private static var practiceForkFailure:String {String(localized:"Practice could not start from this position. The review is unchanged.",bundle:.checkmate)}
+    func switchProfile(id:String){
+        do {
+            try learnerStore.setActiveProfileID(id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not switch learner profile.",bundle:.checkmate))
+        }
+    }
+    func createProfile(name:String,avatar:LearnerAvatar,mode:LearnerMode){
+        let profile=LearnerProfile(name:name,avatar:avatar,mode:mode)
+        do {
+            try learnerStore.saveProfile(profile)
+            try learnerStore.setActiveProfileID(profile.id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not create learner profile.",bundle:.checkmate))
+        }
+    }
+    func deleteProfile(id:String){
+        do {
+            try learnerStore.deleteProfile(id:id)
+            profiles=try learnerStore.listProfiles()
+            activeProfile=try learnerStore.activeProfile()
+            polgarCoordinator.syncProfile(activeProfile)
+        } catch {
+            storageError=userFacingMessage(error,fallback:String(localized:"Could not delete learner profile.",bundle:.checkmate))
+        }
+    }
+    func exportLearnerBundle(){
+        let panel=NSSavePanel();panel.nameFieldStringValue="checkmate-learner-bundle.json"
+        panel.begin {[weak self] response in
+            guard let self,response == .OK,let url=panel.url else {return}
+            do {
+                let data=try self.learnerStore.exportJSONData(profileId:self.activeProfile.id)
+                try data.write(to:url,options:.atomic)
+            } catch {
+                self.storageError=userFacingMessage(error,fallback:Self.exportFailure)
+            }
+        }
+    }
+    func importLearnerBundle(){
+        let panel=NSOpenPanel();panel.allowsMultipleSelection=false
+        panel.begin {[weak self] response in
+            guard let self,response == .OK,let url=panel.url else {return}
+            do {
+                let data=try Data(contentsOf:url)
+                let bundle=try self.learnerStore.importJSONData(data)
+                try self.learnerStore.setActiveProfileID(bundle.profile.id)
+                self.profiles=try self.learnerStore.listProfiles()
+                self.activeProfile=try self.learnerStore.activeProfile()
+                self.polgarCoordinator.syncProfile(self.activeProfile)
+            } catch {
+                self.storageError=userFacingMessage(error,fallback:String(localized:"Could not import the learner data bundle.",bundle:.checkmate))
+            }
+        }
+    }
     func exportState(){let panel=Self.exportStatePanel();panel.begin {response in guard response == .OK,let url=panel.url else{return};do{try self.store.exportState(self.session.state,to:url)}catch{self.storageError=userFacingMessage(error,fallback:Self.exportFailure)}}}
-    func shutdown(){network.shutdown();lessonLanguages.shutdown();connectionStartup?.cancel();voicePreview.cancel();voiceResumeIntent=false;reviewTools.reset();supersedeReviewOpen();saveReview(immediate:true);shuttingDown=true;reviewSaveTask?.cancel();review.cancel();saveTask?.cancel();cancelMoveSounds();session.prepareShutdown();voice.disconnect();usage.flushForShutdown();companion.disable();learning.shutdown();audio.stopAll();session.cancelWork();try? store.save(session.state)}
+    func shutdown(){network.shutdown();lessonLanguages.shutdown();connectionStartup?.cancel();voicePreview.cancel();voiceResumeIntent=false;reviewTools.reset();supersedeReviewOpen();saveReview(immediate:true);shuttingDown=true;reviewSaveTask?.cancel();review.cancel();saveTask?.cancel();cancelMoveSounds();session.prepareShutdown();voice.disconnect();usage.flushForShutdown();companion.disable();learning.shutdown();audio.stopAll();session.cancelWork();do {try store.save(session.state)} catch {NativeLog.storage.error("Final progress save failed");storageError=Self.progressSaveFailure}}
 }
 /// Keeps the Save panel's suggested extension consistent with the chosen export contents.
 @MainActor final class ExportNaming:NSObject {

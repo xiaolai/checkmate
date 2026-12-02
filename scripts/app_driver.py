@@ -134,11 +134,11 @@ class App:
         return self.pointer("label", square)
 
     def open_drawers(self, wait, sidebar_message: str, details_message: str) -> None:
-        """Opens the lesson sidebar and the game details, each only when it is not showing (so a restored drawer is
+        """Opens the sidebar and the game details, each only when it is not showing (so a restored drawer is
         never closed), and waits for each with the driver's own `wait`."""
-        if "AXStaticText: The Pawn" not in self.listing():
+        if "sidebar-course" not in self.listing():
             self.pointer("click", "Sidebar")
-        wait(lambda: "AXStaticText: The Pawn" in self.listing(), sidebar_message)
+        wait(lambda: "sidebar-course" in self.listing(), sidebar_message)
         if "practice-heading" not in self.listing():
             self.pointer("click", "Details")
         wait(lambda: "practice-heading" in self.listing(), details_message)

@@ -100,7 +100,7 @@ enum Release026 {
         }
     }
     func testWithPositionGamesOffNothingNewIsWrittenAndTodaysSearchPlays()async throws {
-        unsetenv("CHECKMATE_POSITION_GAMES")
+        setenv("CHECKMATE_POSITION_GAMES","0",1)
         let defender=ScriptedDefender()
         let (session,player,controller)=try fixture(defender,level:.gentle);defer{player.shutdown()}
         controller.begin(try controller.prepare(entry:"finish-the-game",variant:"krk"));await play(controller,"h1h2")
@@ -248,7 +248,7 @@ enum Release026 {
         XCTAssertEqual(upgraded.state.training?.attempts.last?.levelLabel,"Legacy strength")
     }
     func testAnAttemptSavedBeforeLevelsFinishesWithTodaysSearchUnderPolicyLegacy()async throws {
-        unsetenv("CHECKMATE_POSITION_GAMES")
+        setenv("CHECKMATE_POSITION_GAMES","0",1)
         let defender=ScriptedDefender(choose:ScriptedDefender.capturing("r")),start="8/8/8/8/2k5/8/8/K6R w - - 0 1"
         let (session,player,controller)=try fixture(defender,level:nil,fen:start);defer{player.shutdown()}
         controller.begin(try controller.prepare(entry:"finish-the-game",variant:"krk"));await play(controller,"h1h2")
@@ -276,7 +276,7 @@ enum Release026 {
         XCTAssertEqual(OpponentStrategy.legacy(.guidedGame),.engine(.skill(3),limit:.movetime(300)))
         XCTAssertEqual(OpponentStrategy(.legacy(attempt:"a",revision:0),check:.guidedGame),.engine(.skill(3),limit:.movetime(300)))
         XCTAssertEqual(OpponentStrategy(.legacy(attempt:"a",revision:0),check:.ending),.engine(.skill(20),limit:.movetime(300)))
-        unsetenv("CHECKMATE_POSITION_GAMES")
+        setenv("CHECKMATE_POSITION_GAMES","0",1)
         let scenario=TrainingScenario(id:"guided-legacy",entry:"guided-games",variant:"short-start",tier:1,cluster:"guided-legacy",learner:"b",prompt:"Play.",explanation:"Habits.",hints:["Develop."],fen:"6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 7",prelude:["h2h3"],review:TrainingReview(author:"test",reviewer:nil,validatorVersion:TrainingValidationService.validatorVersion),check:.guidedGame,workflow:"guided-game")
         let defender=ScriptedDefender(choose:{_ in "g1h2"})
         let (session,player,controller)=try TrainingEndgameTests.fixture([scenario],defender:defender);defer{player.shutdown()}

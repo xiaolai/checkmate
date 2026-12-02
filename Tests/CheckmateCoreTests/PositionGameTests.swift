@@ -210,8 +210,8 @@ import CheckmateCore
     }
     func testPositionGamesAreOfferedOnlyBehindTheirFlag()throws {
         let (_,player,controller)=try Self.fixture([Self.game("7k/8/8/8/8/8/8/R3K3 w - - 0 1")],defender:ScriptedDefender());defer{player.shutdown()}
-        unsetenv("CHECKMATE_POSITION_GAMES")
-        XCTAssertThrowsError(try controller.prepare(entry:Self.entry.id),"default off")
+        setenv("CHECKMATE_POSITION_GAMES","0",1)
+        XCTAssertThrowsError(try controller.prepare(entry:Self.entry.id),"disabled when explicitly set to 0")
         XCTAssertTrue(TrainingRolloutPolicy.offered(try XCTUnwrap(controller.catalog?.entry("finish-the-game"))),"existing games are unaffected")
         setenv("CHECKMATE_POSITION_GAMES","1",1);XCTAssertNoThrow(try controller.prepare(entry:Self.entry.id))
     }

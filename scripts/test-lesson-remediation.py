@@ -37,9 +37,6 @@ try:
  (evidence/'mini-move-ax.txt').write_text(listing())
  wait(lambda:len(saved().get('miniGames',{}).get('pawn-duel',{}).get('history',[]))>=2,'Mini-game computer did not reply')
  results['activityPointerAndComputer']=True
- # The outline exposes offscreen row labels too; real wheel input makes the row clickable.
- pointer('scroll-sidebar','-120')
- time.sleep(.5)
  (evidence/'practice-invitation-ax.txt').write_text(listing())
  # The lesson's exercise is its own invitation step: the button goes there and the practice game stays as it was.
  game=saved()['practice']['pgn'];previous=saved()['practice'].get('previousGame','')
@@ -62,16 +59,16 @@ try:
  # A lesson's arrow and check describe the position its move produces: they appear only once the rook has landed,
  # and the arrow ends on the king it attacks. Sampled while the move plays (automation playback is silent).
  stop();launch()
- if 'AXStaticText: Introduction' not in listing():pointer('click','Sidebar')
- wait(lambda:'AXStaticText: Introduction' in listing(),'Sidebar did not open')
+ if 'sidebar-course' not in listing():pointer('click','Sidebar')
+ wait(lambda:'sidebar-course' in listing(),'Sidebar did not open')
  # A square is read only once the rook step has opened.
  def label(square):
   try:return pointer('label',square)
   except subprocess.CalledProcessError:return ''
  click_lesson('Check and Checkmate')
- if 'AXPopUpButton: Transcript' not in listing():pointer('click','Details')
- wait(lambda:'AXPopUpButton: Transcript' in listing(),'The Check and Checkmate transcript picker did not appear')
- pointer('select-popup','Transcript','16. A rook on the edge')
+ if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
+ wait(lambda:'AXPopUpButton: Lesson Step' in listing(),'The Check and Checkmate step picker did not appear')
+ pointer('select-popup','Lesson Step','16. A rook on the edge')
  wait(lambda:label('h1').startswith('h1, White, rook'),'The rook step did not open on its starting board')
  assert 'suggested move' not in pointer('label','h8') and 'in check' not in pointer('label','c8'),'The paused step shows overlays before its move'
  pointer('click','Play');before=0;end=time.monotonic()+20
@@ -94,9 +91,9 @@ try:
  click_lesson("Scholar's Mate")
  wait(lambda:"Current activity | Scholar's Mate" in listing(),"Scholar's Mate did not open")
  if 'AXButton: Pause' in listing():pointer('click','Pause')
- if 'AXPopUpButton: Transcript' not in listing():pointer('click','Details')
- wait(lambda:'AXPopUpButton: Transcript' in listing(),"The Scholar's Mate transcript picker did not appear")
- pointer('select-popup','Transcript','2. The weak squares')
+ if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
+ wait(lambda:'AXPopUpButton: Lesson Step' in listing(),"The Scholar's Mate step picker did not appear")
+ pointer('select-popup','Lesson Step','2. The weak squares')
  wait(lambda:'guards f7' in label('e8') and 'guards f2' in label('e1'),'The paused step does not show both guards')
  assert 'guarded by e8' in label('f7') and 'guarded by e1' in label('f2') and 'suggested move' not in label('e8'),'A guard is not described as one on both squares'
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'lesson-guards-read.png')],check=True)
@@ -110,75 +107,59 @@ try:
  assert 'guards f7' in label('e8') and 'guards f2' in label('e1'),'Pausing changed the stages shown'
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'lesson-guards-second-stage.png')],check=True)
  results['lessonGuardStages']=True
- # Back to the top of the sidebar, where the next checks find their lessons.
- pointer('scroll-sidebar','400');time.sleep(.5)
- # Practice activities sit indented under their piece lesson. For each of the five: the lesson's Practice button, a real
- # click on the activity row's text and one on its indent each open it, and VoiceOver hears which lesson it practises.
- # The sidebar's width is fixed (Metrics.left), so row geometry is the same at minimum width and in fullscreen.
- # The title above the board names the lesson shown.
+ # Practice activities sit under their piece lesson in CoursePathView. For each of the five: the lesson's Practice
+ # button and clicking the activity card in CoursePathView each open it.
  def opened(title):return lambda:'Current activity | '+title in listing()
  activities=[('The Pawn','Pawn Duel'),('The Rook','Rook Practice'),('The Bishop','Bishop Practice'),('The Queen','Queen Practice'),('The Knight','Knight Practice')]
  for parent,activity in activities:
   click_lesson(parent);wait(lambda:'Practice: '+activity in listing(),f'{parent} does not offer {activity}')
   pointer('click','Practice: '+activity);wait(opened(activity),f'Practice did not open {activity}')
-  click_lesson(parent);wait(lambda:'Practice: '+activity in listing(),f'The {parent} row did not open its lesson')
-  pointer('click',lesson_row(activity));wait(opened(activity),f'A click on the {activity} row text did not open it')
-  click_lesson(parent);wait(lambda:'Practice: '+activity in listing(),f'The {parent} row did not open its lesson')
-  pointer('click-left',lesson_row(activity),'30');wait(opened(activity),f'A click on the indent of the {activity} row did not open it')
-  hint=pointer('help',lesson_row(activity));assert hint=='Practice activity for '+parent,f'{activity} row hint: {hint!r}'
- # On a lesson's last transcript the toolbar arrow goes to the next main lesson, skipping practice; earlier it only
- # advances the transcript, and the final lesson has no next lesson.
+  if 'sidebar-course' not in listing():pointer('click','Sidebar');wait(lambda:'sidebar-course' in listing(),'Sidebar did not open')
+  pointer('click','sidebar-course');wait(lambda:'course-path-view' in listing() and 'Practice Activity' in listing(),f'Course view did not show {activity} as Practice Activity')
+  pointer('click',lesson_row(activity));wait(opened(activity),f'A click on the {activity} card did not open it')
+ # Stepping within a lesson: bar-nextStep / bar-previousStep advance and go back, and disable at the lesson's ends.
  def steps_of(title):return course['stepTitles'][next(i for i,l in enumerate(course['lessons']) if l['title']==title)]
- def shown(title,k):return f'AXPopUpButton: Transcript | {k}. {steps_of(title)[k-1]}' in listing()
+ def shown(title,k):return f'AXPopUpButton: Lesson Step | {k}. {steps_of(title)[k-1]}' in listing()
  def current():
-  found=re.search(r'AXPopUpButton: Transcript \| (\d+)\. ',listing());return int(found.group(1)) if found else 0
+  found=re.search(r'AXPopUpButton: Lesson Step \| (\d+)\. ',listing());return int(found.group(1)) if found else 0
  def open_paused(title):
   click_lesson(title);wait(opened(title),f'{title} did not open')
-  if 'AXPopUpButton: Transcript' not in listing():pointer('click','Details')
-  wait(lambda:'AXPopUpButton: Transcript' in listing(),f'The {title} transcript picker did not appear')
-  # Opening a lesson plays it; pause first so the chosen transcript stays put.
+  if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
+  wait(lambda:'AXPopUpButton: Lesson Step' in listing(),f'The {title} step picker did not appear')
+  # Opening a lesson plays it; pause first so the chosen step stays put.
   if 'AXButton: Pause' in listing():pointer('click','Pause')
   wait(lambda:'AXButton: Play' in listing(),f'{title} did not pause')
- # Walk with the arrows themselves: a long transcript menu runs under the Dock on a small screen.
- def last_transcript(title):
+ def last_step(title):
   open_paused(title);n=len(steps_of(title))
   for _ in range(n):
    k=current()
    if k==n:break
-   pointer('click','Next transcript');wait(lambda:current()==k+1,f'{title}: the right arrow did not advance from transcript {k}')
-  wait(lambda:shown(title,n),f'{title}: the right arrow did not reach the last transcript')
+   pointer('click','bar-nextStep');wait(lambda:current()==k+1,f'{title}: Next Position did not advance from step {k}')
+  wait(lambda:shown(title,n),f'{title}: Next Position did not reach the last step')
   return n
- def first_transcript(title):
+ def first_step(title):
   open_paused(title)
   for _ in range(len(steps_of(title))):
    k=current()
    if k==1:break
-   pointer('click','Previous transcript');wait(lambda:current()==k-1,f'{title}: the left arrow did not go back from transcript {k}')
-  wait(lambda:shown(title,1),f'{title}: the left arrow did not reach the first transcript')
- for lesson,following in [('The Pawn','The Rook'),('Pawn Duel','The Rook'),('The King','Safe Squares')]:
-  n=last_transcript(lesson)
-  pointer('click','Previous transcript');wait(lambda:shown(lesson,n-1),f'{lesson}: the left arrow did not go back')
-  assert 'Next lesson' not in listing() and 'AXButton: Next transcript' in listing(),f'{lesson}: next-lesson arrow before the last transcript'
-  pointer('click','Next transcript');wait(lambda:shown(lesson,n),f'{lesson}: the right arrow did not reach the last transcript')
-  wait(lambda:'AXButton: Next lesson: '+following in listing(),f'{lesson}: the last transcript does not point to {following}')
-  pointer('click','Next lesson: '+following);wait(opened(following),f'{lesson}: the arrow did not open {following}')
-  wait(lambda:course['lessons'][[l['title'] for l in course['lessons']].index(lesson)]['id'] in saved()['course']['completed'],f'{lesson} was not marked explored')
- # The reverse: on the first transcript the left arrow opens the previous main lesson, paused at its end.
- for lesson,previous in [('The Rook','The Pawn'),('Pawn Duel','The Pawn'),('Safe Squares','The King')]:
-  first_transcript(lesson)
-  wait(lambda:'AXButton: Previous lesson: '+previous in listing(),f'{lesson}: the first transcript does not point back to {previous}')
-  pointer('click','Next transcript');wait(lambda:shown(lesson,2),f'{lesson}: the right arrow did not advance')
-  assert 'Previous lesson' not in listing() and 'AXButton: Previous transcript' in listing(),f'{lesson}: previous-lesson arrow after the first transcript'
-  pointer('click','Previous transcript');wait(lambda:shown(lesson,1),f'{lesson}: the left arrow did not go back')
-  pointer('click','Previous lesson: '+previous);wait(opened(previous),f'{lesson}: the arrow did not open {previous}')
-  wait(lambda:shown(previous,len(steps_of(previous))) and 'AXButton: Play' in listing(),f'{lesson}: {previous} did not open paused at its end')
- pointer('scroll-sidebar','400');time.sleep(.5)
- first_transcript('Introduction')
- assert 'Previous lesson' not in listing() and 'AXButton: Previous transcript' in listing(),'The first lesson offers a previous lesson'
- pointer('scroll-sidebar','-400');time.sleep(.5)
- last_transcript('A Famous Short Game');time.sleep(.5)
- assert 'Next lesson' not in listing() and 'AXButton: Next transcript' in listing(),'The final lesson offers a next lesson'
- pointer('scroll-sidebar','400');time.sleep(.5)
+   pointer('click','bar-previousStep');wait(lambda:current()==k-1,f'{title}: Previous Position did not go back from step {k}')
+  wait(lambda:shown(title,1),f'{title}: Previous Position did not reach the first step')
+ for lesson in ('The Pawn','Pawn Duel','The King'):
+  n=last_step(lesson)
+  assert pointer('enabled','bar-nextStep')=='false',f'{lesson}: Next Position was enabled on the last step'
+  pointer('click','bar-previousStep');wait(lambda:shown(lesson,n-1),f'{lesson}: Previous Position did not go back')
+  assert pointer('enabled','bar-nextStep')=='true',f'{lesson}: Next Position stayed disabled before the last step'
+  pointer('click','bar-nextStep');wait(lambda:shown(lesson,n),f'{lesson}: Next Position did not reach the last step')
+ for lesson in ('The Rook','Pawn Duel','Safe Squares'):
+  first_step(lesson)
+  assert pointer('enabled','bar-previousStep')=='false',f'{lesson}: Previous Position was enabled on the first step'
+  pointer('click','bar-nextStep');wait(lambda:shown(lesson,2),f'{lesson}: Next Position did not advance')
+  assert pointer('enabled','bar-previousStep')=='true',f'{lesson}: Previous Position stayed disabled after the first step'
+  pointer('click','bar-previousStep');wait(lambda:shown(lesson,1),f'{lesson}: Previous Position did not go back')
+ first_step('Introduction')
+ assert pointer('enabled','bar-previousStep')=='false','The first lesson offers a previous step on step 1'
+ last_step('A Famous Short Game');time.sleep(.5)
+ assert pointer('enabled','bar-nextStep')=='false','The final lesson offers a next step on its last step'
  results['lessonBoundaryArrows']=True
  click_lesson('The Pawn')
  wait(lambda:'Go to Your Turn' in listing() or 'Resume Your Attempt' in listing() or 'lesson-attempt-status' in listing(),"The Pawn lost its own exercise")
@@ -187,10 +168,10 @@ try:
   click_lesson('Rook Practice');wait(opened('Rook Practice'),'Rook Practice did not reopen')
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'practice-sub-items.png')],check=True)
  stop();value=saved();value['course']['completed']=sorted(set(value['course']['completed'])|{'pawn'});(state/'state-v1.json').write_text(json.dumps(value));launch()
- if 'AXStaticText: The Pawn' not in listing():pointer('click','Sidebar')
- wait(lambda:'AXStaticText: The Pawn' in listing(),'Sidebar did not open')
+ if 'sidebar-course' not in listing():pointer('click','Sidebar')
+ wait(lambda:'sidebar-course' in listing(),'Sidebar did not open')
  click_lesson('The Pawn')
- if 'AXPopUpButton: Transcript' not in listing():pointer('click','Details')
+ if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
  wait(lambda:'Continue to The Rook' in listing(),'Continue after The Pawn does not name The Rook')
  pointer('click','Continue to The Rook');wait(lambda:'Practice: Rook Practice' in listing(),'Continue did not open The Rook')
  results['practiceSubItems']=True

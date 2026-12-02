@@ -53,8 +53,8 @@ class Client:
 def main():
     executable,discovery=sys.argv[1:3];phase=sys.argv[3] if len(sys.argv)>3 else 'coach';client=Client(executable,discovery)
     try:
-        definitions=client.request('tools/list',{})['tools'];assert len(definitions)==28,len(definitions)  # 23 practice/review tools + 5 training tools
-        assert {'list_training_entries','start_training','submit_training_action','request_training_hint','end_training_attempt'}<={t['name'] for t in definitions}
+        definitions=client.request('tools/list',{})['tools'];assert len(definitions)==31,len(definitions)  # 23 practice/review + 5 training + 3 Polgar v2 read-only tools
+        assert {'list_training_entries','start_training','submit_training_action','request_training_hint','end_training_attempt','get_position_facts','get_training_diagnostics','get_error_cabinet'}<={t['name'] for t in definitions}
         assert {t['name'] for t in definitions}==set(json.loads((pathlib.Path(__file__).resolve().parents[1]/'Sources/CheckmateCore/Resources/tool-schemas.json').read_text()))
         if phase=='preview':
             for _ in range(40):
@@ -88,6 +88,9 @@ def main():
         except urllib.error.HTTPError as error:response=error
         assert json.load(response)['error']['code']=='NOT_AUTHORIZED'
         assert client.call('analyze_position',dict(at,movetimeMs=100))['analysis']['bestMove']
+        facts=client.call('get_position_facts',{});assert facts['legalMoveCount']==20,facts
+        diag=client.call('get_training_diagnostics',{});assert 'diagnostics' in diag and 'dueReviewCount' in diag,diag
+        cab=client.call('get_error_cabinet',{'limit':5});assert 'cards' in cab and 'profileId' in cab,cab
         candidate=client.call('preview_move',dict(at,**{'from':'e2','to':'e4'}));assert candidate['candidate']['to']=='e4';assert client.call('get_session',{})['state']['fen']==state['state']['fen']
         assert client.call('clear_annotations',dict(at,positionId=state['positionId'],requestId='clear'))['overlayRevision']
         demo=client.call('demonstrate_line',dict(at,positionId=state['positionId'],requestId='demo',title='Opening',lines=[{'label':'Center','moves':[{'uci':'e2e4'},{'uci':'e7e5'}]}]));assert demo['demonstration']['id']

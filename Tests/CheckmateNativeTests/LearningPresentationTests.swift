@@ -8,6 +8,25 @@ import CheckmateCore
 @MainActor final class LearningPresentationTests:XCTestCase {
     private func puzzle(_ id:String)throws -> Puzzle {try XCTUnwrap(CourseLibrary().puzzles.first{$0.id==id})}
 
+    func testLessonCanvasPairsTheLivePositionWithTheActiveCaption()throws {
+        try isolateDataDirectory()
+        let model=try NativeModel(),window=GameWindow(model:model)
+        defer {window.window?.delegate=nil;model.shutdown()}
+        model.lesson(0);model.learning.pause()
+        let strip=try XCTUnwrap(window.playbackLineView)
+        for step in model.learning.current.beats.indices {
+            model.learning.seek(step:step);window.refresh()
+            XCTAssertFalse(window.board.isHidden)
+            XCTAssertEqual(window.board.position,model.learning.frame.board ?? Onboarding.FirstMove.startingPieces)
+            XCTAssertEqual(strip.rootView.caption,model.learning.activeCaption)
+            XCTAssertTrue(model.learning.frame.hl.allSatisfy{window.board.highlights.contains($0)})
+            XCTAssertTrue(model.learning.frame.arrows.allSatisfy{window.board.arrows.contains($0)})
+            XCTAssertEqual(window.board.guards,model.learning.frame.guards)
+        }
+        model.practice()
+        XCTAssertTrue(strip.rootView.caption.isEmpty)
+    }
+
     /// A row shows its topic and level, a review marker when it is queued for review, and a solved or solved-with-help
     /// mark; VoiceOver reads its standing, the review marker and its level.
     func testAPuzzleRowShowsAndReadsItsStandingReviewMarkerAndLevel()throws {

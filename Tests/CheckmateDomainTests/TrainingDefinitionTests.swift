@@ -64,7 +64,10 @@ final class TrainingDefinitionTests:XCTestCase {
         XCTAssertEqual(review.place.mode,.training,"a review returns to the library-launched game it was opened over")
         XCTAssertEqual(try JSONDecoder().decode(NativeMode.self,from:Data(#""training""#.utf8)),.training)
     }
-    func testTrainingIsDefaultOff(){
-        XCTAssertNil(ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_ENABLED"]);XCTAssertFalse(TrainingRolloutPolicy.enabled)
+    func testTrainingIsDefaultOnAndCanBeOptedOut(){
+        XCTAssertNil(ProcessInfo.processInfo.environment["CHECKMATE_TRAINING_ENABLED"])
+        XCTAssertTrue(TrainingRolloutPolicy.enabled,"Checkmate v2 enables training by default")
+        setenv("CHECKMATE_TRAINING_ENABLED","0",1);defer{unsetenv("CHECKMATE_TRAINING_ENABLED")}
+        XCTAssertFalse(TrainingRolloutPolicy.enabled)
     }
 }

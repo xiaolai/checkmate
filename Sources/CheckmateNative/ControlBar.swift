@@ -3,6 +3,7 @@ import CheckmateCore
 
 /// Everything the bottom control bar can do. One action has one meaning, and so one symbol (see `ControlBarItem`).
 enum ControlBarAction:Hashable {
+    case historyPrevious,historyNext,retryPuzzle
     case stepFromStart,previousStep,previousLesson,playPause,nextStep,nextLesson
     case resumeAttempt,attemptHint,attemptUndo,attemptRestart
     case newGame,takeBack,hint,tryMove,resumeGame,continueWithStockfish
@@ -43,9 +44,7 @@ enum ControlBarStatus:Equatable {
 
 /// The bar for one state of the app: status, leading actions, the centre group and trailing tools.
 ///
-/// In a lesson the centre always holds the same four playback slots (from the start, previous, play, next), so they
-/// never move while the learner steps through it, its exercise step included; a slot that cannot act is disabled.
-/// Practice, mini-games and training put their status in the centre: the board is their main control.
+/// Playback stays in the center. The trailing edge holds the verbs for the displayed activity.
 struct ControlBarModel:Equatable {
     var status:ControlBarStatus?=nil
     var statusInCentre=false
@@ -75,139 +74,105 @@ enum ControlBarVoice:Equatable {
 }
 
 extension ControlBarModel {
-    /// The bar for what the app shows now. Pure: it reads the model and decides nothing else.
-    /// `trainingVoice`: the training game's coach is offered (mini-game plan WI-021, behind its flag), so the training
-    /// bar carries the same voice controls as practice's.
-    @MainActor static func make(session:GameSession,learning:LearningPlayer,review:ReviewController,training:TrainingController?,network:NetworkGameController,voice:ControlBarVoice,trainingVoice:Bool=false)->ControlBarModel {
-        if review.active {return reviewBar(review)}
+    enum Mode:CaseIterable {
+        case today,lesson,exercise,puzzle,practice,review,miniGame,training,network
+
+        var timeAxis:[ControlBarAction] {
+            switch self {
+            case .lesson,.exercise:return [.previousStep,.playPause,.nextStep]
+            case .review:return [.reviewPrevious,.reviewPlayPause,.reviewNext]
+            case .practice:return [.historyPrevious,.historyNext]
+            default:return []
+            }
+        }
+
+        var verbs:[(ControlBarAction,UnifiedVerb)] {
+            switch self {
+            case .practice:return [(.takeBack,.takeBack),(.newGame,.newGame)]
+            case .exercise:return [(.attemptUndo,.takeBack),(.attemptRestart,.tryAgain)]
+            case .puzzle:return [(.retryPuzzle,.tryAgain)]
+            case .miniGame:return [(.miniUndo,.takeBack),(.miniNewGame,.newGame)]
+            case .training:return [(.trainingTakeBack,.takeBack),(.trainingTryAgain,.tryAgain)]
+            default:return []
+            }
+        }
+    }
+
+    static func build(_ mode:Mode,status:ControlBarStatus?,playing:Bool=false,
+                      enabled:(ControlBarAction)->Bool={_ in true})->ControlBarModel {
+        let centre=mode.timeAxis.map { action in
+            let symbol:AppSymbol
+            let label:String
+            switch action {
+            case .previousStep,.reviewPrevious,.historyPrevious:
+                symbol = .previous
+                label=String(localized:"Previous Position",bundle:.checkmate)
+            case .nextStep,.reviewNext,.historyNext:
+                symbol = .next
+                label=String(localized:"Next Position",bundle:.checkmate)
+            default:
+                symbol=playing ? .pause:.play
+                label=playing ? String(localized:"Pause",bundle:.checkmate):String(localized:"Play",bundle:.checkmate)
+            }
+            return ControlBarItem(action:action,symbol:symbol,label:label,enabled:enabled(action),primary:symbol == .play || symbol == .pause)
+        }
+        let trailing=mode.verbs.map { action,verb in
+            ControlBarItem(action:action,label:verb.title,enabled:enabled(action))
+        }
+        return ControlBarModel(status:status,centre:centre,trailing:trailing)
+    }
+
+    @MainActor static func make(session:GameSession,learning:LearningPlayer,review:ReviewController,
+                                training:TrainingController?,network:NetworkGameController,
+                                voice:ControlBarVoice,trainingVoice:Bool=false,historyPly:Int?=nil)->ControlBarModel {
+        if session.activity.inReviewWorkspace {return build(.today,status:nil)}
+        if review.active {
+            let index=review.branch == nil ? review.document?.nodes[review.nodeID].ply ?? 0:review.branchPly
+            let atEnd=review.branch.map{review.branchPly >= $0.moves.count} ?? (review.document?.nodes[review.nodeID].children.isEmpty == true)
+            return build(.review,status:.text(String(localized:"Move \(index)",bundle:.checkmate)),playing:review.playing) { action in
+                if action == .reviewPrevious {return index>0}
+                return !atEnd || action == .reviewPlayPause && review.playing
+            }
+        }
         if session.mode == .network {return networkBar(network)}
-        if session.mode == .practice {return practiceBar(session,voice:voice)}
-        if learning.mini {return miniBar(learning)}
-        if session.mode == .training,let training {var bar=trainingBar(training,session:session);if trainingVoice,case .training=session.activity.place,training.exercise?.task == .game{bar.trailingGroups.insert(voiceControls(voice).items,at:0)};return bar}
-        if session.mode == .lesson {return lessonBar(learning)}
-        if learning.activePuzzle != nil {
-            return ControlBarModel(leading:[ControlBarItem(action:.puzzleLibrary,symbol:.library,label:String(localized:"Puzzle library",bundle:.checkmate))],trailing:learning.passed ? [ControlBarItem(action:.nextPuzzle,label:String(localized:"Next Puzzle",bundle:.checkmate),prominent:true)]:[ControlBarItem(action:.puzzleHint,label:learning.puzzleHints==0 ? String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"):String(localized:"Another Hint",bundle:.checkmate),enabled:learning.canHint),ControlBarItem(action:.skipPuzzle,label:String(localized:"Skip",bundle:.checkmate))])
+        if session.mode == .practice {
+            let count=session.rules.history.count,index=historyPly ?? count
+            let status:ControlBarStatus=session.fairness.engineHelpAllowed
+                ? .text(String(localized:"Move \(index) · \(session.rules.status)",bundle:.checkmate)):.text(FairnessPolicy.practicePaused)
+            return build(.practice,status:status) { action in
+                switch action {
+                case .historyPrevious:return session.displayView=="game" && index>0
+                case .historyNext:return session.displayView=="game" && index<count
+                case .takeBack:return session.canTakeBack && historyPly==nil
+                default:return session.fairness.engineHelpAllowed
+                }
+            }
         }
+        if learning.mini {
+            return build(.miniGame,status:.text(learning.miniStatus)) { action in
+                action != .miniUndo || learning.miniGame?.history.isEmpty == false
+            }
+        }
+        if session.mode == .training {
+            guard let training,case .training=session.activity.place,let exercise=training.exercise else{return ControlBarModel()}
+            return build(.training,status:.text(exercise.definition.title)) { action in
+                action == .trainingTakeBack ? canTakeBack(training,exercise):TrainingPanel.canRetry(exercise)
+            }
+        }
+        if session.mode == .lesson {
+            let count=learning.current.beats.count
+            let status=String(localized:"Lesson \(learning.lessonIndex+1) · \(learning.step+1) of \(count)",bundle:.checkmate)
+            return build(learning.attemptStep ? .exercise:.lesson,status:.text(status),playing:learning.playing) { action in
+                switch action {
+                case .previousStep:return learning.step>0
+                case .nextStep:return learning.step+1<count
+                case .attemptUndo,.attemptRestart:return learning.attempt.hasMoves
+                default:return true
+                }
+            }
+        }
+        if let puzzle=learning.activePuzzle {return build(.puzzle,status:.text(puzzle.title))}
         return ControlBarModel()
-    }
-
-    @MainActor private static func lessonBar(_ learning:LearningPlayer)->ControlBarModel {
-        var bar=ControlBarModel()
-        let step=learning.step,last=learning.current.beats.count-1
-        let previous=step==0 ? learning.library.previousMainLesson(before:learning.lessonIndex):nil
-        let next=step>=last ? learning.library.nextMainLesson(after:learning.lessonIndex):nil
-        if learning.readingFromTraining{bar.leading.append(ControlBarItem(action:.backToTraining,label:String(localized:"Back to Training",bundle:.checkmate)))}
-        let replay=learning.attemptStep ? (learning.attempt.hasMoves ? String(localized:"Replay the original instruction (your game stays as it is)",bundle:.checkmate):String(localized:"Replay the instruction",bundle:.checkmate)):String(localized:"Replay transcript",bundle:.checkmate)
-        bar.centre=[
-            ControlBarItem(action:.stepFromStart,symbol:.replayFromStart,label:replay),
-            previous.map{ControlBarItem(action:.previousLesson,symbol:.previousLesson,label:String(localized:"Previous lesson: \(learning.localizedTitle(index:$0))",bundle:.checkmate))}
-                ?? ControlBarItem(action:.previousStep,symbol:.previous,label:String(localized:"Previous transcript",bundle:.checkmate),enabled:step>0),
-            ControlBarItem(action:.playPause,symbol:learning.playing ? .pause:.play,label:learning.playing ? String(localized:"Pause",bundle:.checkmate):String(localized:"Play",bundle:.checkmate,comment:"Verb: start playback of a lesson"),primary:true),
-            next.map{ControlBarItem(action:.nextLesson,symbol:.nextLesson,label:String(localized:"Next lesson: \(learning.localizedTitle(index:$0))",bundle:.checkmate))}
-                ?? ControlBarItem(action:.nextStep,symbol:.next,label:String(localized:"Next transcript",bundle:.checkmate)),
-        ]
-        if learning.attemptStep,let status=learning.attemptStatus {
-            let attempt:LessonAttemptController=learning.attempt
-            bar.status = attempt.thinking ? .working(status):.turn(side:attempt.rules.turn,label:status)
-            if attempt.waitingToResume{bar.leadingGroups.append([ControlBarItem(action:.resumeAttempt,label:String(localized:"Resume Your Attempt",bundle:.checkmate),prominent:true)])}
-            let hint=attempt.canShowMove ? String(localized:"Show me a move",bundle:.checkmate):(attempt.record?.hints ?? 0)==0 ? String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"):String(localized:"Another hint",bundle:.checkmate)
-            // Off track the refutation stays on the board until the learner takes the move back; Hint could only repeat the advice.
-            if attempt.phase == .offTrack {bar.trailing=[ControlBarItem(action:.attemptUndo,label:String(localized:"Take Back",bundle:.checkmate),prominent:true),ControlBarItem(action:.attemptRestart,symbol:.startOver,label:String(localized:"Restart",bundle:.checkmate))]}
-            else {bar.trailing=[
-                ControlBarItem(action:.attemptHint,symbol:.hint,label:hint,enabled:attempt.learnerToMove),
-                ControlBarItem(action:.attemptUndo,symbol:.undo,label:String(localized:"Undo Turn",bundle:.checkmate),enabled:attempt.hasMoves),
-                ControlBarItem(action:.attemptRestart,symbol:.startOver,label:String(localized:"Restart",bundle:.checkmate),enabled:attempt.hasMoves),
-            ]}
-        } else {
-            let text=if let next{String(localized:"Step \(step+1) of \(last+1) · next: \(learning.localizedTitle(index:next))",bundle:.checkmate)}
-                else if let previous{String(localized:"Step \(step+1) of \(last+1) · back: \(learning.localizedTitle(index:previous))",bundle:.checkmate)}
-                else{String(localized:"Step \(step+1) of \(last+1)",bundle:.checkmate)}
-            bar.status = .text(text)
-        }
-        return bar
-    }
-
-    @MainActor private static func practiceBar(_ session:GameSession,voice:ControlBarVoice)->ControlBarModel {
-        let voiceGroup=voiceControls(voice)
-        if !session.presentationHidden,let d=session.demonstration {
-            let count=d.lines[d.line].frames.count
-            return ControlBarModel(status:.text(String(localized:"Demonstration · move \(d.ply) of \(max(0,count-1))",bundle:.checkmate)),centre:[
-                ControlBarItem(action:.demoPrevious,symbol:.previous,label:String(localized:"Previous imagined move",bundle:.checkmate),enabled:d.ply>0),
-                ControlBarItem(action:.demoPlayPause,symbol:d.playing ? .pause:.play,label:d.playing ? String(localized:"Pause demonstration",bundle:.checkmate):String(localized:"Play demonstration",bundle:.checkmate),primary:true),
-                ControlBarItem(action:.demoNext,symbol:.next,label:String(localized:"Next imagined move",bundle:.checkmate),enabled:d.ply<count-1),
-            ],trailing:[ControlBarItem(action:.returnToGame,label:String(localized:"Return to Game",bundle:.checkmate),prominent:true)],trailingGroups:[voiceGroup.items])
-        }
-        if !session.presentationHidden,let p=session.preview {
-            let frames=(p.line=="candidate" ? p.evaluation?.candidateFrames.count:p.evaluation?.recommendedFrames.count) ?? 0
-            var trailing:[ControlBarItem]=[]
-            if p.candidate != nil{trailing.append(ControlBarItem(action:.tryAnotherMove,label:String(localized:"Try Another Move",bundle:.checkmate),enabled:session.rules.turn==session.humanSide && !session.rules.over))}
-            trailing.append(ControlBarItem(action:.returnToGame,label:String(localized:"Return to Game",bundle:.checkmate),prominent:true))
-            return ControlBarModel(status:.text(p.evaluation==nil ? String(localized:"Your idea",bundle:.checkmate):String(localized:"Your idea · move \(p.ply) of \(max(0,frames-1))",bundle:.checkmate)),centre:[
-                ControlBarItem(action:.previewPrevious,symbol:.previous,label:String(localized:"Previous preview move",bundle:.checkmate),enabled:p.evaluation != nil && p.ply>0),
-                ControlBarItem(action:.previewNext,symbol:.next,label:String(localized:"Next preview move",bundle:.checkmate),enabled:p.evaluation != nil && p.ply<frames-1),
-            ],trailing:trailing,trailingGroups:[voiceGroup.items])
-        }
-        var bar=ControlBarModel(statusInCentre:true)
-        // During a network game practice is viewable only: Stockfish waits and hints, Try a move and voice are off (D8).
-        let fair=session.fairness.engineHelpAllowed
-        bar.status = !fair ? .text(FairnessPolicy.practicePaused):session.busyReason == .opponent ? .working(String(localized:"Stockfish is thinking",bundle:.checkmate)):session.busy ? .working(String(localized:"Finding a hint",bundle:.checkmate)):.turn(side:session.rules.turn,label:session.rules.status)
-        // More (Flip Board, Resign) sits beside New game: the bar is centered, so the longer side sets when it wraps.
-        bar.leading=[ControlBarItem(action:.newGame,label:String(localized:"New Game…",bundle:.checkmate)),ControlBarItem(action:.more,symbol:.moreActions,label:String(localized:"More",bundle:.checkmate),menu:[ControlBarItem(action:.flipBoard,label:String(localized:"Flip Board",bundle:.checkmate)),ControlBarItem(action:.resign,label:String(localized:"Resign…",bundle:.checkmate),enabled:session.canResign)])]
-        // The way back into a held game is a group of its own: beside More its tint ran into More's capsule.
-        if session.explicitResumeRequired{bar.leadingGroups=[[ControlBarItem(action:.resumeGame,label:String(localized:"Resume Game",bundle:.checkmate),prominent:true)]]}
-        else if session.pausedOpponent{bar.leadingGroups=[[ControlBarItem(action:.continueWithStockfish,label:String(localized:"Continue with Stockfish",bundle:.checkmate),prominent:true)]]}
-        let yourMove=session.rules.turn==session.humanSide && !session.finished
-        bar.trailing=[
-            ControlBarItem(action:.takeBack,symbol:.undo,label:String(localized:"Take back move",bundle:.checkmate),enabled:session.canTakeBack),
-            practiceHint(step:session.hintStep,available:fair && !session.busy && yourMove),
-            ControlBarItem(action:.tryMove,label:String(localized:"Try a Move",bundle:.checkmate),enabled:fair && yourMove && session.busyReason != .opponent && session.demonstration==nil),
-        ]
-        bar.trailingGroups=fair ? [voiceGroup.items]:[]
-        if let status=voiceGroup.status{bar.status = .working(status)}
-        return bar
-    }
-
-    /// Practice's Hint, step by step (B-5): the first request marks the piece, the second shows the move, and then the
-    /// move is on the board until the learner plays.
-    static func practiceHint(step:Int,available:Bool)->ControlBarItem {
-        ControlBarItem(action:.hint,symbol:.hint,label:step==1 ? String(localized:"Show Move",bundle:.checkmate):String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"),enabled:available && step<2)
-    }
-
-    /// The voice coach's controls, the same beside the game and over a preview or demonstration: Cancel while it
-    /// connects, Stop one click away while it is on, Disconnect in the microphone's menu.
-    private static func voiceControls(_ voice:ControlBarVoice)->(items:[ControlBarItem],status:String?) {
-        switch voice {
-        case .off(let reason):return ([ControlBarItem(action:.voiceConnect,symbol:.microphone,label:reason?.message ?? String(localized:"Connect voice coach",bundle:.checkmate),enabled:reason==nil)],nil)
-        case .connecting(let status):return ([ControlBarItem(action:.voiceCancel,label:VoiceCoachControls.cancelTitle,detail:status)],String(localized:"Connecting voice coach",bundle:.checkmate))
-        case .on(let microphone,let canStop):return ([
-            ControlBarItem(action:.voiceStop,symbol:.stopSpeaking,label:String(localized:"Stop coach speaking",bundle:.checkmate),enabled:canStop),
-            ControlBarItem(action:.voiceMicrophone,symbol:microphone ? .microphone:.microphoneOff,label:microphone ? String(localized:"Mute microphone",bundle:.checkmate):String(localized:"Enable microphone",bundle:.checkmate),menu:[ControlBarItem(action:.voiceDisconnect,label:VoiceCoachControls.disconnectTitle)]),
-        ],nil)
-        }
-    }
-
-    @MainActor private static func miniBar(_ learning:LearningPlayer)->ControlBarModel {
-        let back=learning.miniFromLibrary ? String(localized:"Back to Training",bundle:.checkmate):String(localized:"Back to \(learning.localizedTitle(index:learning.lessonIndex))",bundle:.checkmate)
-        var bar=ControlBarModel(statusInCentre:true,leading:[ControlBarItem(action:.backFromMiniGame,label:back)])
-        bar.status = learning.miniKind.solo ? .text(learning.miniStatus):.turn(side:learning.miniTurn,label:learning.miniStatus)
-        bar.trailing=[
-            ControlBarItem(action:.miniUndo,symbol:.undo,label:String(localized:"Undo Turn",bundle:.checkmate),enabled:learning.miniGame?.history.isEmpty == false),
-            ControlBarItem(action:.miniNewGame,symbol:.startOver,label:String(localized:"New game",bundle:.checkmate)),
-        ]
-        return bar
-    }
-
-    @MainActor private static func reviewBar(_ review:ReviewController)->ControlBarModel {
-        var bar=ControlBarModel(status:.text(review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate)))
-        bar.centre=[
-            ControlBarItem(action:.reviewFirst,symbol:.firstPosition,label:String(localized:"First position",bundle:.checkmate)),
-            ControlBarItem(action:.reviewPrevious,symbol:.previous,label:String(localized:"Previous review move",bundle:.checkmate)),
-            ControlBarItem(action:.reviewPlayPause,symbol:review.playing ? .pause:.play,label:review.playing ? String(localized:"Pause review",bundle:.checkmate):String(localized:"Play review",bundle:.checkmate),primary:true),
-            ControlBarItem(action:.reviewNext,symbol:.next,label:String(localized:"Next review move",bundle:.checkmate)),
-            ControlBarItem(action:.reviewLast,symbol:.lastPosition,label:String(localized:"Last position",bundle:.checkmate)),
-        ]
-        if review.branch != nil{bar.trailing=[ControlBarItem(action:.returnToOriginal,label:String(localized:"Return to Original",bundle:.checkmate),prominent:true)]}
-        return bar
     }
 
     /// Whether a training exercise can take a move back now: a movement drill once it has moved, a game while its
@@ -218,26 +183,7 @@ extension ControlBarModel {
         return exercise.task == .game && training.canUndo(exercise)
     }
 
-    @MainActor private static func trainingBar(_ training:TrainingController,session:GameSession)->ControlBarModel {
-        var bar=ControlBarModel(statusInCentre:true)
-        bar.trailingGroups=[[ControlBarItem(action:.trainingLibrary,symbol:.library,label:String(localized:"Training library",bundle:.checkmate))]]
-        guard case .training=session.activity.place,let exercise=training.exercise else{return bar}
-        if exercise.finished {
-            bar.status = .text(TrainingPanel.resultLabel(exercise))
-            if TrainingPanel.canRetry(exercise){bar.trailing.append(ControlBarItem(action:.trainingTryAgain,symbol:.startOver,label:String(localized:"Try Again",bundle:.checkmate)))}
-            bar.trailing.append(ControlBarItem(action:.trainingNextExercise,label:String(localized:"Next Exercise",bundle:.checkmate),prominent:true))
-        } else if !exercise.feedback.isEmpty {
-            // The latest feedback line, which may be long: it sits at the leading edge, where the status truncates.
-            bar.status = .text(exercise.feedback);bar.statusInCentre=false
-        } else {
-            bar.status = .turn(side:exercise.scenario.learner,label:exercise.scenario.learner=="w" ? String(localized:"You are White",bundle:.checkmate):String(localized:"You are Black",bundle:.checkmate))
-        }
-        if !exercise.finished {
-            bar.trailing.append(ControlBarItem(action:.trainingHint,symbol:.hint,label:TrainingPanel.hintTitle(exercise),enabled:!TrainingPanel.hintDisabled(exercise,thinking:training.games.thinking)))
-            if exercise.scenario.drill != nil || exercise.task == .game{bar.trailing.append(ControlBarItem(action:.trainingTakeBack,symbol:.undo,label:String(localized:"Take back a move",bundle:.checkmate),enabled:canTakeBack(training,exercise)))}
-        }
-        return bar
-    }
+
 }
 
 // MARK: Drawing
@@ -369,9 +315,9 @@ struct ControlBarView:View {
     /// The shortcut of the menu item that performs the same action.
     static func shortcut(_ action:ControlBarAction)->String? {
         switch action {
-        case .takeBack,.attemptUndo,.trainingTakeBack,.miniUndo:return "⌘Z"
+        case .takeBack,.attemptUndo,.trainingTakeBack,.miniUndo:return UnifiedVerb.takeBack.shortcutDisplay
         case .hint,.attemptHint,.trainingHint:return "⇧⌘H"
-        case .newGame,.miniNewGame:return "⌘N"
+        case .newGame,.miniNewGame:return UnifiedVerb.newGame.shortcutDisplay
         case .flipBoard:return "⇧⌘F"
         case .playPause,.reviewPlayPause,.demoPlayPause:return "⌥⌘P"
         case .previousStep,.previousLesson,.reviewPrevious,.demoPrevious,.previewPrevious:return "⌘["

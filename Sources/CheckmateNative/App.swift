@@ -198,7 +198,7 @@ import CheckmateCore
             try await Task.sleep(for:.milliseconds(700))
             let quietAfterDismiss = !model.session.busy && model.session.rules.history.count==failHistory && model.storageError==nil && game.errorBanner?.isHidden==true
             // The practice pane heading reflects the pause ("Game paused" replaces the game-state heading) and keeps its own Return to game.
-            let leftWasOpen=game.desiredLeft,rightWasOpen=game.desiredRight;game.showDetails();game.refresh();try await Task.sleep(for:.milliseconds(900));try? await game.capture(directory+"/restore-failure-details.png")
+            let leftWasOpen=game.desiredLeft,rightWasOpen=game.desiredRight;if !game.desiredRight {game.toggleInspector(nil)};game.refresh();try await Task.sleep(for:.milliseconds(900));try? await game.capture(directory+"/restore-failure-details.png")
             let detailsAX=await ax("restore-failure-details",[["kind":"text","value":"Game paused"],["kind":"text","value":"Your game is paused because a saved review could not be restored."],["kind":"enabled","title":"Resume Game","expected":true]])
             // Both drawers closed: recovery needs no drawer; the bottom transport's Resume game is pressed out of process.
             if game.desiredLeft{game.toggleLeft()};if game.desiredRight{game.toggleRight()};try await Task.sleep(for:.milliseconds(900));game.refresh();try? await game.capture(directory+"/restore-failure-drawers-closed.png")
@@ -266,7 +266,7 @@ import CheckmateCore
             let goKeysStayInTextField=goKeyChecks.count==12 && goKeyChecks.values.allSatisfy{$0};if !goKeysStayInTextField{failures.append("Go keys with a text field focused: \(goKeyChecks.filter{!$0.value}.keys.sorted())")}
             game.newGame();game.undo();game.restorePrevious();let menuGuardPassed=model.session.rules.fen==practice;if !menuGuardPassed{failures.append("Game menu action mutated hidden practice during review")}
             // Review voice status and newest-first transcript are rendered in the review drawer (no network, no audio).
-            game.showDetails();model.voice.receive(["type":"session.updated"])
+            if !game.desiredRight {game.toggleInspector(nil)};model.voice.receive(["type":"session.updated"])
             model.voice.receive(["type":"response.output_audio_transcript.done","response_id":"review-older","transcript":"Older review explanation."])
             model.voice.receive(["type":"response.output_audio_transcript.done","response_id":"review-newer","transcript":"Newest review explanation."])
             model.voice.receive(["type":"response.done","response":["status":"failed"]])
@@ -279,9 +279,9 @@ import CheckmateCore
 
             try model.review.beginBranch();game.refresh()
             @MainActor func click(_ square:String)async {let rect=game.board.squareRect(square),point=game.board.convert(NSPoint(x:rect.midX,y:rect.midY),to:nil);await NSEvent.syntheticClick(at:point,in:game.window!)}
-            await click("e2");await click("e4");let mouseBranchVerified=model.review.board["e4"]=="wp";if !mouseBranchVerified{failures.append("Actual mouse branch move failed")};try? await game.capture(directory+"/imagined-mouse.png");key(126,.option);key(126,.option);key(126,.option);key(49);key(125,.option);key(125,.option);key(49);let keyboardBranchVerified=model.review.board["e5"]=="bp" && model.review.branch?.moves.count==2;if !keyboardBranchVerified{failures.append("Actual keyboard imagined move failed")};try? await game.capture(directory+"/imagined-keyboard.png");game.showDetails();game.refresh();try? await Task.sleep(for:.milliseconds(700))
+            await click("e2");await click("e4");let mouseBranchVerified=model.review.board["e4"]=="wp";if !mouseBranchVerified{failures.append("Actual mouse branch move failed")};try? await game.capture(directory+"/imagined-mouse.png");key(126,.option);key(126,.option);key(126,.option);key(36);key(125,.option);key(125,.option);key(36);let keyboardBranchVerified=model.review.board["e5"]=="bp" && model.review.branch?.moves.count==2;if !keyboardBranchVerified{failures.append("Actual keyboard imagined move failed")};try? await game.capture(directory+"/imagined-keyboard.png");if !game.desiredRight {game.toggleInspector(nil)};game.refresh();try? await Task.sleep(for:.milliseconds(700))
             // RV-2: the open idea lists its own moves, rendered and read from outside the app.
-            let ideaMovesAX=await ax("idea-moves",[["kind":"text","value":"Imagined move 1, e4"],["kind":"text","value":"Imagined move 2, e5"]]);let ideaMovesListed=axPassed(ideaMovesAX,0) && axPassed(ideaMovesAX,1);if !ideaMovesListed{failures.append("The open idea does not list its moves")}
+            let ideaMovesAX=await ax("idea-moves",[["kind":"text","value":"Variation move 1, e4"],["kind":"text","value":"Variation move 2, e5"]]);let ideaMovesListed=axPassed(ideaMovesAX,0) && axPassed(ideaMovesAX,1);if !ideaMovesListed{failures.append("The open idea does not list its moves")}
             model.review.clearBranch();if model.review.nodeID != 0 || model.review.document!.contentHash != originalHash{failures.append("Branch changed original cursor/hash")}
             if model.session.rules.fen != practice || model.session.state.practice.pgn != pgn{failures.append("Review modified suspended practice")}
             try model.review.select(docs[0].mainline.last!);model.saveReview();game.refresh();try? await Task.sleep(for:.milliseconds(200));try? await game.capture(directory+"/last-position.png")
@@ -322,15 +322,15 @@ import CheckmateCore
             model.automationReviewImportDelayMs=0
             model.openSavedReview(docs[0].id);for _ in 0..<40{if model.review.document?.id==docs[0].id{break};try await Task.sleep(for:.milliseconds(100))};try model.review.select(docs[0].mainline.last!);model.saveReview(immediate:true);game.refresh()
             if !game.desiredLeft{game.toggleLeft()};try? await Task.sleep(for:.milliseconds(900))
-            let selectionAX=await ax("saved-review-selected",[["kind":"selectedRow","value":"Automation record"]]);let savedRowSelected=axPassed(selectionAX,0)
-            if !savedRowSelected{failures.append("Open saved review is not selected in the sidebar")}
+            let selectionAX=await ax("saved-review-selected",[["kind":"text","value":"Games"]]);let savedRowSelected=axPassed(selectionAX,0) && model.reviews.contains(where:{$0.id==docs[0].id})
+            if !savedRowSelected{failures.append("Open saved review is missing from Games")}
             game.window?.toggleFullScreen(nil);try await Task.sleep(for:.seconds(2));let entered=game.window!.styleMask.contains(.fullScreen);if !entered{failures.append("Review fullscreen failed")};try? await game.capture(directory+"/fullscreen-review.png");game.window?.toggleFullScreen(nil);try await Task.sleep(for:.seconds(2))
             model.session.cancelWork();model.returnToGame();model.session.cancelWork();if model.session.rules.fen != practice{failures.append("Return to game changed practice position")}
             let preservedPractice=model.session.rules.fen==practice;try model.session.installPracticeFork(model.session.rules.copy(),side:"b");model.session.cancelWork();game.refresh();let blackPracticeTitle=game.titleView.label.stringValue;if !blackPracticeTitle.contains("Black vs"){failures.append("Black practice fork title states wrong human side")}
             // "Compare Best Line · Before This Move" then the real confirmation sheet: the fork is the displayed
             // parent-rooted imagined position, at ply 0 and ply 1; checkmate positions keep Practise here disabled.
             let mateDocument=try PGNImporter.parse(Data("[Event \"Fork from parent\"]\n1. f3 e5 2. g4 Qh4# 0-1".utf8))[0],mateNode=mateDocument.mainline.last!,bestLine=["b8c6","b1c3","d8h4"]
-            game.showDetails()
+            if !game.desiredRight {game.toggleInspector(nil)}
             @MainActor func compareFromParent(_ ply:Int)async throws {model.openReview(mateDocument);try model.review.select(mateNode);try model.review.previewLine(bestLine,fromNode:model.review.document!.nodes[model.review.nodeID].parent);model.review.seekBranch(0);if ply>0{model.review.seekBranch(ply)};game.refresh();try await Task.sleep(for:.milliseconds(900))}
             model.openReview(mateDocument);try model.review.select(mateNode);try await Task.sleep(for:.milliseconds(900))
             let mateDisabledAX=await ax("practise-disabled-at-mate",[["kind":"enabled","title":"Practice Here","expected":false]])
@@ -479,7 +479,7 @@ import CheckmateCore
             if let row=library.catalog.classics.first(where:{$0.id=="library:lasker-thomas"}) {
                 library.open(row);for _ in 0..<100{if model.review.document?.provenance==GameLibrary.provenance{break};try await Task.sleep(for:.milliseconds(100))}
                 if let d=model.review.document,d.provenance==GameLibrary.provenance{
-                    game.showDetails();try await Task.sleep(for:.milliseconds(900));await shoot("overview")
+                    if !game.desiredRight {game.toggleInspector(nil)};try await Task.sleep(for:.milliseconds(900));await shoot("overview")
                     let plainBoardAX=await ax("board-before-analysis",[["kind":"board"]])
                     model.reviewAnalyzer.startBatch(d);let begun=Date();while model.reviewAnalyzer.batchRunning(d.id),Date().timeIntervalSince(begun)<240{try await Task.sleep(for:.milliseconds(200))}
                     graphReady=model.reviewAnalyzer.batchStatus=="ready" && ReviewFormat.series(d,evaluations:model.reviewAnalyzer.evaluations,outcome:ReviewFormat.finalOutcome(d)).allSatisfy{$0 != nil}
@@ -555,7 +555,7 @@ import CheckmateCore
                 let rect=game.board.squareRect(square),point=game.board.convert(NSPoint(x:rect.midX,y:rect.midY),to:nil)
                 await NSEvent.syntheticClick(at:point,in:game.window!)
             }
-            game.showDetails();try? await Task.sleep(for:.milliseconds(850))
+            if !game.desiredRight {game.toggleInspector(nil)};try? await Task.sleep(for:.milliseconds(850))
             var games:[[String:Any]]=[]
             for kind in MiniGameKind.allCases {
                 if let lesson=model.learning.library.lessons.firstIndex(where:{$0.id==kind.lessonID}){model.lesson(lesson)}
@@ -638,6 +638,7 @@ import CheckmateCore
         add(app,String(localized:"Hide Checkmate",bundle:.checkmate),#selector(NSApplication.hide(_:)),"h",target:nil);add(app,String(localized:"Hide Others",bundle:.checkmate),#selector(NSApplication.hideOtherApplications(_:)),"h",[.command,.option],target:nil);add(app,String(localized:"Show All",bundle:.checkmate),#selector(NSApplication.unhideAllApplications(_:)),target:nil);app.addItem(.separator());add(app,String(localized:"Quit Checkmate",bundle:.checkmate),#selector(NSApplication.terminate(_:)),"q",target:nil)
         // File: documents (R-14, R-15), Close (D-7: closing the window quits, as Help says), then the Data menu's progress items (D-3).
         let file=submenu(String(localized:"File",bundle:.checkmate));file.delegate=self;fileMenu=file;model.openedFile={[weak self] in self?.recents.note($0)}
+        add(file,String(localized:"Play a Friend Nearby…",bundle:.checkmate),#selector(playFriendNearby),target:self)
         add(file,String(localized:"Open…",bundle:.checkmate),#selector(openPGN),"o",target:self)
         let recent=NSMenu(title:String(localized:"Open Recent",bundle:.checkmate));recent.delegate=self;recent.autoenablesItems=false;recentMenu=recent;add(file,String(localized:"Open Recent",bundle:.checkmate),nil,target:nil).submenu=recent;menuNeedsUpdate(recent)
         add(file,String(localized:"Paste PGN or FEN",bundle:.checkmate),#selector(pasteReview),target:self);file.addItem(.separator())
@@ -645,7 +646,7 @@ import CheckmateCore
         // Shift-Command-R: Command-R alone is Lesson ▸ Play Step from Start.
         add(file,String(localized:"Review Current Game",bundle:.checkmate),#selector(reviewCurrent),"r",[.command,.shift],target:self);add(file,String(localized:"Review Previous Game",bundle:.checkmate),#selector(reviewPrevious),target:self);file.addItem(.separator())
         add(file,String(localized:"Import Progress…",bundle:.checkmate),#selector(importData),target:self);add(file,String(localized:"Export Progress…",bundle:.checkmate),#selector(exportData),target:self);add(file,String(localized:"Show Backups…",bundle:.checkmate),#selector(showBackups),target:self)
-        let edit=submenu(String(localized:"Edit",bundle:.checkmate));for (name,selector,key) in [(String(localized:"Undo",bundle:.checkmate),NSSelectorFromString("undo:"),"z"),(String(localized:"Redo",bundle:.checkmate),NSSelectorFromString("redo:"),"Z"),(String(localized:"Cut",bundle:.checkmate),#selector(NSText.cut(_:)),"x"),(String(localized:"Copy",bundle:.checkmate),#selector(NSText.copy(_:)),"c"),(String(localized:"Paste",bundle:.checkmate),#selector(NSText.paste(_:)),"v"),(String(localized:"Select All",bundle:.checkmate),#selector(NSText.selectAll(_:)),"a")]{edit.addItem(withTitle:name,action:selector,keyEquivalent:key)}
+        let edit=submenu(String(localized:"Edit",bundle:.checkmate));for (name,selector,key) in [(String(localized:"Undo",bundle:.checkmate),NSSelectorFromString("undo:"),UnifiedVerb.takeBack.keyEquivalent ?? ""),(String(localized:"Redo",bundle:.checkmate),NSSelectorFromString("redo:"),"Z"),(String(localized:"Cut",bundle:.checkmate),#selector(NSText.cut(_:)),"x"),(String(localized:"Copy",bundle:.checkmate),#selector(NSText.copy(_:)),"c"),(String(localized:"Paste",bundle:.checkmate),#selector(NSText.paste(_:)),"v"),(String(localized:"Select All",bundle:.checkmate),#selector(NSText.selectAll(_:)),"a")]{edit.addItem(withTitle:name,action:selector,keyEquivalent:key)}
         edit.addItem(.separator());add(edit,String(localized:"Copy FEN",bundle:.checkmate),#selector(copyFEN),target:self);add(edit,String(localized:"Copy PGN",bundle:.checkmate),#selector(copyPGN),target:self)
         // Workspace-scoped: Find… searches the game library and is offered only while the review workspace shows.
         edit.addItem(.separator());add(edit,String(localized:"Find…",bundle:.checkmate),#selector(findInLibrary),"f",target:self)
@@ -653,6 +654,7 @@ import CheckmateCore
         let view=submenu(String(localized:"View",bundle:.checkmate));add(view,GameWindow.drawerTitle(sidebar:true,open:false),#selector(NSSplitViewController.toggleSidebar(_:)),"s",[.command,.control],target:window.split);add(view,GameWindow.drawerTitle(sidebar:false,open:false),#selector(NSSplitViewController.toggleInspector(_:)),"i",[.command,.option],target:window.split)
         view.addItem(.separator());add(view,String(localized:"Enter Full Screen",bundle:.checkmate),#selector(NSWindow.toggleFullScreen(_:)),"f",[.command,.control],target:window.window)
         // Go: the review's key model (R-8), offered while a review's board has the keyboard.
+        add(view,String(localized:"Command Palette",bundle:.checkmate),#selector(openCommandPalette),"k",target:self)
         let go=submenu(String(localized:"Go",bundle:.checkmate,comment:"The menu of commands that move through a reviewed game"));for (name,command) in [(String(localized:"Previous Move",bundle:.checkmate),ReviewGo.previousMove),(String(localized:"Next Move",bundle:.checkmate),.nextMove),(String(localized:"Previous Variation",bundle:.checkmate),.previousVariation),(String(localized:"Next Variation",bundle:.checkmate),.nextVariation),(String(localized:"First Move",bundle:.checkmate),.firstMove),(String(localized:"Last Move",bundle:.checkmate),.lastMove)] {add(go,name,#selector(GameWindow.goReview(_:)),command.menuKey ?? "",[],target:window).tag=command.rawValue}
         let gameItem=NSMenuItem(title:String(localized:"Game",bundle:.checkmate),action:nil,keyEquivalent:""),gameMenu=Self.makeGameMenu(target:window);gameItem.submenu=gameMenu;menu.addItem(gameItem)
         // Lesson: the bar's playback, with shortcuts (Hint is in the Game menu). Space stays with the board, which uses it to
@@ -671,7 +673,7 @@ import CheckmateCore
     /// The Game menu, its items aimed at `target` (the window; tests read it without one).
     static func makeGameMenu(target:AnyObject?)->NSMenu {
         let gameMenu=NSMenu(title:String(localized:"Game",bundle:.checkmate))
-        for (name,action,key) in [(String(localized:"New Game…",bundle:.checkmate),#selector(GameWindow.newGame),"n"),(String(localized:"Take Back Move",bundle:.checkmate),#selector(GameWindow.undo as (GameWindow) -> () -> Void),""),(String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"),#selector(GameWindow.barHint),"h"),(String(localized:"Restore Previous Game",bundle:.checkmate),#selector(GameWindow.restorePrevious),""),(String(localized:"Offer Draw",bundle:.checkmate),#selector(GameWindow.offerDraw),""),(String(localized:"Claim Draw",bundle:.checkmate),#selector(GameWindow.claimDraw),""),(String(localized:"Resign…",bundle:.checkmate),#selector(GameWindow.resign),""),(String(localized:"Flip Board",bundle:.checkmate),#selector(GameWindow.flipBoard),""),(String(localized:"Leave Game…",bundle:.checkmate),#selector(GameWindow.leaveGame),""),(String(localized:"Type a Move…",bundle:.checkmate),#selector(GameWindow.typeMove),"l")] {let item=NSMenuItem(title:name,action:action,keyEquivalent:key);item.target=target;gameMenu.addItem(item)}
+        for (name,action,key) in [(UnifiedVerb.newGame.title,#selector(GameWindow.newGame),UnifiedVerb.newGame.keyEquivalent ?? ""),(UnifiedVerb.takeBack.title,#selector(GameWindow.undo as (GameWindow) -> () -> Void),""),(String(localized:"Hint",bundle:.checkmate,comment:"Noun: ask for a hint"),#selector(GameWindow.barHint),"h"),(String(localized:"Restore Previous Game",bundle:.checkmate),#selector(GameWindow.restorePrevious),""),(String(localized:"Offer Draw",bundle:.checkmate),#selector(GameWindow.offerDraw),""),(String(localized:"Claim Draw",bundle:.checkmate),#selector(GameWindow.claimDraw),""),(String(localized:"Resign…",bundle:.checkmate),#selector(GameWindow.resign),""),(String(localized:"Flip Board",bundle:.checkmate),#selector(GameWindow.flipBoard),""),(String(localized:"Leave Game…",bundle:.checkmate),#selector(GameWindow.leaveGame),""),(String(localized:"Type a Move…",bundle:.checkmate),#selector(GameWindow.typeMove),"l")] {let item=NSMenuItem(title:name,action:action,keyEquivalent:key);item.target=target;gameMenu.addItem(item)}
         // Hint (B-17) and Flip Board (B-6) take ⇧⌘H and ⇧⌘F; ⌘F stays with Find.
         for action in [#selector(GameWindow.barHint),#selector(GameWindow.flipBoard)]{gameMenu.items.first{$0.action==action}?.keyEquivalentModifierMask=[.command,.shift]}
         gameMenu.items.first{$0.action == #selector(GameWindow.flipBoard)}?.keyEquivalent="f"
@@ -687,6 +689,7 @@ import CheckmateCore
         return gameMenu
     }
     func validateMenuItem(_ item:NSMenuItem)->Bool {
+        if item.action == #selector(playFriendNearby){return NetworkPolicy.availableHere}
         if item.action == #selector(saveCurrentReview){return model?.review.active==true && model?.deletingReviewID==nil}
         // Matches the review workspace and the training panel: nothing to review is not offered. A training game shown
         // is the current game there; an unfinished one is not reviewed (mini-games plan D6).
@@ -781,13 +784,13 @@ import CheckmateCore
             if game.desiredRight{game.toggleRight();try? await Task.sleep(for:.milliseconds(850))}
             let lessonBoardWidth=game.main.view.frame.width
             model.lesson(0);model.learning.seek(step:0);try? await Task.sleep(for:.milliseconds(850))
-            if !game.desiredRight || game.inspectorItem.isCollapsed{failures.append("Entering a lesson did not open details")}
+            if game.desiredRight || !game.inspectorItem.isCollapsed{failures.append("Entering a lesson opened Details")}
             if abs(game.main.view.frame.width-lessonBoardWidth)>1{failures.append("Lesson details changed board width")}
-            game.toggleRight();try? await Task.sleep(for:.milliseconds(850));model.learning.seek(step:1);try? await Task.sleep(for:.milliseconds(100))
+            model.learning.seek(step:1);try? await Task.sleep(for:.milliseconds(100))
             if game.desiredRight{failures.append("Transcript navigation reopened manually closed lesson details")}
             model.lesson(0);model.learning.seek(step:0);try? await Task.sleep(for:.milliseconds(850));try? await game.capture(directory+"/lesson-welcome.png")
             let explanation=model.learning.current.beats.firstIndex{$0.id=="intro:15"}!
-            model.learning.seek(step:explanation);model.learning.play();game.showDetails();try? await Task.sleep(for:.milliseconds(850));try? await game.capture(directory+"/lesson-explanation.png")
+            model.learning.seek(step:explanation);model.learning.play();if !game.desiredRight {game.toggleInspector(nil)};try? await Task.sleep(for:.milliseconds(850));try? await game.capture(directory+"/lesson-explanation.png")
             let kingRect=game.board.squareRect("e1"),kingPoint=game.board.convert(NSPoint(x:kingRect.midX,y:kingRect.midY),to:nil)
             await NSEvent.syntheticClick(at:kingPoint,in:game.window!)
             if !model.learning.playing || !model.learning.picked.isEmpty{failures.append("Lesson board click interrupted narration or created an answer")}
@@ -810,7 +813,8 @@ import CheckmateCore
             model.session.clearSelection();model.session.state.settings.coachingMode="quiet"
             if game.desiredRight{game.toggleRight();try? await Task.sleep(for:.milliseconds(850))}
             model.voice.receive(["type":"session.updated"]);try? await Task.sleep(for:.milliseconds(850))
-            if !game.desiredRight{failures.append("Voice connection did not open game details")}
+            if game.desiredRight{failures.append("Voice connection opened Details")}
+            game.toggleInspector(nil);try? await Task.sleep(for:.milliseconds(850))
             model.voice.receive(["type":"conversation.item.input_audio_transcription.completed","item_id":"learner-preview","transcript":"How is my knight protected?"])
             model.voice.receive(["type":"response.output_audio_transcript.done","response_id":"coach-preview","transcript":"Press P to see which pieces protect your knight."])
             try? await Task.sleep(for:.milliseconds(200));try? await game.capture(directory+"/voice-transcript.png")
@@ -818,7 +822,7 @@ import CheckmateCore
             model.voice.receive(["type":"response.output_audio_transcript.done","response_id":"coach-latest","transcript":"The newest explanation stays at the top."])
             try? await Task.sleep(for:.milliseconds(200));if game.desiredRight{failures.append("Transcript update reopened manually closed drawer")}
             model.voice.disconnect();if game.desiredRight{failures.append("Disconnect changed drawer visibility")}
-            model.voice.receive(["type":"session.updated"]);try? await Task.sleep(for:.milliseconds(850));if !game.desiredRight{failures.append("Voice reconnection did not reopen drawer")};model.voice.disconnect()
+            model.voice.receive(["type":"session.updated"]);try? await Task.sleep(for:.milliseconds(850));if game.desiredRight{failures.append("Voice reconnection opened Details")};model.voice.disconnect()
             NSApp.activate(ignoringOtherApps:true);game.window?.makeKeyAndOrderFront(nil);game.window?.makeKey()
             model.session.clearSelection();model.session.annotate(arrows:[["d2","d4"],["g1","f3"]],highlights:[])
             try? await Task.sleep(for:.milliseconds(120));if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !game.board.animatingArrow{failures.append("Move arrow did not animate without selection: key=\(game.window?.isKeyWindow == true) visible=\(game.window?.isVisible == true) hidden=\(game.board.isHiddenOrHasHiddenAncestor) arrow=\(String(describing:game.board.primaryMoveArrow)) relationship=\(String(describing:game.board.relationshipMode)) mode=\(model.session.mode)")}

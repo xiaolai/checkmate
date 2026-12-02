@@ -174,19 +174,22 @@ try:
 
     # D8 in Review: the spectator leaves the game's page for a library game; the review panes hide engine output while
     # it watches, and the game carries on meanwhile.
-    watcher.click("Review game")
-    wait(lambda: watcher.shows("library-search"), "the spectator did not reach the game library")
-    if re.search(r"^AXPopUpButton: Show", watcher.listing(), re.M):
-        watcher.run("pointer-helper", "select-popup", "library-scope", "Classics")
-    else:
-        watcher.click("Classics")
-    row = "library-row-library:lasker-thomas"
-    wait(lambda: watcher.shows(row), "the Classics segment did not list the King Hunt")
+    if not watcher.shows("sidebar-games"):
+        watcher.click("Sidebar")
+        wait(lambda: watcher.shows("sidebar-games"), "the spectator did not open the sidebar")
+    watcher.click("sidebar-games")
+    wait(lambda: watcher.shows("games-view"), "the spectator did not reach the games list")
+    watcher.type_into("games-search-field", "Lasker")
+    row = "games-entry-library:lasker-thomas"
+    wait(lambda: watcher.shows(row), "the games list did not list the King Hunt")
     watcher.click(row)
-    wait(lambda: watcher.shows("AXButton: Save Review"), "a library row did not open in Review")
+    wait(lambda: watcher.shows("bar-reviewNext"), "a library row did not open in Review")
+    if not watcher.shows("review-document-actions"):
+        watcher.click("Details")
+    wait(lambda: watcher.shows("AXButton: Save Review"), "a library row did not open a draft review")
     wait(lambda: watcher.shows(ANALYSIS_HIDDEN), "Review showed engine output during the network game")
     watcher.capture("review-during-game")
-    watcher.click("Play on Network")
+    watcher.menu("File", "Play a Friend Nearby…")
     wait(lambda: watcher.shows("network-status") and watcher.label("f3").startswith("f3, White, knight"), "the spectator did not return to the game")
     step("review hid analysis during the game")
 
@@ -208,7 +211,10 @@ try:
 
     for instance in (guest, host):
         instance.click("network-review")
-        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not open the game in Review")
+        wait(lambda instance=instance: instance.shows("bar-reviewNext"), f"{instance.name} did not open the game in Review")
+        if not instance.shows("review-document-actions"):
+            instance.click("Details")
+        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not show Review details")
         instance.capture("review")
     step("reviewed")
     for instance in instances:

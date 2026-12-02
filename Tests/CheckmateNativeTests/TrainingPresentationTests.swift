@@ -89,7 +89,7 @@ import CheckmateCore
     /// window's square layout by pinning itself to zero size.
     func testTheLibraryFillsTheBoardAreaWithTrainingOnOrOff()throws {
         for enabled in [false,true] {
-            if enabled{setenv("CHECKMATE_TRAINING_ENABLED","1",1)}else{unsetenv("CHECKMATE_TRAINING_ENABLED")}
+            setenv("CHECKMATE_TRAINING_ENABLED",enabled ? "1":"0",1)
             let (model,game)=try window();defer{game.window?.delegate=nil;model.shutdown()}
             game.window?.contentView?.layoutSubtreeIfNeeded()
             let board=game.board.frame,library=game.trainingLibraryView.frame

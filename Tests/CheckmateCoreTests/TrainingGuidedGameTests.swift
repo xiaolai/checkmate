@@ -100,8 +100,8 @@ import CheckmateCore
     }
     func testBeginnerEntriesAreNotOfferedWithoutThePreview()throws {
         let (_,player,controller)=try TrainingEndgameTests.fixture([guided(NetworkStart.standard)],defender:ScriptedDefender());defer{player.shutdown()}
-        unsetenv("CHECKMATE_TRAINING_B")
-        XCTAssertThrowsError(try controller.prepare(entry:"guided-games"),"Increment B stays off until its preview is enabled")
+        setenv("CHECKMATE_TRAINING_B","0",1)
+        XCTAssertThrowsError(try controller.prepare(entry:"guided-games"),"Increment B can be explicitly disabled")
     }
     func testADrawnStartIsRejected()throws {
         let definition=try XCTUnwrap(TrainingCatalog.bundled().entry("guided-games"))

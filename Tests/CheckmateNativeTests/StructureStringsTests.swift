@@ -90,6 +90,11 @@ import CheckmateTestSupport
         let older:[String:SettingsCategory]=["Chessboard":.board,"Sound":.sound,"Lessons":.lessons,"Practice":.practice,"Voice Coach":.voice,"Connections":.connections,"Usage":.usage,"About":.about]
         for (title,category) in older {XCTAssertEqual(SettingsCategory(stored:title),category,"a save from before identifiers stored \(title)")}
         XCTAssertEqual(SettingsCategory(stored:"Something else"),.board)
+        XCTAssertEqual(SettingsCategory.sidebar,[.board,.sound,.lessons,.practice,.voice,.advanced,.about])
+        for stored in ["connections","Connections","usage","Usage","advanced"] {
+            XCTAssertEqual(SettingsCategory(stored:stored).sidebarCategory,.advanced,stored)
+        }
+        for pane in SettingsCategory.sidebar {XCTAssertEqual(pane.sidebarCategory,pane)}
     }
     func testDrawersAndProgressUseTheirOwnMetrics() {
         XCTAssertEqual(Metrics.drawerAnimation,0.3,accuracy:0.0001)

@@ -36,6 +36,7 @@ import CheckmateCore
         XCTAssertEqual(try practiceBytes(session),practice,"the practice game is untouched");XCTAssertEqual(session.rules.pgn,practicePGN)
     }
     func testThePreludeAndAnEndedGameAreRecordedAsPlayed()async throws {
+        setenv("CHECKMATE_POSITION_GAMES","0",1);defer{unsetenv("CHECKMATE_POSITION_GAMES")}
         // White's context move is part of the record; the learner then plays Black. An ended game has no result.
         let start="6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 7"
         let scenario=TrainingScenario(id:"guided-prelude",entry:"guided-games",variant:"short-start",tier:1,cluster:"guided-prelude",learner:"b",prompt:"Play.",explanation:"Habits.",hints:["Develop."],fen:start,prelude:["h2h3"],review:TrainingReview(author:"test",reviewer:nil,validatorVersion:TrainingValidationService.validatorVersion),check:.guidedGame,workflow:"guided-game")

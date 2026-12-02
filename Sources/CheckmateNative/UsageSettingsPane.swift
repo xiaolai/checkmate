@@ -8,7 +8,7 @@ struct UsageSettingsPane:View {
     @ObservedObject var controller:LessonLanguageController
     @State private var range=UsageTimeRange.today
     @State private var error:String?
-    private func title(_ activity:UsageActivity)->String {switch activity{case .translation:return String(localized:"Lesson translation",bundle:.checkmate);case .lessonRecording:return String(localized:"Lesson recording",bundle:.checkmate);case .voiceCoach:return String(localized:"Voice coach",bundle:.checkmate);case .inputTranscription:return String(localized:"Input transcription",bundle:.checkmate)}}
+    private func title(_ activity:UsageActivity)->String {switch activity{case .translation:return String(localized:"Lesson translation",bundle:.checkmate);case .lessonRecording:return String(localized:"Lesson recording",bundle:.checkmate);case .voiceCoach:return String(localized:"Voice coach",bundle:.checkmate);case .inputTranscription:return String(localized:"Spoken input",bundle:.checkmate)}}
     private func count(_ value:Int64?)->String{value.map(UsageFormat.number) ?? String(localized:"Unknown",bundle:.checkmate)}
     var body:some View {
         // One read of the range, newest first; each activity's group keeps that order.

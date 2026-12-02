@@ -42,8 +42,8 @@ struct ReviewDetailContent:View {
             ReviewMoveSection(review:review,model:model,analyzer:analyzer,document:d)
             ReviewPositionPanel(review:review,model:model,analyzer:analyzer,document:d)
             if !review.authoredBranches.isEmpty{DisclosureGroup(ReviewFormat.ideaListTitle(count:review.authoredBranches.count)){VStack(alignment:.leading,spacing:Metrics.tightGap){ForEach(review.authoredBranches,id:\.id){branch in let label=ReviewFormat.ideaLabel(d,branch);HStack{
-                Button(label){do{try review.openSavedBranch(branch.id)}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This imagined line could not be opened.",bundle:.checkmate))}}.buttonStyle(.link)
-                Spacer();Button("Delete",role:.destructive){do{try review.deleteBranch(branch.id);model.saveReview()}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This imagined line could not be deleted.",bundle:.checkmate))}}.controlSize(.small).accessibilityLabel("Delete imagined line: \(label)")}}}.padding(.top,Metrics.tightGap)}}
+                Button(label){do{try review.openSavedBranch(branch.id)}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This variation could not be opened.",bundle:.checkmate))}}.buttonStyle(.link)
+                Spacer();Button("Delete",role:.destructive){do{try review.deleteBranch(branch.id);model.saveReview()}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This variation could not be deleted.",bundle:.checkmate))}}.controlSize(.small).accessibilityLabel("Delete variation: \(label)")}}}.padding(.top,Metrics.tightGap)}}
             ReviewVoiceSection(voice:voice,connect:{[weak model] in model?.connectVoice()})
             // The review control bar has no way back to the game, and the workspace hides it.
             Button("Return to Game"){model.returnToGame()}.buttonStyle(.bordered)
@@ -82,20 +82,22 @@ struct OpponentSettingsContent:View {
                             .labelsHidden().frame(maxWidth:.infinity)
                     }
                 }
-                if displayedMode=="elo",let engine=session.engine as? NativeEngine{
-                    EngineEloControl(engine:engine,value:session.binding(\.opponentElo,also:{$0.opponentPreset="custom"})).gridCellColumns(2)
+                if displayedMode=="elo",session.fairness.engineHelpAllowed,let engine=session.engine as? NativeEngine{
+                    DisclosureGroup("Advanced"){
+                        EngineEloControl(engine:engine,fairness:session.fairness,value:session.binding(\.opponentElo,also:{$0.opponentPreset="custom"}))
+                    }.help("Engine Elo estimates playing strength. Tournament ratings measure results against other players.").gridCellColumns(2)
                 }
             }
         }
-        if displayedPreset=="custom",displayedMode=="elo"{Text("An engine estimate, not a tournament rating.").font(.caption).foregroundStyle(.secondary)}
-        if displayedPreset=="first_steps" || (displayedPreset=="custom" && displayedMode=="beginner"){Text("First steps gives more opportunities to practice. You can always use hints or take back a move.").font(.caption).foregroundStyle(.secondary)}
+        if displayedPreset=="first_steps" || (displayedPreset=="custom" && displayedMode=="beginner"){Text("First Steps gives you more chances to practice. Use Hint or Take Back when you need another look.").font(.caption).foregroundStyle(.secondary)}
     }}
 }
 struct EngineEloControl:View {
     @ObservedObject var engine:NativeEngine
+    let fairness:FairnessPolicy
     @Binding var value:Int
     @State private var unavailable=false
-    var body:some View {Group{if let range=engine.capabilities.eloRange{let shown=min(max(value,range.lowerBound),range.upperBound);Stepper("Engine estimate: \(shown)",value:Binding(get:{shown},set:{value=$0}),in:range,step:50)}else{Text(unavailable ? String(localized:"This engine does not provide an Elo setting. Use Stockfish skill instead.",bundle:.checkmate):String(localized:"Checking engine strength settings…",bundle:.checkmate)).foregroundStyle(.secondary)}}.task{do{try await engine.prepare();unavailable=engine.capabilities.eloRange==nil}catch{unavailable=true}}}
+    var body:some View {Group{if let range=engine.capabilities.eloRange{let shown=min(max(value,range.lowerBound),range.upperBound);Stepper("Engine estimate: \(shown)",value:Binding(get:{shown},set:{value=$0}),in:range,step:50)}else{Text(unavailable ? String(localized:"This engine does not provide an Elo setting. Use Stockfish skill instead.",bundle:.checkmate):String(localized:"Checking engine strength settings…",bundle:.checkmate)).foregroundStyle(.secondary)}}.task{guard fairness.engineHelpAllowed else{return};do{try await engine.prepare();unavailable=engine.capabilities.eloRange==nil}catch{unavailable=true}}}
 }
 
 struct ReviewPracticeSheet:View {
@@ -132,7 +134,7 @@ struct IdeaMoves:View {
                 // The spoken label keeps the move's place in the line; the SAN is the text after the move number.
                 let san=move.split(separator:" ",maxSplits:1).last.map(String.init) ?? move
                 Button(move){review.seekBranch(index+1)}.buttonStyle(.plain).foregroundStyle(index+1==review.branchPly ? .primary:.secondary)
-                    .accessibilityLabel("Imagined move \(index+1), \(san)")
+                    .accessibilityLabel("Variation move \(index+1), \(san)")
             }
         }
     }

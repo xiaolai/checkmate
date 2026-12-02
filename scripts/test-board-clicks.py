@@ -235,20 +235,22 @@ def sketch_marks():
 
 
 def glass_control_bar():
-    """D-35: the control bar's Liquid Glass buttons take real clicks: a text button, a prominent one, an icon button,
-    and a menu button with its item."""
-    pointer("click", "bar-tryMove")
-    wait(lambda: "bar-returnToGame" in listing(), "A click on the Try a Move glass button did not open the preview")
-    pointer("click", "bar-returnToGame")
-    wait(lambda: "bar-returnToGame" not in listing() and "bar-tryMove" in listing(), "A click on the prominent Return to Game glass button did not close the preview")
+    """D-35: the control bar's Liquid Glass buttons take real clicks: text buttons, icon buttons,
+    and Game menu Flip Board."""
+    pointer("click", "bar-newGame")
+    wait(lambda: "play-sheet-view" in listing(), "A click on the New Game glass button did not open the Play sheet")
+    pointer("click", "play-sheet-cancel")
+    wait(lambda: "play-sheet-view" not in listing() and "bar-newGame" in listing(), "Cancelling the Play sheet did not return to the practice bar")
     play_e4()
+    pointer("click", "bar-historyPrevious")
+    wait(lambda: label("e4").startswith("e4, White, pawn") and not label("e5").startswith("e5, Black"), "A click on the Previous Position glass button did not step back in history")
+    pointer("click", "bar-historyNext")
+    wait(lambda: label("e5").startswith("e5, Black"), "A click on the Next Position glass button did not step forward to the live move")
     pointer("click", "bar-takeBack")
-    wait(lambda: label("e2").startswith("e2, White, pawn") and not label("e4").startswith("e4, White, pawn"), "A click on the Take back glass button did not take the move back")
+    wait(lambda: label("e2").startswith("e2, White, pawn") and not label("e4").startswith("e4, White, pawn"), "A click on the Take Back glass button did not take the move back")
     assert frame("square-frame", "e1")[1] > frame("square-frame", "e8")[1], "fixture: White plays from the bottom"
-    pointer("click", "bar-more")
-    wait(lambda: pointer("menu-open", "Flip Board") == "true", "A click on the More glass button did not open its menu")
-    pointer("choose-menu-item", "Flip Board")
-    wait(lambda: frame("square-frame", "e1")[1] < frame("square-frame", "e8")[1], "Flip Board from the More menu did not turn the board over")
+    pointer("menu", "Game", "Flip Board")
+    wait(lambda: frame("square-frame", "e1")[1] < frame("square-frame", "e8")[1], "Flip Board from the Game menu did not turn the board over")
 
 
 scenarios = [drift_across_edge, first_click_on_inactive_window, inspection_does_not_block_moves, rank8_clickable_under_banner, sketch_marks, glass_control_bar]

@@ -67,7 +67,10 @@ try:
     step("guest resigned")
     for instance in instances:
         instance.click("network-review")
-        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not open the game in Review")
+        wait(lambda instance=instance: instance.shows("bar-reviewNext"), f"{instance.name} did not open the game in Review")
+        if not instance.shows("review-document-actions"):
+            instance.click("Details")
+        wait(lambda instance=instance: instance.shows("review-document-actions"), f"{instance.name} did not show Review details")
         instance.capture("review")
     step("reviewed")
     results["passed"] = True

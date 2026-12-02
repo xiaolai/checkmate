@@ -71,6 +71,11 @@ public final class ChessRules {
         guard Self.validUCI(uci) else{throw CheckmateError.invalid("INVALID_MOVE")}
         return try move(String(uci.prefix(2)),String(uci.dropFirst(2).prefix(2)),uci.count==5 ? String(uci.suffix(1)):"q")
     }
+    @discardableResult public func move(san:String) throws -> MoveRecord {
+        let trimmed=san.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !trimmed.isEmpty else{throw CheckmateError.invalid("INVALID_MOVE")}
+        return try decoded("game.move(\(literal(trimmed)))",MoveRecord.self)
+    }
     /// PGN of this game whose Result names an automatic terminal outcome; otherwise *.
     /// chess.js always writes its Result header (default *), so a finished game needs it set explicitly.
     public func recordPGN(result override:String?=nil)throws -> String {

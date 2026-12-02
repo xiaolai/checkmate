@@ -82,3 +82,17 @@ public struct GameLibrary:Sendable,Equatable {
     }
     public func event(_ id:String?)->LibraryEvent? {id.flatMap{id in events.first{$0.id==id}}}
 }
+
+extension GameLibrary {
+    /// The library's games as rows of the Games view, in library order, each with its event's title.
+    public var summaries:[GameListingSummary] {
+        let titles=Dictionary(events.map {($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
+        return games.map {GameListingSummary(library:$0,eventTitle:$0.event.flatMap {titles[$0]})}
+    }
+}
+
+extension GameListingSummary {
+    public init(library game:LibraryGame,eventTitle:String?=nil) {
+        self.init(source:.library(game.id),title:game.title,result:game.result,white:game.white,black:game.black,event:eventTitle,date:game.date)
+    }
+}

@@ -34,6 +34,23 @@ import CheckmateCore
     }
     private func waitForMiniReply(_ model:NativeModel,plies:Int=2)async throws {for _ in 0..<60 where model.learning.miniGame?.history.count != plies{try await Task.sleep(for:.milliseconds(50))}}
 
+    func testPlacesSuspendTheBoardAndDestinationCommandsLeaveThePage()throws {
+        let model=try NativeModel();defer{model.shutdown()}
+        let fen=model.session.rules.fen
+        for place in AppPlace.allCases {
+            model.selectPlace(place)
+            XCTAssertEqual(model.placePage,place)
+            XCTAssertTrue(model.session.reviewSuspended)
+            XCTAssertEqual(model.session.rules.fen,fen)
+        }
+        model.palette.onOpenLesson?(0)
+        XCTAssertNil(model.placePage)
+        XCTAssertEqual(model.session.activity.place,.lesson(index:0))
+        model.palette.onOpenPlay?()
+        XCTAssertEqual(model.shellSheet,.play)
+        XCTAssertEqual(model.session.activity.place,.lesson(index:0))
+    }
+
     /// PL-1: every way out of a review stops its whole-game analysis, so a practice reply never waits behind it.
     func testEveryExitFromAReviewStopsItsWholeGameAnalysis()throws {
         let model=try NativeModel();defer{model.shutdown()}

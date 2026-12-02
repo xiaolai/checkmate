@@ -128,9 +128,24 @@ def drill_route(drill):
     raise AssertionError("fixture: the drill has no route")
 
 
+def go_to_training_library():
+    if "training-entry-reach-target" in listing():
+        return
+    if "training-back" in listing():
+        pointer("click", "training-back")
+    else:
+        if "sidebar-course" not in listing():
+            pointer("click", "Sidebar")
+            wait(lambda: "sidebar-course" in listing(), "The sidebar did not open")
+        pointer("click", "sidebar-course")
+        wait(lambda: "course-path-view" in listing() and "Training" in listing(), "Course view did not show Training")
+        pointer("click", "Training")
+    wait(lambda: "training-entry-reach-target" in listing(), "The training library did not open")
+
+
 def open_entry(title, identifier):
     if "training-entry-" + identifier not in listing():
-        pointer("click", "Training library")
+        go_to_training_library()
     wait(lambda: "training-entry-" + identifier in listing(), "The training library did not show " + title)
     pointer("click", "training-entry-" + identifier)
 
@@ -139,11 +154,7 @@ try:
     process = app_driver.launch(command, environment)
     wait(lambda: "Chessboard" in listing(), "Board did not appear")
     time.sleep(1)
-    if "AXStaticText: The Pawn" not in listing():
-        pointer("click", "Sidebar")
-    wait(lambda: "AXStaticText: The Pawn" in listing(), "The sidebar did not open")
-    pointer("click", "Training")
-    wait(lambda: "training-entry-reach-target" in listing(), "Clicking Training did not open the library")
+    go_to_training_library()
     pilot = all("training-entry-" + entry in listing() for entry in ("reach-target", "find-attackers", "mate-in-one", "pawn-duel"))
     assert pilot, "The library did not list the four pilot entries"
 
@@ -177,6 +188,9 @@ try:
     # Find the Attackers: clicks select without grading, a second click deselects, Submit grades the answer.
     open_entry("Find the Attackers", "find-attackers")
     wait(lambda: active() is not None and active()["entry"] == "find-attackers", "Find the Attackers did not start")
+    if "training-none" not in listing():
+        pointer("click", "Details")
+        wait(lambda: "training-none" in listing(), "Find the Attackers details did not open")
     scenario = active()["scenario"]
     diagram, target = scenario["diagram"], scenario["target"]
     answer = sorted(s for s, p in diagram.items() if s != target and p[0] == scenario["learner"] and target in attacks(s, diagram))
@@ -205,6 +219,9 @@ try:
     # Mate in One: Hint marks recorded help; the mating move is dragged.
     open_entry("Mate in One", "mate-in-one")
     wait(lambda: active() is not None and active()["entry"] == "mate-in-one", "Mate in One did not start")
+    if "training-hint-button" not in listing():
+        pointer("click", "Details")
+        wait(lambda: "training-hint-button" in listing(), "Mate in One details did not open")
     mate = active()["scenario"]["expected"]["moves"][0]
     pointer("click", "training-hint-button")
     wait(lambda: "training-hint" in listing(), "Hint did not show a hint")
@@ -260,16 +277,16 @@ try:
     wait(lambda: label("b6").startswith("b6, Black, pawn"), "A clicked move as Black did not land")
     wait(lambda: len(duel().get("history", [])) == 3, "The computer did not reply to the move as Black")
     side_picker = True
-    pointer("click", "Back to Training")
-    wait(lambda: "training-entry-pawn-duel" in listing(), "Back to training did not return to the library")
+    go_to_training_library()
+    wait(lambda: "training-entry-pawn-duel" in listing(), "Returning from Pawn Duel did not reach the library")
     legacy_from_library = True
 
     # The hinted mate is suggested for another try; following the suggestion replays that board as practice.
     wait(lambda: "training-suggestion-mate-in-one" in listing(), "The hinted board was not suggested")
     pointer("click", "training-suggestion-mate-in-one")
     wait(lambda: active() is not None and active()["entry"] == "mate-in-one" and active().get("retry") is True, "The suggestion did not start its board as practice")
-    pointer("click", "Training library")
-    wait(lambda: "training-entry-reach-target" in listing(), "The transport did not return to the library")
+    go_to_training_library()
+    wait(lambda: "training-entry-reach-target" in listing(), "Returning to the library did not reach the library")
     suggestion_practised = True
 
     # Quit in the middle of an exercise and relaunch: Continue resumes the same board from the saved attempt.
@@ -288,10 +305,7 @@ try:
     process = app_driver.launch(command, environment)
     wait(lambda: "Chessboard" in listing(), "Board did not appear after relaunch")
     time.sleep(1)
-    if "AXStaticText: The Pawn" not in listing():
-        pointer("click", "Sidebar")
-    wait(lambda: "AXStaticText: The Pawn" in listing(), "The sidebar did not open after relaunch")
-    pointer("click", "Training")
+    go_to_training_library()
     wait(lambda: "training-continue" in listing(), "The unfinished exercise was not offered as Continue after relaunch")
     pointer("click", "training-continue")
     wait(lambda: label(step).startswith(step + ", " + ("White" if drill["piece"][0] == "w" else "Black")), "Continue did not resume the saved board")

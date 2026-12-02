@@ -44,6 +44,12 @@ import CheckmateCore
         XCTAssertEqual(cp(35,"lower"),"≥+0.3");XCTAssertEqual(cp(-35,"upper"),"≤−0.3")
         XCTAssertEqual([3,-2,0].map{ReviewFormat.score(AnalysisScore(kind:"mate",value:$0))},["M3","−M2","#"])
     }
+    func testEngineSuggestionsBelongWithTheEngineDetails() {
+        for (kind,expected) in [("alternative",true),("recommendation",true),("capture",false),("turn",false)] {
+            let fact=ReviewFact(id:kind,kind:kind,text:"",squares:[])
+            XCTAssertEqual(ReviewFormat.isEngineSuggestion(fact),expected,kind)
+        }
+    }
     func testTakeawaysDropTheOneRepeatingTheSummary() {
         let e=ReviewExplanation(title:"Start",summary:"White won by checkmate.",facts:[],takeaways:["White won by checkmate. ","by checkmate.","Develop pieces first."],historyNote:nil)
         XCTAssertEqual(ReviewFormat.takeaways(e),["Develop pieces first."]);XCTAssertEqual(ReviewFormat.takeaways(nil),[])
@@ -121,10 +127,10 @@ import CheckmateCore
     }
     /// The kept ideas' heading shows the count, and the limit only once it is near.
     func testIdeaListTitleNamesTheLimitOnlyNearIt() {
-        XCTAssertEqual(ReviewFormat.ideaListTitle(count:1),"My imagined lines (1)")
-        XCTAssertEqual(ReviewFormat.ideaListTitle(count:89),"My imagined lines (89)")
-        XCTAssertEqual(ReviewFormat.ideaListTitle(count:90),"My imagined lines (90 of \(ReviewPolicy.maximumBranches))")
-        XCTAssertEqual(ReviewFormat.ideaListTitle(count:ReviewPolicy.maximumBranches),"My imagined lines (100 of 100)")
+        XCTAssertEqual(ReviewFormat.ideaListTitle(count:1),"My variations (1)")
+        XCTAssertEqual(ReviewFormat.ideaListTitle(count:89),"My variations (89)")
+        XCTAssertEqual(ReviewFormat.ideaListTitle(count:90),"My variations (90 of \(ReviewPolicy.maximumBranches))")
+        XCTAssertEqual(ReviewFormat.ideaListTitle(count:ReviewPolicy.maximumBranches),"My variations (100 of 100)")
     }
     /// R-3: a cancelled analysis says how far it got.
     func testPartialAnalysisSaysHowFarItGot() {
