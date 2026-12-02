@@ -100,7 +100,7 @@ final class Wave3And4MaiaCoachCabinetTests:XCTestCase {
 
     @MainActor func testEndToEndWDLReviewToErrorCabinetToFSRSLoop()async throws {
         let store=try LearnerStore(directory:tempDir)
-        let repo=try PolgarRepository()
+        let repo=PolgarRepository.bundledFileExists ? try PolgarRepository() : nil
         let maia=MaiaEngine()
         let review=WDLThreePointReview(engine:nil,maia:maia,fairness:FairnessPolicy())
         let pipeline=ErrorCabinetPipeline(store:store,repository:repo)

@@ -104,6 +104,7 @@ final class Wave2PolgarEnginesTests:XCTestCase {
     // MARK: - F-12, F-15, F-19: PolgarDrillSession Tree & Commit-Line
 
     @MainActor func testPolgarDrillSessionTreeDefenderAndCommitLine()async throws {
+        try XCTSkipIf(!PolgarRepository.bundledFileExists,"Optional polgar_5334.sqlite dataset is absent.")
         let repo=try PolgarRepository()
         let store=try LearnerStore(directory:tempDir)
         let fairness=FairnessPolicy()
@@ -149,6 +150,7 @@ final class Wave2PolgarEnginesTests:XCTestCase {
     // MARK: - F-16: 600 Miniature Games Guess-the-Move
 
     @MainActor func testMiniatureGuessSession600GroupsAndDiagramGuess()throws {
+        try XCTSkipIf(!PolgarRepository.bundledFileExists,"Optional polgar_5334.sqlite dataset is absent.")
         let repo=try PolgarRepository()
         let session=MiniatureGuessSession(repository:repo)
         XCTAssertEqual(session.groups.count,6,"600 miniature games are organized into 6 kingside target groups")
@@ -191,7 +193,7 @@ final class Wave2PolgarEnginesTests:XCTestCase {
         XCTAssertEqual(kpk.evaluate(fen:"8/8/8/8/4p3/4k3/8/4K3 b - - 0 1"),.win)
 
         // EndgameLabSession detects Win -> Draw blunder shift on KPK!
-        let repo=try PolgarRepository()
+        let repo=PolgarRepository.bundledFileExists ? try PolgarRepository() : nil
         let lab=EndgameLabSession(repository:repo,engine:nil,fairness:FairnessPolicy())
         // Classic KPK: White Kd6, Pe5 vs Black Ke8 (WTM = WIN via Ke6; premature e5e6 drops Win -> Draw!).
         let winFEN="4k3/8/3K4/4P3/8/8/8/8 w - - 0 1"

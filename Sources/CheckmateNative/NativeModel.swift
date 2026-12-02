@@ -92,10 +92,14 @@ import RealtimeConnection
         if !NativePolicy.silent {Task.detached{CodexSubscriptionClient.cleanAbandonedPrivateHomes()}}
         store=StateStore(directory:ApplicationDataPaths.defaultDirectory());let state=try store.load();store.preserveFirstLaunchBackup()
         var startupWarnings:[String]=[]
-        do {polgarRepository=try PolgarRepository()} catch {
+        if PolgarRepository.bundledFileExists {
+            do {polgarRepository=try PolgarRepository()} catch {
+                polgarRepository=nil
+                NativeLog.storage.error("Tactical puzzle library could not be opened")
+                startupWarnings.append(String(localized:"The tactical puzzle library could not be opened.",bundle:.checkmate))
+            }
+        } else {
             polgarRepository=nil
-            NativeLog.storage.error("Tactical puzzle library could not be opened")
-            startupWarnings.append(String(localized:"The tactical puzzle library could not be opened.",bundle:.checkmate))
         }
         learnerStore=try LearnerStore(directory:store.directory)
         do {profiles=try learnerStore.listProfiles()} catch {

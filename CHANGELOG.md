@@ -1,3 +1,12 @@
+# Checkmate 0.10.0
+
+Checkmate 0.10.0 redesigns the learning workspace around three clear places—Today, Course, and Games—while removing visual clutter and making chess practice calmer, faster, and easier to read.
+
+- Three-place navigation: Today surfaces your daily review queue, owned-position progress, and Yesterday's Moment alongside a single primary next step; Course presents all 39 lessons with key-position board thumbnails; Games brings together game play, saved reviews, and Play a Friend Nearby.
+- Hold Space to Peek & Play Sheet: Hold `Space` (or `Option`, with a 200 ms tap-vs-hold threshold) for a fast tactical threat scan and ghost-line preview gated by network fairness; start games through the Play sheet (`Gentle <-> Strong`) or open actions quickly via the `⌘K` command palette.
+- Studio craft & calmer board: Updated Studio Light and Studio Dark palettes, crisp inside-square coordinates, smooth 180 ms critically-damped piece motion, an inline wrong-move feedback pill, synchronized sentence-level Cedar lesson captions, a focused 3-sound audio kit with an ownership-promotion chime, and no automatic Details drawer popups.
+- Scheduling, migration & streamlined controls: FSRS-5 daily scheduling (`ownedStabilityDays` = 7) with lossless multi-source progress migration and schema v2 Yesterday's Moment tracking; control bar trimmed to five or fewer items, review screens cleaned up, and developer/usage settings consolidated under Settings ▸ Advanced.
+
 # Checkmate 0.9.3
 
 This release tidies the code behind 0.9.2, with a few changes a player can notice. Mini-game review finds its

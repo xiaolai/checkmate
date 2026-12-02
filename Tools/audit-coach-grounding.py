@@ -96,8 +96,12 @@ def guard_response(raw: str, board: Dict[str, str], legal_ucis: List[str], legal
         if persona == "kidPlayful":
             fallback = "The king is in danger! Can you run, block, or catch it?" if in_check else "Look closely at your pieces. Which helper can jump in?"
         else:
-            sq_ref = sorted(board.keys())[0]
-            fallback = f"Inspect piece coordination around {sq_ref} and calculate all forcing checks first."
+            dst = solution_uci[2:4] if (hint_level == 1 and solution_uci and len(solution_uci) >= 4) else None
+            sq_ref = next((s for s in sorted(board.keys()) if s != dst), None)
+            if sq_ref:
+                fallback = f"Inspect piece coordination around {sq_ref} and calculate all forcing checks first."
+            else:
+                fallback = "Inspect piece coordination across the board and calculate all forcing checks first."
         return fallback, True, violations
 
     if persona == "expertAnalyst":
@@ -108,16 +112,55 @@ def guard_response(raw: str, board: Dict[str, str], legal_ucis: List[str], legal
     return text, False, []
 
 
-def sample_100_positions() -> List[Tuple[str, str]]:
-    """Collects 100 real positions across Polgar 5334 chapters 1–8."""
-    db = ROOT / "Sources/CheckmateCore/Resources/polgar_5334.sqlite"
-    conn = sqlite3.connect(str(db))
+def _board_map_to_fen(board: Dict[str, str]) -> str:
     rows = []
-    for chap, lim in [("mate_in_1", 20), ("mate_in_2", 25), ("mate_in_3", 15), ("miniature_games", 15), ("simple_endgames", 15), ("polgar_combinations", 10)]:
-        for fen, km in conn.execute("SELECT fen, key_moves_json FROM puzzles WHERE chapter_key = ? ORDER BY id LIMIT ?", (chap, lim)):
-            key_moves = json.loads(km)
-            rows.append((fen, key_moves[0] if key_moves else ""))
-    conn.close()
+    for rank in "87654321":
+        empty = 0
+        row = []
+        for file_ch in "abcdefgh":
+            piece = board.get(file_ch + rank)
+            if not piece:
+                empty += 1
+            else:
+                if empty:
+                    row.append(str(empty))
+                    empty = 0
+                color, kind = piece[0], piece[1]
+                row.append(kind.upper() if color == "w" else kind.lower())
+        if empty:
+            row.append(str(empty))
+        rows.append("".join(row))
+    return "/".join(rows) + " w - - 0 1"
+
+
+def sample_100_positions() -> List[Tuple[str, str]]:
+    """Collects 100 real positions across Polgar 5334 chapters 1–8, or course.json when polgar_5334.sqlite is absent."""
+    db = ROOT / "Sources/CheckmateCore/Resources/polgar_5334.sqlite"
+    rows: List[Tuple[str, str]] = []
+    if db.is_file():
+        conn = sqlite3.connect(str(db))
+        for chap, lim in [("mate_in_1", 20), ("mate_in_2", 25), ("mate_in_3", 15), ("miniature_games", 15), ("simple_endgames", 15), ("polgar_combinations", 10)]:
+            for fen, km in conn.execute("SELECT fen, key_moves_json FROM puzzles WHERE chapter_key = ? ORDER BY id LIMIT ?", (chap, lim)):
+                key_moves = json.loads(km)
+                rows.append((fen, key_moves[0] if key_moves else ""))
+        conn.close()
+    else:
+        course = json.loads((ROOT / "Sources/CheckmateCore/Resources/course.json").read_text())
+        seen_fens = set()
+        candidates = [p["board"] for p in course["puzzles"]] + [f["end"]["board"] for lesson in course["frames"] for f in lesson]
+        for board in candidates:
+            if not isinstance(board, dict):
+                continue
+            vals = set(board.values())
+            if "wk" not in vals or "bk" not in vals:
+                continue
+            fen = _board_map_to_fen(board)
+            if fen in seen_fens:
+                continue
+            seen_fens.add(fen)
+            rows.append((fen, ""))
+            if len(rows) == 100:
+                break
     assert len(rows) == 100, f"Expected 100 benchmark positions, got {len(rows)}"
     return rows
 

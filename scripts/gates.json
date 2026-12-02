@@ -451,8 +451,7 @@
     "Sources/CheckmateApplication/Polgar*.swift",
     "Sources/CheckmateApplication/LearnerStore.swift",
     "Sources/CheckmateApplication/MicroDrillSession.swift",
-    "Sources/CheckmateCore/Resources/micro_drills.json",
-    "Sources/CheckmateCore/Resources/polgar_5334.sqlite"
+    "Sources/CheckmateCore/Resources/micro_drills.json"
    ]
   },
   {

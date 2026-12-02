@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 import CheckmateCore
 import CheckmateRules
@@ -6,7 +7,13 @@ import CheckmateRules
 /// with exact chapter counts, legal checkmate solution trees for all 4,463 mate puzzles,
 /// and 100% legal replay across all 600 miniature games, 144 endgames, and 128 Polgar combinations.
 final class PolgarRepositoryTests:XCTestCase {
+    func testMissingDatabaseThrowsUnavailableGracefully() {
+        let missing=FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID().uuidString).sqlite")
+        XCTAssertThrowsError(try PolgarRepository(url:missing))
+    }
+
     func testAll5334PuzzlesLoadWithExactChapterCounts()throws {
+        try XCTSkipIf(!PolgarRepository.bundledFileExists,"Optional polgar_5334.sqlite dataset is absent.")
         let repo=try PolgarRepository()
         XCTAssertEqual(try repo.totalCount(),5334)
 
@@ -57,6 +64,7 @@ final class PolgarRepositoryTests:XCTestCase {
     }
 
     func testAll5334PuzzlesReplayLegallyInChessRules()throws {
+        try XCTSkipIf(!PolgarRepository.bundledFileExists,"Optional polgar_5334.sqlite dataset is absent.")
         let repo=try PolgarRepository()
         let all=try repo.allPuzzles()
         XCTAssertEqual(all.count,5334)

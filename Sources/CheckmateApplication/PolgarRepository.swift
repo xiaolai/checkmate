@@ -5,6 +5,11 @@ import Foundation
 
 /// Read-only indexed repository over the bundled `polgar_5334.sqlite` dataset (5,334 verified puzzles and games).
 public final class PolgarRepository {
+    /// True only when the optional `polgar_5334.sqlite` dataset is present in the resource bundle.
+    public static var bundledFileExists:Bool {
+        FileManager.default.fileExists(atPath:NativeResources.url("polgar_5334.sqlite").path)
+    }
+
     private let database:SQLiteDatabase
     private let lock=NSLock()
 
