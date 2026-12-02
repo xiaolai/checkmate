@@ -10,7 +10,7 @@
     "pawn_bite": { "en": "Chomp diagonally!", "zh": "斜着一口吃掉它！" },
     "king_go": { "en": "One safe king step!", "zh": "国王慢慢走一步！" },
     "knight_go": { "en": "Hop like a pony!", "zh": "小马跳一个L字！" },
-    "knight_hop": { "en": "Jump right over!", "zh": "小马直接跳过去！" },
+    "knight_jump": { "en": "Jump right over!", "zh": "小马直接跳过去！" },
     "star_two": { "en": "Catch both stars!", "zh": "把两颗星都抓住！" },
     "star_many": { "en": "Grab every star!", "zh": "星星全部收光光！" },
     "lava_watch": { "en": "Watch out for red lava!", "zh": "小心红红的熔岩！" },

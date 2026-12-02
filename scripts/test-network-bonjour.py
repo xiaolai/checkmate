@@ -12,7 +12,7 @@ import time
 
 import test_host
 test_host.require("network Bonjour acceptance")
-from network_gate import (Instance, cleanup_failure, compile_helpers, host_game, install, join, open_network, permission,  # noqa: E402
+from network_gate import (Instance, cleanup_failure, compile_helpers, host_game, install, join, open_details, open_network, permission,  # noqa: E402
                           stop_all, wait)
 
 evidence = pathlib.Path(os.environ["CHECKMATE_EVIDENCE_DIR"])
@@ -45,6 +45,8 @@ try:
     play_code, _ = host_game(host)
     step("hosted")
     join(guest, "Ana's game", "Ben", play_code)
+    for instance in instances:
+        open_details(instance)
     wait(lambda: host.shows("Ben") and guest.shows("Ana"), "the guest never reached the game over Bonjour", 30)
     results["permission"] = {instance.name: permission(instance) for instance in instances}
     for instance in instances:

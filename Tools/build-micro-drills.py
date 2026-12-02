@@ -200,7 +200,7 @@ def build() -> dict:
         "id": i6, "order": 6, "title": "Knight", "pieceCode": "wn", "symbolName": "hare.fill", "themeColor": "indigo",
         "drills": [
             star_drill("i6-knight-01", i6, 1, "Jump! ★", "wn", "d4", ["e6"], cue="knight_go"),
-            star_drill("i6-knight-02", i6, 2, "Hop Wall!", "wn", "d4", ["e6"], pieces={"d5": "wp", "e5": "wp", "e4": "wp", "c5": "wp"}, cue="knight_hop"),
+            star_drill("i6-knight-02", i6, 2, "Hop Wall!", "wn", "d4", ["e6"], pieces={"d5": "wp", "e5": "wp", "e4": "wp", "c5": "wp"}, cue="knight_jump"),
             star_drill("i6-knight-03", i6, 3, "2 Hops", "wn", "b1", ["c3", "d5"]),
             star_drill("i6-knight-04", i6, 4, "Corner!", "wn", "a1", ["c2", "e3"]),
             star_drill("i6-knight-05", i6, 5, "Fence!", "wn", "b2", ["c4"], pieces={"a3": "wp", "b3": "wp", "c3": "wp", "d3": "wp"}),

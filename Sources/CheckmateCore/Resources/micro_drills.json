@@ -855,7 +855,7 @@
           "showLavaZones": false,
           "expectedMoves": [],
           "expectedStatus": null,
-          "voiceCueKey": "knight_hop"
+          "voiceCueKey": "knight_jump"
         },
         {
           "id": "i6-knight-03",

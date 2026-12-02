@@ -242,10 +242,11 @@ def glass_control_bar():
     pointer("click", "play-sheet-cancel")
     wait(lambda: "play-sheet-view" not in listing() and "bar-newGame" in listing(), "Cancelling the Play sheet did not return to the practice bar")
     play_e4()
+    reply_sq = re.search(r"^AXButton: (?:.* \| )?1\.\.\. \S*?([a-h][56])(?: \||$)", listing(), re.M).group(1)
     pointer("click", "bar-historyPrevious")
-    wait(lambda: label("e4").startswith("e4, White, pawn") and not label("e5").startswith("e5, Black"), "A click on the Previous Position glass button did not step back in history")
+    wait(lambda: "practice-history-marker" in listing() and label("e4").startswith("e4, White, pawn") and not label(reply_sq).startswith(f"{reply_sq}, Black"), "A click on the Previous Position glass button did not step back in history")
     pointer("click", "bar-historyNext")
-    wait(lambda: label("e5").startswith("e5, Black"), "A click on the Next Position glass button did not step forward to the live move")
+    wait(lambda: "practice-history-marker" not in listing() and label(reply_sq).startswith(f"{reply_sq}, Black"), "A click on the Next Position glass button did not step forward to the live move")
     pointer("click", "bar-takeBack")
     wait(lambda: label("e2").startswith("e2, White, pawn") and not label("e4").startswith("e4, White, pawn"), "A click on the Take Back glass button did not take the move back")
     assert frame("square-frame", "e1")[1] > frame("square-frame", "e8")[1], "fixture: White plays from the bottom"
