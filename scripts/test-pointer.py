@@ -550,8 +550,8 @@ try:
     def launch(folder, *flags):
         return app_driver.launch([command[0], "--automation", "--data-dir", str(folder), *flags], environment)
 
-    # The first-run welcome (L-20) with the real pointer, each answer in a new data folder of its own: Continue, Back,
-    # the voice coach's setup with its consent declined, a placement and Start Lesson; then Skip. Answering saves at
+    # The first-run welcome (L-20) with the real pointer, each answer in a new data folder of its own: placement,
+    # Continue, Back, Continue, a first move on the welcome board, and Start Lesson; then Skip. Answering saves at
     # once, so the progress file exists while the app still runs (a force quit must not bring the welcome back).
     course = json.loads((root / "Sources/CheckmateCore/Resources/course.json").read_text())
     placed = next(lesson["title"] for lesson in course["lessons"] if lesson["id"] == "safe-squares")
@@ -559,25 +559,24 @@ try:
         folder = pathlib.Path(tempfile.mkdtemp(prefix="checkmate-pointer-welcome-"))
         atexit.register(shutil.rmtree, folder, ignore_errors=True)
         process = launch(folder, "--onboarding")
-        wait(lambda: "onboarding-continue" in listing() and "onboarding-voice-language" in listing(), "--onboarding did not show the welcome")
+        wait(lambda: "onboarding-continue" in listing() and "onboarding-placement" in listing(), "--onboarding did not show the welcome")
         if answer == "skip":
             pointer("click", "onboarding-skip")
         else:
-            pointer("click", "onboarding-continue")
-            wait(lambda: "onboarding-placement" in listing() and "onboarding-back" in listing(), "Continue did not reach where to start")
-            pointer("click", "onboarding-back")
-            wait(lambda: "onboarding-voice-language" in listing() and "onboarding-placement" not in listing(), "Back did not return to language and voice")
-            pointer("click", "onboarding-voice-setup")
-            wait(lambda: "voice-consent-cancel" in listing(), "Set Up the Voice Coach… did not ask for consent first")
-            pointer("click", "voice-consent-cancel")
-            wait(lambda: "voice-consent-cancel" not in listing() and "onboarding-voice-setup" in listing(), "Declining consent did not leave the voice coach unset in the welcome")
-            pointer("click", "onboarding-continue")
-            wait(lambda: "onboarding-placement" in listing(), "Continue did not reach where to start again")
             pointer("click", "I know how the pieces move")
             pointer("click", "onboarding-continue")
             # The first move's page, not the placement's, names the lesson the chosen placement opens.
-            wait(lambda: "onboarding-start" in listing(), "Continue did not reach the first move")
+            wait(lambda: "onboarding-start" in listing() and "onboarding-back" in listing() and "onboarding-board" in listing(), "Continue did not reach the first move")
+            pointer("click", "onboarding-back")
+            wait(lambda: "onboarding-placement" in listing() and "onboarding-start" not in listing(), "Back did not return to where to start")
+            pointer("click", "onboarding-continue")
+            wait(lambda: "onboarding-start" in listing() and "onboarding-board" in listing(), "Continue did not return to the first move")
             wait(lambda: "Your first lesson: " + placed in listing(), "Choosing a placement did not name its first lesson")
+            assert pointer("enabled", "onboarding-start") == "false", "Start Lesson was enabled before making the first move"
+            pointer("click", "onboarding-square-e2")
+            wait(lambda: "Now click a highlighted square." in listing(), "Clicking e2 did not prompt for a highlighted square")
+            pointer("click", "onboarding-square-e4")
+            wait(lambda: "Nice move! Your first lesson is ready." in listing() and pointer("enabled", "onboarding-start") == "true", "Playing the first move did not enable Start Lesson")
             pointer("click", "onboarding-start")
         wait(lambda: "onboarding-continue" not in listing() and "onboarding-start" not in listing() and "onboarding-skip" not in listing(), "The welcome's " + answer + " did not close it")
         wait(lambda: any(folder.glob("state-*")), "The welcome's " + answer + " was not saved at once")

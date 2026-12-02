@@ -443,6 +443,22 @@ def open_network(instance):
     wait(lambda: instance.shows("network-host-button"), f"{instance.name} did not open the network lobby")
 
 
+def open_details(instance):
+    """Ensures the Details drawer is open once a network game has started (both board and network-status visible)."""
+    def ready():
+        text = instance.listing()
+        return "Chessboard" in text or "network-status" in text
+
+    def showing():
+        text = instance.listing()
+        return "Chessboard" in text and "network-status" in text
+
+    wait(ready, f"{instance.name} did not show the network game", 30)
+    if not showing():
+        instance.click("Details")
+    wait(showing, f"{instance.name} did not open network details")
+
+
 # The lobby's badge for an advertised mini-game (protocol 1.3): each competitive kind's title, as MiniGameKind words it.
 MINI_GAME_TITLES = ("Pawn Duel", "Rook Sweep", "Rooks and Pawns", "Bishop Sweep", "Bishops and Pawns", "Queen Against Pawns", "Knight Capture")
 

@@ -25,7 +25,7 @@ import time
 
 import test_host
 test_host.require("network UI acceptance")
-from network_gate import (Instance, cleanup_failure, compile_helpers, game_row, host_game, join, open_network, stop_all,  # noqa: E402
+from network_gate import (Instance, cleanup_failure, compile_helpers, game_row, host_game, join, open_details, open_network, stop_all,  # noqa: E402
                           wait, wait_for)
 
 evidence = pathlib.Path(os.environ["CHECKMATE_EVIDENCE_DIR"])
@@ -114,6 +114,8 @@ try:
     step("hosted")
     join(guest, "Ana's game", "Ben", play_code)
     join(watcher, "Ana's game", "Cy", watch_code, watching=True)
+    for instance in instances:
+        open_details(instance)
     wait(lambda: host.shows("Ben") and guest.shows("Ana") and watcher.shows("Ana"), "the guest and spectator never reached the game", 30)
     wait(lambda: host.shows("Cy is watching."), "the host never saw its spectator")
     step("joined and watching")
@@ -247,6 +249,8 @@ try:
     guest.click("network-join-button")
     wait(lambda: guest.shows("network-accept-sheet"), "the Accept sheet did not come back")
     guest.click("network-accept-assistance")
+    for instance in instances:
+        open_details(instance)
     wait(lambda: host.shows("Eve") and guest.shows("network-terms"), "accepting did not join the game", 30)
     assert host.shows("Assistance: hints on request for both players."), "the host did not show the terms"
     # Hints on request allow the voice coach (A10): each player is offered it. The session itself is driven in the
@@ -295,6 +299,8 @@ try:
     stale = [title for title in ("Ana's game", "Dee's game") if game_row(guest, title)]
     assert not stale, f"a stopped instance's game is still listed: {stale}"
     join(guest, "Fay's game", "Gil", play_code, accept="Handicap: White gets hints on request, Black gets no help. You see which side you play once you join.")
+    for instance in instances:
+        open_details(instance)
     wait(lambda: host.shows("Gil") and guest.shows("network-terms"), "the handicap game did not start", 30)
     for instance in instances:
         assert instance.shows("Handicap:"), f"{instance.name} did not call the terms a handicap"
@@ -322,6 +328,8 @@ try:
         open_network(instance)
     play_code, _ = host_game(host, "Hal", assistance="Guided")
     join(guest, "Hal's game", "Ivy", play_code, accept="Hal's game allows guided hints for both players.")
+    for instance in instances:
+        open_details(instance)
     wait(lambda: host.shows("Ivy") and host.shows("network-voice-connect"), "the guided game did not start with the voice coach offered", 30)
     host.click("network-voice-connect")
     # The first Connect asks once what voice sends (V-1); only the sheet's Agree connects.

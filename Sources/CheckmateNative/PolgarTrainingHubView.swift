@@ -189,36 +189,43 @@ struct PolgarTrainingHubView:View {
 
     private var polgar5334View:some View {
         VStack(alignment:.leading,spacing:10) {
-            HStack {
-                Picker("Chapter",selection:$selectedChapter) {
-                    Text(PolgarChapter.mateIn1.title).tag(PolgarChapter.mateIn1)
-                    Text(PolgarChapter.mateIn2.title).tag(PolgarChapter.mateIn2)
-                    Text(PolgarChapter.mateIn3.title).tag(PolgarChapter.mateIn3)
-                    Text(PolgarChapter.polgarCombinations.title).tag(PolgarChapter.polgarCombinations)
-                }
-                .labelsHidden()
-                Toggle("Commit-Line",isOn:Binding(get:{coordinator.polgarDrill.commitLineMode},set:{coordinator.polgarDrill.commitLineMode=$0}))
-                    .toggleStyle(.checkbox)
-                Toggle("Blindfold",isOn:Binding(get:{coordinator.polgarDrill.blindfoldMode},set:{coordinator.polgarDrill.blindfoldMode=$0}))
-                    .toggleStyle(.checkbox)
-            }
-            ForEach(packs.prefix(12)) {pack in
+            if coordinator.repository == nil {
+                Text("Optional tactical puzzle packs are not included in this build.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("polgar-5334-unavailable")
+            } else {
                 HStack {
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(pack.title).font(.subheadline.weight(.semibold))
-                        Text(String(localized:"\(pack.count) puzzles",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary)
+                    Picker("Chapter",selection:$selectedChapter) {
+                        Text(PolgarChapter.mateIn1.title).tag(PolgarChapter.mateIn1)
+                        Text(PolgarChapter.mateIn2.title).tag(PolgarChapter.mateIn2)
+                        Text(PolgarChapter.mateIn3.title).tag(PolgarChapter.mateIn3)
+                        Text(PolgarChapter.polgarCombinations.title).tag(PolgarChapter.polgarCombinations)
                     }
-                    Spacer()
-                    Button("Woodpecker") {
-                        coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:true,targetSeconds:5)}
-                    }
-                    Button("Drill") {
-                        coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:false)}
-                    }
-                    .buttonStyle(.borderedProminent)
+                    .labelsHidden()
+                    Toggle("Commit-Line",isOn:Binding(get:{coordinator.polgarDrill.commitLineMode},set:{coordinator.polgarDrill.commitLineMode=$0}))
+                        .toggleStyle(.checkbox)
+                    Toggle("Blindfold",isOn:Binding(get:{coordinator.polgarDrill.blindfoldMode},set:{coordinator.polgarDrill.blindfoldMode=$0}))
+                        .toggleStyle(.checkbox)
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius:8).fill(Color(nsColor:.controlBackgroundColor)))
+                ForEach(packs.prefix(12)) {pack in
+                    HStack {
+                        VStack(alignment:.leading,spacing:2) {
+                            Text(pack.title).font(.subheadline.weight(.semibold))
+                            Text(String(localized:"\(pack.count) puzzles",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Woodpecker") {
+                            coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:true,targetSeconds:5)}
+                        }
+                        Button("Drill") {
+                            coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:false)}
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius:8).fill(Color(nsColor:.controlBackgroundColor)))
+                }
             }
         }
         .onChange(of:selectedChapter,initial:true) {reloadPacks()}
@@ -229,24 +236,31 @@ struct PolgarTrainingHubView:View {
             Text("600 Miniature Games · Kingside Target Squares").font(.headline)
             Text("Watch the opening play rapidly to the critical diagram, then find the master's decisive attack.")
                 .font(.caption).foregroundStyle(.secondary)
-            ForEach(coordinator.miniatureGuess.groups) {group in
-                HStack {
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(group.subsection).font(.subheadline.weight(.semibold))
-                        Text("#\(group.startID)–#\(group.endID) · \(group.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Start Guessing") {
-                        coordinator.perform {
-                            if let first=try coordinator.miniatureGuess.games(in:group).first {
-                                try coordinator.miniatureGuess.load(game:first,autoplay:true)
+            if coordinator.miniatureGuess.groups.isEmpty {
+                Text("Optional miniature games are not included in this build.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("polgar-miniatures-unavailable")
+            } else {
+                ForEach(coordinator.miniatureGuess.groups) {group in
+                    HStack {
+                        VStack(alignment:.leading,spacing:2) {
+                            Text(group.subsection).font(.subheadline.weight(.semibold))
+                            Text("#\(group.startID)–#\(group.endID) · \(group.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Start Guessing") {
+                            coordinator.perform {
+                                if let first=try coordinator.miniatureGuess.games(in:group).first {
+                                    try coordinator.miniatureGuess.load(game:first,autoplay:true)
+                                }
                             }
                         }
+                        .buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius:8).fill(Color(nsColor:.controlBackgroundColor)))
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius:8).fill(Color(nsColor:.controlBackgroundColor)))
             }
         }
     }

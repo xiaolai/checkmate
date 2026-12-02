@@ -43,10 +43,12 @@ try:
     pointer("click", "Training")
     wait(lambda: "polgar-track-today" in listing(), "Polgar Training Hub did not appear in Training view")
 
-    # Navigate adult workbench tracks with real pointer clicks (G-PTR-02, G-PTR-03)
+    # Navigate adult workbench tracks with real pointer clicks (G-PTR-02, G-PTR-03).
+    # When the optional polgar_5334.sqlite database is absent, those two tracks present a graceful unavailable state.
+    has_polgar_db = (root / "Sources/CheckmateCore/Resources/polgar_5334.sqlite").is_file()
     for track_id, expected in [
-        ("polgar-track-polgar5334", "Woodpecker"),
-        ("polgar-track-miniatures600", "Start Guessing"),
+        ("polgar-track-polgar5334", "Woodpecker" if has_polgar_db else "polgar-5334-unavailable"),
+        ("polgar-track-miniatures600", "Start Guessing" if has_polgar_db else "polgar-miniatures-unavailable"),
         ("polgar-track-endgameLab", "Hold Draws (42)"),
         ("polgar-track-openingSRS", "Seed Starter Repertoire"),
         ("polgar-track-sparring", "Start Slow Game vs Maia"),

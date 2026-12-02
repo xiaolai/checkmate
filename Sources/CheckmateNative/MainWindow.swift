@@ -655,8 +655,8 @@ final class BoardTitleView:NSView {
         if model.session.state.settings.reviewBestMoveArrow,!model.reviewRetry.hidesAnswer,let best=review.bestMove{p.arrows.append([String(best.prefix(2)),String(best.dropFirst(2).prefix(2))])}
         return p
     }
-    /// Practice, a lesson, a puzzle or a mini-game, with a demonstration on top.
-    private var showsNetworkLobby:Bool {model.session.activity == .at(.network) && model.network.part==nil && !desiredRight}
+    /// Show the lobby or waiting host details in the main area while Details stays closed so the play code stays visible.
+    private var showsNetworkLobby:Bool {model.session.activity == .at(.network) && !desiredRight && (model.network.part==nil || model.network.hostPhase == .waiting)}
     private func activityPresentation()->BoardPresentation {let s=model.session,l=model.learning,practice=s.mode == .practice
         var p=BoardPresentation(source:"\(s.displayView):\(s.gameGeneration):\(l.miniGame.map{"\($0.kind.rawValue)/\($0.opponentSeed ?? "")"} ?? ""):\(l.attemptStep ? l.attempt.record?.id ?? "":"")",position:s.displayBoard,selected:practice ? s.selected:l.picked.first,destinations:practice ? s.destinations:l.destinations,playable:!practice || s.inspection?.legalNow != false,dropsAnywhere:!practice && !l.mini && l.activePuzzle != nil && l.exercise?.kind=="move",attacked:practice ? s.inspection?.attacks ?? []:[],highlights:s.highlights+s.voiceFocus.map{Highlight(sq:$0,kind:"focus")},arrows:s.arrows)
         if s.mode == .lesson,!l.mini {

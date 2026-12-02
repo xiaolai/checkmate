@@ -71,7 +71,7 @@ try:
  pointer('select-popup','Lesson Step','16. A rook on the edge')
  wait(lambda:label('h1').startswith('h1, White, rook'),'The rook step did not open on its starting board')
  assert 'suggested move' not in pointer('label','h8') and 'in check' not in pointer('label','c8'),'The paused step shows overlays before its move'
- pointer('click','Play');before=0;end=time.monotonic()+20
+ pointer('click','bar-playPause');before=0;end=time.monotonic()+20
  while True:
   # The overlay square is read first: an overlay seen before the rook square still shows no rook is a true violation,
   # while reading h8 first would let the rook land between the two reads.
@@ -90,20 +90,20 @@ try:
  # The outline lists offscreen rows too; real wheel input brings the row into view before the click.
  click_lesson("Scholar's Mate")
  wait(lambda:"Current activity | Scholar's Mate" in listing(),"Scholar's Mate did not open")
- if 'AXButton: Pause' in listing():pointer('click','Pause')
+ if 'AXButton: Pause | bar-playPause' in listing():pointer('click','bar-playPause')
  if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
  wait(lambda:'AXPopUpButton: Lesson Step' in listing(),"The Scholar's Mate step picker did not appear")
  pointer('select-popup','Lesson Step','2. The weak squares')
  wait(lambda:'guards f7' in label('e8') and 'guards f2' in label('e1'),'The paused step does not show both guards')
  assert 'guarded by e8' in label('f7') and 'guarded by e1' in label('f2') and 'suggested move' not in label('e8'),'A guard is not described as one on both squares'
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'lesson-guards-read.png')],check=True)
- pointer('click','Play');started=time.monotonic()
+ pointer('click','bar-playPause');started=time.monotonic()
  assert 'guards f7' in label('e8') and 'guards f2' not in label('e1'),'Play did not start at the first stage'
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'lesson-guards-first-stage.png')],check=True)
  assert time.monotonic()-started<5,'The first stage was read too late to tell the stages apart'
  wait(lambda:'guards f2' in label('e1'),'The second guard never appeared',timeout=15)
  assert time.monotonic()-started>4,'The second guard appeared before its sentence'
- pointer('click','Pause');wait(lambda:'AXButton: Play' in listing(),"Scholar's Mate did not pause")
+ pointer('click','bar-playPause');wait(lambda:'AXButton: Play | bar-playPause' in listing(),"Scholar's Mate did not pause")
  assert 'guards f7' in label('e8') and 'guards f2' in label('e1'),'Pausing changed the stages shown'
  subprocess.run(['/usr/sbin/screencapture','-x',str(evidence/'lesson-guards-second-stage.png')],check=True)
  results['lessonGuardStages']=True
@@ -127,8 +127,8 @@ try:
   if 'AXPopUpButton: Lesson Step' not in listing():pointer('click','Details')
   wait(lambda:'AXPopUpButton: Lesson Step' in listing(),f'The {title} step picker did not appear')
   # Opening a lesson plays it; pause first so the chosen step stays put.
-  if 'AXButton: Pause' in listing():pointer('click','Pause')
-  wait(lambda:'AXButton: Play' in listing(),f'{title} did not pause')
+  if 'AXButton: Pause | bar-playPause' in listing():pointer('click','bar-playPause')
+  wait(lambda:'AXButton: Play | bar-playPause' in listing(),f'{title} did not pause')
  def last_step(title):
   open_paused(title);n=len(steps_of(title))
   for _ in range(n):
