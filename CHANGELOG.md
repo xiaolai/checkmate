@@ -1,3 +1,12 @@
+# Checkmate 0.11.0
+
+Checkmate 0.11.0 introduces the Discovery-First Mess-Around-to-Mastery Agent alongside multi-round audit, provenance, and acceptance-gate hardening.
+
+- Discovery-First Mess-Around-to-Mastery Agent: Teaches chess organically through board interaction across an 18-rule progression DAG (`R01–R18`) and seven Micro-Worlds (`W0–W6`), progressing from kingless piece physics to full chess rules. Includes a 5-type chaos classifier, a restraint engine that keeps guidance calm and non-intrusive, pedagogical opponent replies, synchronized Cedar discovery cues, per-profile mastery persistence, FSRS rule cards, and Yesterday's Moment integration.
+- Audit & isolation hardening: Resolved Round 1 and Round 2 audit findings (`P0` and `P1`) across discovery session state, board/control-bar/menu isolation, typed-move and fairness invariants, localized strings, and dedicated domain, core, and native test suites.
+- Provenance & acceptance gates: Updated discovery copy and cue identifiers for clean provenance and aligned the pointer, board-clicks, lesson-remediation, Polgar v2 pointer, Bonjour, and network UI acceptance gates with the three-place workspace.
+- Automated verification: Certified by the full automated acceptance suite on the test host and LAN pair (including Rosetta Intel compatibility and packaged DMG verification). Live voice and human-in-play review remain separate from automated acceptance.
+
 # Checkmate 0.10.0
 
 Checkmate 0.10.0 redesigns the learning workspace around three clear places—Today, Course, and Games—while removing visual clutter and making chess practice calmer, faster, and easier to read.
