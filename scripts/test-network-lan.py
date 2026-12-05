@@ -24,7 +24,7 @@ import time
 import test_host
 test_host.require("two-Mac network acceptance")
 from network_gate import (BUILT, Instance, cleanup_failure, compile_helpers, game_row, host_game, install, join, on_pair,  # noqa: E402
-                          open_network, pair, permission, private_remote_dir, root, stop_all, wait, wait_for)
+                          open_details, open_network, pair, permission, private_remote_dir, root, stop_all, wait, wait_for)
 
 evidence = pathlib.Path(os.environ["CHECKMATE_EVIDENCE_DIR"])
 local_evidence, pair_evidence = evidence / "test-host", evidence / "pair"
@@ -149,8 +149,11 @@ def play_mini_game():
     label = next((line for line in guest.listing().splitlines() if row in line), "")
     assert "Pawn Duel" in label, f"the pair's lobby did not show the game as Pawn Duel: {label}"
     join(guest, "Ana's game", "Ben", play_code)
+    for instance in (host, guest):
+        open_details(instance)
     wait(lambda: host.shows("Ben") and guest.shows("Ana"), "the pair never reached the mini-game", 40)
     join(watcher, "Ana's game", "Cy", watch_code, watching=True)
+    open_details(watcher)
     wait(lambda: host.shows("Cy is watching."), "the host never saw its spectator in the mini-game")
     for instance in instances:
         line = wait_for(lambda instance=instance: instance.line("network-mini-game"), f"{instance.name} did not say the game is a mini-game")
@@ -201,8 +204,11 @@ def play_position_game():
     Review numbers the moves from the start, and everyone goes back to the lobby."""
     play_code, watch_code = host_game(host, side="Black", start=("Légal's mate", "After 5. Nxe5"))
     join(guest, "Ana's game", "Ben", play_code)
+    for instance in (host, guest):
+        open_details(instance)
     wait(lambda: host.shows("Ben") and guest.shows("Ana"), "the pair never reached the position game", 40)
     join(watcher, "Ana's game", "Cy", watch_code, watching=True)
+    open_details(watcher)
     wait(lambda: host.shows("Cy is watching."), "the host never saw its spectator in the position game")
     for instance in instances:
         wait(lambda instance=instance: instance.shows("network-declared-start"), f"{instance.name} did not say the game starts from a set-up position")
@@ -233,6 +239,8 @@ def play_position_game():
     for instance in instances:
         if instance is host:
             instance.menu("File", "Play a Friend Nearby…")
+            wait(lambda: not host.shows("bar-reviewNext"), "the host did not leave Review for the network game")
+            open_details(host)
         wait(lambda instance=instance: instance.shows("network-back-to-games"), f"{instance.name} offered no way back to the lobby")
         instance.click("network-back-to-games")
         wait(lambda instance=instance: instance.shows("network-host-button"), f"{instance.name} did not go back to the lobby")
@@ -272,11 +280,14 @@ try:
     play_code, watch_code = host_game(host, assistance="Hints on request", side="White")
     step("hosted on the test host, hints on request for both")
     join(guest, "Ana's game", "Ben", play_code, accept="Ana's game allows hints on request for both players.")
+    for instance in (host, guest):
+        open_details(instance)
     wait(lambda: host.shows("Ben") and guest.shows("Ana"), "the pair never reached the game", 40)
     for instance in (host, guest):
         wait(lambda instance=instance: instance.shows("Assistance: hints on request for both players."), f"{instance.name} did not show the agreed terms")
     step("the pair accepted the terms and joined")
     join(watcher, "Ana's game", "Cy", watch_code, watching=True)
+    open_details(watcher)
     wait(lambda: host.shows("Cy is watching."), "the host never saw its spectator")
     results["permission"] = {instance.name: permission(instance) for instance in instances}
     for instance in instances:
