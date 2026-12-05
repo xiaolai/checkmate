@@ -23,6 +23,11 @@ OPTIONAL_SKIPS = {
     # Wall-time measurement of whole-game analysis (CHECKMATE_REVIEW_RESOURCES); the budget arithmetic itself is
     # ReviewGradeAndDepthTests testTheWholeGameAnalysisFitsItsBudget, which always runs.
     'ReviewPerformanceTests testWholeGameAnalysisFitsItsBudget',
+    # Optional polgar_5334.sqlite dataset scrubbed from shipping sources (commit 84dba86); skipped when absent.
+    'PolgarRepositoryTests testAll5334PuzzlesLoadWithExactChapterCounts',
+    'PolgarRepositoryTests testAll5334PuzzlesReplayLegallyInChessRules',
+    'Wave2PolgarEnginesTests testMiniatureGuessSession600GroupsAndDiagramGuess',
+    'Wave2PolgarEnginesTests testPolgarDrillSessionTreeDefenderAndCommitLine',
 }
 EXPECTED_FALSE = {('layout-verification.json', 'settledFrameJump')}
 
