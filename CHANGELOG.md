@@ -1,3 +1,12 @@
+# Checkmate 0.11.1
+
+Checkmate 0.11.1 brings full macOS 26/27 SwiftUI and Liquid Glass HIG remediation across native chrome, sheets, Settings, accessibility, and app icon presentation, hardened by an independent cross-model audit.
+
+- Native macOS 26/27 chrome & Liquid Glass: Rewrote the sidebar onto native `List(selection:)` with `.listStyle(.sidebar)`, `.scrollContentBackground(.hidden)`, and bottom-pinned Play and Command Palette actions; added `accessibilityReduceTransparency` opaque capsule fallbacks to `BarGlassButton`/`BarGlassGroup`; adopted macOS 26+ soft vertical scroll edge transitions and a resizable `SettingsWindow` with `NSTrackingSeparatorToolbarItem`, native window title, and window-attached confirmation sheets.
+- Sheet sizing, focus & WCAG AA contrast: Added explicit min/ideal dimensions across all macOS sheets, moved `shellSheet` onto a full-bounds non-hit-testing `ShellSheetHost`, stripped double-border sheet chrome from `CommandPaletteView`, added keyboard focus rings and disabled-state guards to `AdaptiveCardButtonStyle`/`AccentPillButtonStyle`, upgraded small-text accent contrast (`AccentContrast`) to guarantee WCAG AA 4.5:1 across all macOS system accents, and added `LessonSettingsPane.ConfirmationSnapshot` to reject stale-selection or closed-window confirmations.
+- Concurrency, layout & icon craft: Isolated CoreAudio `installTap` and `scheduleBuffer` callbacks into `nonisolated static` helpers in `VoiceAudio`; extracted `LayoutMetrics.swift` clearing all 112 static Apple UI audit findings (`0 errors, 0 warnings`); reused native `NSSearchField` with key-window `⌘F` across Games, Quick Puzzles, and Review; upgraded `SkillDiagnosticsView` to adaptive grids and Swift Charts; unified `PositionThumbnail` onto vector `BoardThumbnailView`; and refreshed `Checkmate.icon` with a luminous default gradient plate, dark specialization, and native Liquid Glass depth.
+- Automated verification: Verified on the test host with `swift build` (`-warnings-as-errors`), `build.sh` (universal app + `actool`), `test-unit.sh` (all XCTest bundles including `HIGAuditRegressionTests` and Python self-tests), `test-module-boundaries.py`, `test-sidebar.py`, `test-startup-settings.py`, and `test-layout.sh` (489 geometry samples, 0 failures).
+
 # Checkmate 0.11.0
 
 Checkmate 0.11.0 introduces the Discovery-First Mess-Around-to-Mastery Agent alongside multi-round audit, provenance, and acceptance-gate hardening.
