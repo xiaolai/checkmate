@@ -28,6 +28,7 @@ struct TodayView:View {
             .frame(maxWidth:.infinity,alignment:.leading)
             .padding(Metrics.sectionGap)
         }
+        .softVerticalScrollEdge()
         .accessibilityElement(children:.contain)
         .accessibilityIdentifier("today-view")
     }
@@ -41,7 +42,7 @@ struct TodayView:View {
                 AppSymbol.done.image
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                VStack(alignment:.trailing,spacing:2) {
+                VStack(alignment:.trailing,spacing:Metrics.microGap) {
                     Text("Positions You Own")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -51,8 +52,8 @@ struct TodayView:View {
                         .accessibilityIdentifier("today-owned-positions-count")
                 }
             }
-            .padding(.horizontal,12)
-            .padding(.vertical,8)
+            .padding(.horizontal,Metrics.cardPadding)
+            .padding(.vertical,Metrics.smallGap)
             .background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
             .accessibilityElement(children:.combine)
             .accessibilityLabel(String(localized:"Positions You Own: \(model.ownedPositionsCount)",bundle:.checkmate))
@@ -64,7 +65,7 @@ struct TodayView:View {
             HStack(alignment:.center,spacing:Metrics.padding) {
                 BoardThumbnailView(
                     fen:moment.fenBefore,
-                    size:88,
+                    size:Metrics.thumbnailMomentSize,
                     blackAtBottom:moment.side == "b"
                 )
                 VStack(alignment:.leading,spacing:Metrics.smallGap) {
@@ -95,7 +96,7 @@ struct TodayView:View {
                 step.symbol.image
                     .font(.title2)
                     .foregroundStyle(Color.accentColor)
-                    .frame(width:36,height:36)
+                    .frame(width:Metrics.arcadePieceSize,height:Metrics.arcadePieceSize)
                     .accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:Metrics.tightGap) {
                     Text("Next Step")
@@ -133,8 +134,8 @@ struct TodayView:View {
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal,8)
-                        .padding(.vertical,2)
+                        .padding(.horizontal,Metrics.smallGap)
+                        .padding(.vertical,Metrics.microGap)
                         .background(.quaternary,in:Capsule())
                 }
             }
@@ -171,18 +172,18 @@ struct TodayView:View {
         } label: {
             HStack(spacing:Metrics.smallGap) {
                 if let fen=info.fen {
-                    BoardThumbnailView(fen:fen,size:48)
+                    BoardThumbnailView(fen:fen,size:Metrics.thumbnailQueueSize)
                 } else if let board=info.board,!board.isEmpty {
-                    BoardThumbnailView(board:board,size:48)
+                    BoardThumbnailView(board:board,size:Metrics.thumbnailQueueSize)
                 } else {
                     info.symbol.image
                         .font(.title3)
                         .foregroundStyle(Color.accentColor)
-                        .frame(width:48,height:48)
-                        .background(.quaternary.opacity(0.4),in:RoundedRectangle(cornerRadius:6))
+                        .frame(width:Metrics.thumbnailQueueSize,height:Metrics.thumbnailQueueSize)
+                        .background(.quaternary.opacity(0.4),in:RoundedRectangle(cornerRadius:Metrics.compactRadius))
                 }
 
-                VStack(alignment:.leading,spacing:2) {
+                VStack(alignment:.leading,spacing:Metrics.microGap) {
                     Text(verbatim:info.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -198,11 +199,9 @@ struct TodayView:View {
                     .accessibilityHidden(true)
             }
             .padding(Metrics.smallGap)
-            .frame(maxWidth:.infinity,alignment:.leading)
-            .background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(cornerRadius:Metrics.cornerRadius))
+        .frame(maxWidth:.infinity,alignment:.leading)
         .accessibilityIdentifier("today-queue-item-"+item.id)
     }
 }

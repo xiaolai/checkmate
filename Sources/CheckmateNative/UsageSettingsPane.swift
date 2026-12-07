@@ -81,7 +81,9 @@ struct UsageSettingsPane:View {
     }
     private func clear(){
         let alert=NSAlert.destructive(String(localized:"Clear usage history?",bundle:.checkmate),ledger.unavailable ? String(localized:"The unreadable history file is kept, and a new history starts with this session’s activity. Your lessons, recordings and progress are kept.",bundle:.checkmate):String(localized:"This removes completed Checkmate usage history. Activity still running remains recorded. Your lessons, recordings and progress are kept.",bundle:.checkmate),action:String(localized:"Clear History",bundle:.checkmate))
-        guard alert.runModal() == .alertFirstButtonReturn else{return}
-        Task{do{try ledger.clear();try await ledger.flush();error=nil}catch{self.error=String(localized:"Usage history could not be cleared.",bundle:.checkmate)}}
+        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
+            guard response == .alertFirstButtonReturn else{return}
+            Task{do{try ledger.clear();try await ledger.flush();error=nil}catch{self.error=String(localized:"Usage history could not be cleared.",bundle:.checkmate)}}
+        }
     }
 }

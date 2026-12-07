@@ -13,11 +13,13 @@ enum HelpContent {
     ]
 }
 private struct HelpView:View {
-    var body:some View {ScrollView {VStack(alignment:.leading,spacing:16){
-        ForEach(HelpContent.sections){section in VStack(alignment:.leading,spacing:4){Text(section.title).sectionHeading();Text(section.text).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)}}
-    }.padding(20).frame(maxWidth:.infinity,alignment:.leading)}.frame(minWidth:420,minHeight:360)}
+    var body:some View {ScrollView {VStack(alignment:.leading,spacing:Metrics.padding){
+        ForEach(HelpContent.sections){section in VStack(alignment:.leading,spacing:Metrics.tightGap){Text(section.title).sectionHeading();Text(section.text).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)}}
+    }.padding(Metrics.sectionGap).frame(maxWidth:.infinity,alignment:.leading)}.softVerticalScrollEdge().frame(minWidth:420,minHeight:360)}
 }
 @MainActor final class HelpWindow:NSWindowController {
+    /// Escape closes Help, matching Settings and ⌘W.
+    override func cancelOperation(_ sender:Any?){window?.performClose(sender)}
     init(){let w=NSWindow(contentViewController:NSHostingController(rootView:HelpView()));w.title=String(localized:"Checkmate Help",bundle:.checkmate);w.styleMask=[.titled,.closable,.resizable,.miniaturizable];w.setContentSize(NSSize(width:480,height:520));w.isReleasedWhenClosed=false;w.identifier=NSUserInterfaceItemIdentifier("Help");super.init(window:w)}
     required init?(coder:NSCoder){fatalError()}
 }

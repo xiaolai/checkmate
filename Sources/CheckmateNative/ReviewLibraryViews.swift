@@ -17,7 +17,7 @@ struct GameLibraryBrowser:View {
             VStack(alignment:.leading,spacing:Metrics.smallGap){search.frame(minWidth:160);HStack(spacing:Metrics.smallGap){scopePicker.pickerStyle(.menu).fixedSize();sortPicker}}
         }
         results.frame(maxWidth:.infinity,maxHeight:.infinity)
-            .overlay{if dropTargeted{RoundedRectangle(cornerRadius:6).stroke(Color.accentColor,lineWidth:3).allowsHitTesting(false)}}
+            .overlay{if dropTargeted{RoundedRectangle(cornerRadius:Metrics.compactRadius).stroke(Color.accentColor,lineWidth:3).allowsHitTesting(false)}}
             .onDrop(of:[.fileURL],isTargeted:$dropTargeted){providers in drop(providers)}
         footer
     }.onAppear{library.load()}}
@@ -81,14 +81,20 @@ struct GameLibraryBrowser:View {
 /// focuses it.
 struct LibrarySearchField:NSViewRepresentable {
     @Binding var text:String
-    let focusRequests:Int,moveDown:()->Void,submit:()->Void
+    let focusRequests:Int
+    var placeholder:String=String(localized:"Players, event, year or opening",bundle:.checkmate)
+    var identifier:String="library-search"
+    var accessibilityLabel:String=String(localized:"Search the game library",bundle:.checkmate)
+    var moveDown:()->Void={}
+    var submit:()->Void={}
     func makeCoordinator()->Coordinator {Coordinator(self)}
     func makeNSView(context:Context)->NSSearchField {
-        let field=NSSearchField();field.placeholderString=String(localized:"Players, event, year or opening",bundle:.checkmate);field.sendsSearchStringImmediately=true;field.sendsWholeSearchString=false
-        field.delegate=context.coordinator;field.setAccessibilityIdentifier("library-search");field.setAccessibilityLabel(String(localized:"Search the game library",bundle:.checkmate));return field
+        let field=NSSearchField();field.placeholderString=placeholder;field.sendsSearchStringImmediately=true;field.sendsWholeSearchString=false
+        field.delegate=context.coordinator;field.setAccessibilityIdentifier(identifier);field.setAccessibilityLabel(accessibilityLabel);return field
     }
     func updateNSView(_ field:NSSearchField,context:Context){
         context.coordinator.parent=self
+        if field.placeholderString != placeholder{field.placeholderString=placeholder}
         if field.stringValue != text{field.stringValue=text}
         if context.coordinator.focusRequests != focusRequests{context.coordinator.focusRequests=focusRequests;DispatchQueue.main.async{field.window?.makeFirstResponder(field)}}
     }

@@ -378,25 +378,41 @@ struct BarButtonStyle:ViewModifier {
 @available(macOS 26,*) private struct BarGlassButton:ButtonStyle {
     let prominent:Bool
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.self) private var environment
     func makeBody(configuration:Configuration)->some View {
-        configuration.label.padding(.horizontal,8).frame(minHeight:28)
-            .foregroundStyle(foreground).opacity(enabled && configuration.isPressed ? 0.8:1)
-            .glassEffect(!enabled ? .regular:prominent ? .regular.tint(.accentColor).interactive():.regular.interactive(),in:.capsule)
-            .contentShape(.capsule)
+        let base=configuration.label
+            .padding(.horizontal,Metrics.barButtonHorizontalPadding)
+            .frame(minHeight:Metrics.barButtonMinHeight)
+            .foregroundStyle(foreground)
+            .opacity(enabled && configuration.isPressed ? 0.8:1)
+        if reduceTransparency {
+            base
+                .background(reduceTransparencyFill,in:Capsule())
+                .overlay(Capsule().strokeBorder(Color(nsColor:.separatorColor),lineWidth:1))
+                .contentShape(.capsule)
+        } else {
+            base
+                .glassEffect(!enabled ? .regular:prominent ? .regular.tint(.accentColor).interactive():.regular.interactive(),in:.capsule)
+                .contentShape(.capsule)
+        }
+    }
+    private var reduceTransparencyFill:AnyShapeStyle {
+        guard enabled else{return AnyShapeStyle(Color(nsColor:.controlBackgroundColor))}
+        return prominent ? AnyShapeStyle(Color.accentColor):AnyShapeStyle(Color(nsColor:.controlBackgroundColor))
     }
     private var foreground:AnyShapeStyle {
         guard enabled else{return AnyShapeStyle(Color(nsColor:.disabledControlTextColor))}
         guard prominent else{return AnyShapeStyle(.primary)}
-        let tint=Color.accentColor.resolve(in:environment)
-        return AnyShapeStyle(BarButtonStyle.darkLabel(onLinearRed:Double(tint.linearRed),green:Double(tint.linearGreen),blue:Double(tint.linearBlue)) ? Color.black:Color.white)
+        return AnyShapeStyle(AccentContrast.foreground(in:environment))
     }
 }
 /// One group of bar buttons shares a glass container on macOS 26 and later, so neighbouring glass blends as one
-/// surface; before it the group is drawn as it is.
+/// surface; before it (or under Reduce Transparency) the group is drawn as it is.
 struct BarGlassGroup:ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content:Content)->some View {
-        if #available(macOS 26,*) {GlassEffectContainer(spacing:ControlBarView.itemGap){content}} else {content}
+        if #available(macOS 26,*),!reduceTransparency {GlassEffectContainer(spacing:ControlBarView.itemGap){content}} else {content}
     }
 }
 

@@ -31,7 +31,7 @@ struct ReviewDetailContent:View {
     @ObservedObject var model:NativeModel
     @ObservedObject var analyzer:ReviewAnalyzer
     @ObservedObject var voice:VoiceCoach
-    @ObservedObject var orientation:BoardOrientation
+    let orientation:BoardOrientation
     init(review:ReviewController,model:NativeModel){self.review=review;self.model=model;analyzer=model.reviewAnalyzer;voice=model.voice;orientation=model.boardOrientation}
     var body:some View {VStack(alignment:.leading,spacing:Metrics.sectionGap){
         if let d=review.document {
@@ -119,7 +119,12 @@ struct ReviewPracticeSheet:View {
         Picker("Opponent",selection:$preset){ForEach(NewGameChoices.strengths,id:\.tag){Text($0.title).tag($0.tag)}}
         Button("Save This Position for Later"){guard stillShown() else{return};model.saveCurrentReview();model.practiceForkRequested=false}
         HStack{Spacer();Button("Cancel"){model.practiceForkRequested=false}.keyboardShortcut(.cancelAction);Button("Start Practice"){guard stillShown() else{return};model.confirmPracticeFork(side:side,preset:preset)}.keyboardShortcut(.defaultAction)}
-    }.padding(Metrics.padding).frame(minWidth:Metrics.right)}
+    }.padding(Metrics.padding).frame(
+        minWidth:Metrics.reviewPracticeMinWidth,
+        idealWidth:Metrics.reviewPracticeIdealWidth,
+        minHeight:Metrics.reviewPracticeMinHeight,
+        idealHeight:Metrics.reviewPracticeIdealHeight
+    )}
 }
 
 /// The open imagined line's moves, numbered by full moves like the main move list; each one shows its position.
@@ -133,7 +138,7 @@ struct IdeaMoves:View {
             ForEach(Array(moves.enumerated()),id:\.offset){index,move in
                 // The spoken label keeps the move's place in the line; the SAN is the text after the move number.
                 let san=move.split(separator:" ",maxSplits:1).last.map(String.init) ?? move
-                Button(move){review.seekBranch(index+1)}.buttonStyle(.plain).foregroundStyle(index+1==review.branchPly ? .primary:.secondary)
+                Button(move){review.seekBranch(index+1)}.buttonStyle(.borderless).foregroundStyle(index+1==review.branchPly ? .primary:.secondary)
                     .accessibilityLabel("Variation move \(index+1), \(san)")
             }
         }

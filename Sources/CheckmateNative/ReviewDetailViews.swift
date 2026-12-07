@@ -254,7 +254,7 @@ struct ReviewHeader:View {
                 if let assistance=ReviewFormat.assistance(document){Text(verbatim:assistance).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("review-assistance")}
             }
             Spacer(minLength:0)
-            Text(ReviewFormat.result(document.result)).font(.caption.weight(.semibold)).monospacedDigit().padding(.horizontal,6).padding(.vertical,2)
+            Text(ReviewFormat.result(document.result)).font(.caption.weight(.semibold)).monospacedDigit().padding(.horizontal,Metrics.compactGap).padding(.vertical,Metrics.microGap)
                 .background(Capsule().fill(.quaternary)).accessibilityLabel("Result: \(ReviewFormat.result(document.result))")
         }
         HStack(spacing:Metrics.smallGap){
@@ -352,8 +352,8 @@ struct EvaluationGraph:View,AXChartDescriptorRepresentable {
             .onContinuousHover{phase in switch phase{case .active(let location):hovered=index(location.x,proxy,geometry);case .ended:hovered=nil}}
             .gesture(DragGesture(minimumDistance:0).onChanged{drag in if let i=index(drag.location.x,proxy,geometry){choose(i)}})}}
         .overlay(alignment:.topLeading){if let hovered{Text(verbatim:ReviewFormat.readout(document,index:hovered,score:score(hovered),grade:grade(hovered))).font(.caption2).monospacedDigit()
-            .padding(.horizontal,Metrics.tightGap).padding(.vertical,1).background(.regularMaterial,in:RoundedRectangle(cornerRadius:3)).padding(3).allowsHitTesting(false).accessibilityHidden(true)}}
-        .frame(height:64).padding(.vertical,2).background(ReviewCard(radius:6))
+            .padding(.horizontal,Metrics.tightGap).padding(.vertical,1).background(.regularMaterial,in:RoundedRectangle(cornerRadius:Metrics.chipRadius)).padding(Metrics.hairlineGap).allowsHitTesting(false).accessibilityHidden(true)}}
+        .frame(height:64).padding(.vertical,Metrics.microGap).background(ReviewCard(radius:Metrics.compactRadius))
         .help("Evaluation from White's side: light above the line favors White, dark below favors Black. Click or drag to choose a position.")
         // A chart element reports no AXValue, so the selected move, its score and grade are part of its label.
         .accessibilityElement(children:.ignore).accessibilityLabel(ReviewFormat.graphLabel(document,index:selected,score:selected.flatMap(score),grade:selected.flatMap(grade))).accessibilityIdentifier("review-evaluation-graph")
@@ -389,6 +389,7 @@ struct ReviewMoveSection:View {
     /// The list shows whole rows only, up to `visibleRows`; a longer game scrolls inside it.
     private static let rowHeight:CGFloat=22,visibleRows=12
     @Namespace private var rotor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var moments:[ReviewMoment] {analyzer.fairness.engineHelpAllowed && analyzer.batchDocument==document.id ? analyzer.moments.filter{document.nodes.indices.contains($0.id)}:[]}
     private func select(_ id:Int){model.selectReviewNode(id,in:review)}
     var body:some View {
@@ -416,10 +417,13 @@ struct ReviewMoveSection:View {
                     case .line(let ids,let depth):variation(ids,depth:depth).id(entry.id)
                     case .idea(let branch):idea(branch).id(entry.id)
                     }
-                }}.padding(.vertical,2)}
+                }}.padding(.vertical,Metrics.microGap)}
                 .frame(height:CGFloat(min(entries.count,Self.visibleRows))*Self.rowHeight+4)
-                .background(ReviewCard(radius:6))
-                .onAppear{scroll(proxy,entries)}.onChange(of:review.nodeID){_,_ in withAnimation(.easeInOut(duration:0.15)){scroll(proxy,entries)}}
+                .background(ReviewCard(radius:Metrics.compactRadius))
+                .onAppear{scroll(proxy,entries)}.onChange(of:review.nodeID){_,_ in
+                    if reduceMotion {scroll(proxy,entries)}
+                    else {withAnimation(.easeInOut(duration:0.15)){scroll(proxy,entries)}}
+                }
             }
         }
         // VoiceOver's rotor steps through the key moments in the move list.
@@ -434,17 +438,17 @@ struct ReviewMoveSection:View {
         ScrollView(.horizontal,showsIndicators:false){HStack(spacing:2){ForEach(Array(ids.enumerated()),id:\.element){index,id in
             let n=document.nodes[id],chosen=review.branch==nil && review.nodeID==id
             Button(ReviewFormat.variationMoveText(n,first:index==0)){select(id)}.buttonStyle(.plain).font(.callout).monospacedDigit()
-                .foregroundStyle(chosen ? Color.primary:Color.secondary).fontWeight(chosen ? .semibold:.regular).padding(.horizontal,3)
-                .background(RoundedRectangle(cornerRadius:4).fill(chosen ? Color.accentColor.opacity(0.25):Color.clear))
+                .foregroundStyle(chosen ? Color.primary:Color.secondary).fontWeight(chosen ? .semibold:.regular).padding(.horizontal,Metrics.hairlineGap)
+                .background(RoundedRectangle(cornerRadius:Metrics.subtleRadius).fill(chosen ? Color.accentColor.opacity(0.25):Color.clear))
                 .accessibilityLabel(String(localized:"Variation, \(ReviewFormat.moveLabel(n))",bundle:.checkmate,comment:"A move of a recorded variation in the move list, read aloud, as in: Variation, 2, Black, dxc4")).accessibilityAddTraits(chosen ? .isSelected:[])
-        }}.padding(.leading,CGFloat(26+12*depth))}.frame(height:Self.rowHeight)
+        }}.padding(.leading,Metrics.variationBaseIndent+Metrics.variationDepthIndent*CGFloat(depth))}.frame(height:Self.rowHeight)
     }
     /// A kept idea, inline under the move it replaces; choosing it opens it at its first move.
     private func idea(_ branch:ReviewBranch)->some View {
         let open=review.branch?.id==branch.id,label=ReviewFormat.ideaLabel(document,branch)
         return Button(label){do{try review.openSavedBranch(branch.id);review.seekBranch(1)}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"This variation could not be opened.",bundle:.checkmate))}}
             .buttonStyle(.plain).font(.callout).italic().foregroundStyle(open ? Color.primary:Color.secondary).lineLimit(1).truncationMode(.tail)
-            .padding(.leading,38).frame(maxWidth:.infinity,minHeight:Self.rowHeight,maxHeight:Self.rowHeight,alignment:.leading)
+            .padding(.leading,Metrics.ideaIndent).frame(maxWidth:.infinity,minHeight:Self.rowHeight,maxHeight:Self.rowHeight,alignment:.leading)
             .accessibilityLabel(String(localized:"Variation, \(label)",bundle:.checkmate,comment:"A kept variation in the move list, read aloud, then its name")).accessibilityAddTraits(open ? .isSelected:[])
     }
     /// A move: its SAN, the record's own annotation glyphs, then the engine's grade in its colour.
@@ -452,14 +456,14 @@ struct ReviewMoveSection:View {
         if let id {
             let n=document.nodes[id],chosen=review.branch==nil && review.nodeID==id,grade=graded ? analyzer.grade(id):nil,glyphs=ReviewFormat.glyphs(n.nags)
             let reason=[grade?.name,ReviewFormat.glyphMeanings(n.nags).map{String(localized:"Marked in the record: \($0)",bundle:.checkmate,comment:"The record's own annotation of a move, then what it means")}].compactMap{$0}.joined(separator:"; ")
-            Button{select(id)} label:{HStack(spacing:2){
+            Button{select(id)} label:{HStack(spacing:Metrics.microGap){
                 Text(verbatim:n.san ?? "").monospacedDigit().foregroundStyle(Color.primary).fontWeight(chosen ? .semibold:.regular)
                 if !glyphs.isEmpty{Text(verbatim:glyphs).foregroundStyle(.secondary).accessibilityHidden(true)}
                 if let grade{Text(verbatim:grade.glyph).fontWeight(.bold).foregroundStyle(ReviewGradeStyle.color(grade)).accessibilityHidden(true)}
                 Spacer(minLength:0)
-            }.padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:Self.rowHeight-2).background(RoundedRectangle(cornerRadius:4).fill(chosen ? Color.accentColor.opacity(0.25):Color.clear)).contentShape(Rectangle())}
+            }.padding(.horizontal,Metrics.compactGap).frame(maxWidth:.infinity,minHeight:Self.rowHeight-2).background(RoundedRectangle(cornerRadius:Metrics.subtleRadius).fill(chosen ? Color.accentColor.opacity(0.25):Color.clear)).contentShape(Rectangle())}
             .buttonStyle(.plain).help(reason).accessibilityLabel(ReviewFormat.moveLabel(n)).accessibilityValue(reason).accessibilityAddTraits(chosen ? .isSelected:[]).accessibilityRotorEntry(id:id,in:rotor)
-        } else {Text(empty).foregroundStyle(.secondary).padding(.horizontal,6).frame(maxWidth:.infinity,alignment:.leading)}
+        } else {Text(empty).foregroundStyle(.secondary).padding(.horizontal,Metrics.compactGap).frame(maxWidth:.infinity,alignment:.leading)}
     }
 }
 
@@ -546,7 +550,7 @@ struct ImaginedLineCallout:View {
             else{Text(FairnessPolicy.analysisHidden).foregroundStyle(.secondary)}
             if review.canUndoIdeaChange{Button("Undo Change"){do{try review.undoIdeaChange();model.saveReview()}catch{model.storageError=userFacingMessage(error,fallback:String(localized:"The change could not be undone.",bundle:.checkmate))}}}
         }.controlSize(.small)
-    }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(RoundedRectangle(cornerRadius:Metrics.cornerRadius).fill(Color.accentColor.opacity(0.08))).overlay(RoundedRectangle(cornerRadius:Metrics.cornerRadius).strokeBorder(Color.accentColor.opacity(0.3)))}
+    }.padding(Metrics.controlHorizontalPadding).background(RoundedRectangle(cornerRadius:Metrics.cornerRadius).fill(Color.accentColor.opacity(0.08))).overlay(RoundedRectangle(cornerRadius:Metrics.cornerRadius).strokeBorder(Color.accentColor.opacity(0.3))).frame(maxWidth:.infinity,alignment:.leading)}
 }
 
 /// The optional voice coach in review: status, its actions and what was said, newest first.

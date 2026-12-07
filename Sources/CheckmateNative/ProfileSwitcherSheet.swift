@@ -12,10 +12,10 @@ struct ProfileSwitcherSheet:View {
     @State private var newAvatar:LearnerAvatar = .star
 
     var body:some View {
-        VStack(alignment:.leading,spacing:16) {
+        VStack(alignment:.leading,spacing:Metrics.padding) {
             HStack {
                 Text("Learner Profiles")
-                    .font(.title2.bold())
+                    .sectionHeading(.title2.bold())
                 Spacer()
                 Button("Done") {dismiss()}
                     .keyboardShortcut(.cancelAction)
@@ -25,7 +25,10 @@ struct ProfileSwitcherSheet:View {
             if creating {
                 createProfileForm
             } else {
-                profileList
+                ScrollView {
+                    profileList
+                }
+                .softVerticalScrollEdge()
                 HStack {
                     Button {
                         newName=""
@@ -40,8 +43,13 @@ struct ProfileSwitcherSheet:View {
                 }
             }
         }
-        .padding(20)
-        .frame(width:440)
+        .padding(Metrics.sheetPadding)
+        .frame(
+            minWidth:Metrics.profileSheetMinWidth,
+            idealWidth:Metrics.profileSheetIdealWidth,
+            minHeight:Metrics.profileSheetMinHeight,
+            idealHeight:Metrics.profileSheetIdealHeight
+        )
     }
 
     /// The modes this build offers a new profile.
@@ -52,24 +60,24 @@ struct ProfileSwitcherSheet:View {
     }
 
     private var profileList:some View {
-        VStack(spacing:10) {
+        VStack(spacing:Metrics.controlHorizontalPadding) {
             ForEach(Self.listed(model.profiles,active:model.activeProfile.id)) {profile in
                 let isActive=profile.id == model.activeProfile.id
-                HStack(spacing:14) {
-                    Image(systemName:profile.avatar.symbolName)
+                HStack(spacing:Metrics.panelPadding) {
+                    AppSymbol.avatar(profile.avatar).image
                         .font(.largeTitle)
-                        .foregroundStyle(profile.mode == .kid ? Color.orange : Color.accentColor)
-                        .frame(width:36,height:36)
+                        .foregroundStyle(profile.mode == .kid ? Color.orange:Color.accentColor)
+                        .frame(width:Metrics.arcadePieceSize,height:Metrics.arcadePieceSize)
                         .accessibilityHidden(true)
 
-                    VStack(alignment:.leading,spacing:2) {
-                        HStack(spacing:6) {
+                    VStack(alignment:.leading,spacing:Metrics.microGap) {
+                        HStack(spacing:Metrics.compactGap) {
                             Text(profile.name).font(.headline)
                             if isActive {
                                 Text("Active")
                                     .font(.caption.bold())
-                                    .padding(.horizontal,6)
-                                    .padding(.vertical,2)
+                                    .padding(.horizontal,Metrics.compactGap)
+                                    .padding(.vertical,Metrics.microGap)
                                     .background(Color.accentColor.opacity(0.18),in:Capsule())
                             }
                         }
@@ -90,48 +98,53 @@ struct ProfileSwitcherSheet:View {
                         .accessibilityIdentifier("profile-switch-\(profile.id)")
                     }
                 }
-                .padding(12)
+                .padding(Metrics.cardPadding)
                 .background(
-                    RoundedRectangle(cornerRadius:10)
-                        .fill(isActive ? Color.accentColor.opacity(0.10) : Color(nsColor:.controlBackgroundColor))
+                    RoundedRectangle(cornerRadius:Metrics.cardRadius)
+                        .fill(isActive ? Color.accentColor.opacity(0.10):Color(nsColor:.controlBackgroundColor))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius:10)
-                        .strokeBorder(isActive ? Color.accentColor : Color.secondary.opacity(0.2),lineWidth:isActive ? 1.5 : 1)
+                    RoundedRectangle(cornerRadius:Metrics.cardRadius)
+                        .strokeBorder(isActive ? Color.accentColor:Color.secondary.opacity(0.2),lineWidth:isActive ? 1.5:1)
                 )
             }
         }
     }
 
     private var createProfileForm:some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text("New Learner Profile").font(.headline)
+        VStack(alignment:.leading,spacing:Metrics.cardPadding) {
+            Text("New Learner Profile").sectionHeading()
             TextField("Name",text:$newName)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("profile-name-field")
 
-            Picker("Mode",selection:$newMode) {
-                ForEach(Self.offeredModes,id:\.self) {mode in
-                    Text(mode.title).tag(mode)
+            if Self.offeredModes.count > 1 {
+                Picker("Mode",selection:$newMode) {
+                    ForEach(Self.offeredModes,id:\.self) {mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Text(newMode.summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing:10) {
+            HStack(spacing:Metrics.controlHorizontalPadding) {
                 ForEach(LearnerAvatar.allCases,id:\.self) {avatar in
+                    let isSelected=newAvatar == avatar
                     Button {
                         newAvatar=avatar
                     } label: {
-                        Image(systemName:avatar.symbolName)
+                        AppSymbol.avatar(avatar).image
                             .font(.title2)
-                            .padding(6)
-                            .background(newAvatar == avatar ? Color.accentColor.opacity(0.22) : Color.clear,in:Circle())
+                            .foregroundStyle(isSelected ? Color.accentColor:.primary)
+                            .padding(Metrics.compactGap)
+                            .background(isSelected ? Color.accentColor.opacity(0.22):Color.clear,in:Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                     .accessibilityLabel(avatar.title)
+                    .accessibilityAddTraits(isSelected ? .isSelected:[])
                 }
             }
 
@@ -140,7 +153,7 @@ struct ProfileSwitcherSheet:View {
                 Spacer()
                 Button("Create & Switch") {
                     let clean=newName.trimmingCharacters(in:.whitespacesAndNewlines)
-                    let finalName=clean.isEmpty ? (newMode == .kid ? String(localized:"Little Star",bundle:.checkmate) : String(localized:"Player",bundle:.checkmate)) : clean
+                    let finalName=clean.isEmpty ? (newMode == .kid ? String(localized:"Little Star",bundle:.checkmate):String(localized:"Player",bundle:.checkmate)):clean
                     model.createProfile(name:finalName,avatar:newAvatar,mode:newMode)
                     creating=false
                     dismiss()

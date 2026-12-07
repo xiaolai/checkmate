@@ -91,11 +91,11 @@ struct TrainingLibraryView:View {
             Text("Preview: these exercises are machine-checked, but an editor has not reviewed them yet.").font(.caption).foregroundStyle(.secondary)
             ForEach(beginner,id:\.id){entry in row(entry)}
         }
-    }.frame(maxWidth:.infinity,alignment:.leading).padding(Metrics.sectionGap)}}
-    private func row(_ entry:TrainingEntryDefinition)->some View {Group{
+    }.frame(maxWidth:.infinity,alignment:.leading).padding(Metrics.sectionGap)}.softVerticalScrollEdge()}
+    private func row(_ entry:TrainingEntryDefinition)->some View {GroupBox {VStack(alignment:.leading,spacing:Metrics.smallGap){
         Button{open(entry)}label:{HStack(alignment:.top){
-            (entry.legacyKind != nil ? AppSymbol.gameActivity:.exercise).image.frame(width:Metrics.padding*2).accessibilityHidden(true)
-            VStack(alignment:.leading,spacing:2){
+            (entry.legacyKind != nil ? AppSymbol.gameActivity:.exercise).image.frame(width:Metrics.iconColumnWidth).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:Metrics.microGap){
                 HStack{Text(entry.title).font(.headline);Text(entry.origin == .existing ? String(localized:"Existing game",bundle:.checkmate):entry.increment == .beginner ? String(localized:"Preview",bundle:.checkmate,comment:"Badge: this item can be tried before it is unlocked"):String(localized:"New",bundle:.checkmate,comment:"Badge: this item has not been played yet")).font(.caption).padding(.horizontal,Metrics.tightGap).background(.quaternary,in:Capsule())}
                 Text(entry.summary).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Text(TrainingLabels.ruleMode(entry.ruleMode)).font(.caption).foregroundStyle(.secondary)
@@ -109,15 +109,14 @@ struct TrainingLibraryView:View {
             let subskills=variants(entry)
             if subskills.count>1 {
                 TrainingButtonRows(items:subskills){variant in Button(TrainingLabels.variant(variant)){model.startTraining(entry.id,variant:variant)}.controlSize(.small).accessibilityIdentifier("training-variant-\(entry.id)-\(variant)")}
-                    .padding(.leading,Metrics.padding*2)
+                    .padding(.leading,Metrics.iconColumnWidth)
             }
         }
-        TrainingLessonLinks(model:model,entry:entry).padding(.leading,Metrics.padding*2)
+        TrainingLessonLinks(model:model,entry:entry).padding(.leading,Metrics.iconColumnWidth)
         if let kind=entry.legacyKind,TrainingRolloutPolicy.beginnerEnabled,let bridge=training.provider?.bridge(for:kind) {
-            Button("Try the Same Idea in Normal Chess"){model.startTrainingScenario(bridge.id)}.controlSize(.small).padding(.leading,Metrics.padding*2).accessibilityIdentifier("training-bridge-"+kind.rawValue)
+            Button("Try the Same Idea in Normal Chess"){model.startTrainingScenario(bridge.id)}.controlSize(.small).padding(.leading,Metrics.iconColumnWidth).accessibilityIdentifier("training-bridge-"+kind.rawValue)
         }
-        Divider()
-    }}
+    }.frame(maxWidth:.infinity,alignment:.leading)}}
     private func open(_ entry:TrainingEntryDefinition){
         if let kind=entry.legacyKind{model.playTrainingGame(kind)}else{model.startTraining(entry.id)}
     }

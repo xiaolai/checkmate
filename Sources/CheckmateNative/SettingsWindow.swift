@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import SwiftUI
 import CheckmateCore
 /// A settings pane; the raw value is the saved identifier and `title` is only what the sidebar shows (D-12).
@@ -15,9 +15,12 @@ enum SettingsCategory:String,CaseIterable,Identifiable {case board,sound,lessons
     }
     static let sidebar=allCases.filter{$0.sidebarCategory==$0}
 }
-private final class SettingsSelection:ObservableObject {@Published var category:SettingsCategory? = .board}
+@MainActor @Observable private final class SettingsSelection {
+    var category:SettingsCategory? = .board {didSet{onChange?(category)}}
+    @ObservationIgnored var onChange:((SettingsCategory?)->Void)?
+}
 private struct SettingsSidebar:View {
-    @ObservedObject var selection:SettingsSelection
+    let selection:SettingsSelection
     var body:some View {
         List(SettingsCategory.sidebar,selection:Binding(get:{selection.category?.sidebarCategory},set:{selection.category=$0})){category in
             Label(category.title,symbol:category.symbol).tag(category)
@@ -25,7 +28,7 @@ private struct SettingsSidebar:View {
     }
 }
 private struct SettingsForm:View {
-    @ObservedObject var selection:SettingsSelection
+    let selection:SettingsSelection
     @ObservedObject var session:GameSession
     @ObservedObject var voice:VoiceCoach
     @ObservedObject var companion:CompanionBroker
@@ -46,15 +49,17 @@ private struct SettingsForm:View {
         guard !NativePolicy.silent else {companionSetupStatus=String(localized:"Codex setup is disabled during automation.",bundle:.checkmate);return}
         guard let codex=CompanionInstallation.installedCodex() else {companionSetupStatus=String(localized:"Codex is not installed, so there is no Checkmate setup in it to remove.",bundle:.checkmate);return}
         let alert=NSAlert.destructive(String(localized:"Remove Checkmate from Codex?",bundle:.checkmate),String(localized:"Codex will no longer start Checkmate’s chess tools, and Checkmate’s companion skill is removed. A skill you edited is kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate))
-        guard alert.runModal() == .alertFirstButtonReturn else{return}
-        companionSetupRunning=true;companionSetupDetails=nil
-        Task {
-            do {
-                let skill=try Data(contentsOf:NativeResources.url("companion-skill.md"))
-                let removal=try await Task.detached {try CompanionInstallation.unregister(codex:codex,bundledSkill:skill)}.value
-                switch removal {case .removed:companionSetupStatus=String(localized:"Removed from Codex, with Checkmate’s companion skill.",bundle:.checkmate);case .absent:companionSetupStatus=String(localized:"Removed from Codex. No companion skill was installed.",bundle:.checkmate);case .kept:companionSetupStatus=String(localized:"Removed from Codex. Your edited companion skill was kept.",bundle:.checkmate)}
-            } catch {companionSetupStatus=userFacingMessage(error,fallback:String(localized:"Codex setup could not be removed.",bundle:.checkmate));companionSetupDetails=(error as? CompanionInstallation.CodexCommandFailure)?.details}
-            companionSetupRunning=false;model.refreshCodexSetup();skill=Self.skillState()
+        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
+            guard response == .alertFirstButtonReturn else{return}
+            companionSetupRunning=true;companionSetupDetails=nil
+            Task {
+                do {
+                    let skill=try Data(contentsOf:NativeResources.url("companion-skill.md"))
+                    let removal=try await Task.detached {try CompanionInstallation.unregister(codex:codex,bundledSkill:skill)}.value
+                    switch removal {case .removed:companionSetupStatus=String(localized:"Removed from Codex, with Checkmate’s companion skill.",bundle:.checkmate);case .absent:companionSetupStatus=String(localized:"Removed from Codex. No companion skill was installed.",bundle:.checkmate);case .kept:companionSetupStatus=String(localized:"Removed from Codex. Your edited companion skill was kept.",bundle:.checkmate)}
+                } catch {companionSetupStatus=userFacingMessage(error,fallback:String(localized:"Codex setup could not be removed.",bundle:.checkmate));companionSetupDetails=(error as? CompanionInstallation.CodexCommandFailure)?.details}
+                companionSetupRunning=false;model.refreshCodexSetup();skill=Self.skillState()
+            }
         }
     }
     /// Whether the installed companion skill matches this version; read only, never written at launch. Automation reads
@@ -164,21 +169,26 @@ private struct SettingsForm:View {
             Section("Guidance"){Picker("Practice guidance",selection:session.binding(\.coachingMode)){Text("Guided game").tag("guided");Text("On request").tag("on_request");Text("Quiet").tag("quiet")}}
             Section{Toggle("Analyze When Opened",isOn:session.binding(\.reviewAutoAnalyze)).accessibilityIdentifier("review-auto-analyze");Toggle("Show Best Move Arrow",isOn:session.binding(\.reviewBestMoveArrow)).accessibilityIdentifier("review-best-move-arrow")} header:{Text("Game review")} footer:{Text("Opening a game for review analyzes it with Stockfish. Moves already analyzed are not searched again. The bar beside the board shows the evaluation, and the arrow shows the engine's choice. Neither is shown during a network game, and nothing is analyzed then.").foregroundStyle(.secondary)}
         }
-    }.formStyle(.grouped).frame(minWidth:Metrics.settingsDetailMinimum,minHeight:Metrics.settingsFormMinimumHeight).onReceive(model.$codexSetup){codexSetup=$0}.onChange(of:selection.category){_,category in session.state.window.settingsCategory=(category ?? .board).rawValue;session.emit(semantic:false,save:true)}}
+    }.formStyle(.grouped).softVerticalScrollEdge().frame(minWidth:Metrics.settingsDetailMinimum,minHeight:Metrics.settingsFormMinimumHeight).onReceive(model.$codexSetup){codexSetup=$0}.onChange(of:selection.category){_,category in session.state.window.settingsCategory=(category ?? .board).rawValue;session.emit(semantic:false,save:true)}}
 }
 @MainActor final class SettingsWindow:NSWindowController,NSToolbarDelegate {
     /// Escape closes Settings, as ⌘W (File ▸ Close) does.
     override func cancelOperation(_ sender:Any?){window?.performClose(sender)}
-    private let selection=SettingsSelection(),titleID=NSToolbarItem.Identifier("settings.title"),titleLabel=textLabel(String(localized:"Settings",bundle:.checkmate),.title3,.semibold)
-    private var titleFollowsPane:AnyCancellable?
-    init(model:NativeModel){selection.category=SettingsCategory(stored:model.session.state.window.settingsCategory);let w=NSWindow(contentRect:NSRect(x:0,y:0,width:Metrics.settingsWidth,height:Metrics.settingsHeight),styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false);super.init(window:w)
+    private let selection=SettingsSelection()
+    private let split=NSSplitViewController()
+    init(model:NativeModel){selection.category=SettingsCategory(stored:model.session.state.window.settingsCategory);let w=NSWindow(contentRect:NSRect(x:0,y:0,width:Metrics.settingsWidth,height:Metrics.settingsHeight),styleMask:[.titled,.closable,.resizable,.fullSizeContentView],backing:.buffered,defer:false);super.init(window:w)
         // Titled by its pane (V-23); the identifier stays "Settings" so automation and the Window menu can find it.
-        w.title=String(localized:"Settings",bundle:.checkmate);w.identifier=NSUserInterfaceItemIdentifier("Settings");w.titleVisibility = .hidden;w.isReleasedWhenClosed=false;w.autorecalculatesKeyViewLoop=true
-        let split=NSSplitViewController(),side=NSSplitViewItem(sidebarWithViewController:NSHostingController(rootView:SettingsSidebar(selection:selection))),detail=NSSplitViewItem(viewController:NSHostingController(rootView:SettingsForm(selection:selection,session:model.session,voice:model.voice,companion:model.companion,model:model,voiceAudio:model.voice.audio,preview:model.voicePreview,about:AboutFacts(model:model),lessonLanguages:model.lessonLanguages,usage:model.usage,library:model.learning.library)))
-        side.canCollapse=false;side.minimumThickness=Metrics.settingsSidebar;side.maximumThickness=Metrics.settingsSidebar;side.allowsFullHeightLayout=true;side.titlebarSeparatorStyle = .none;detail.titlebarSeparatorStyle = .automatic;split.addSplitViewItem(side);split.addSplitViewItem(detail);w.contentViewController=split
-        let toolbar=NSToolbar(identifier:"Settings.Toolbar");toolbar.delegate=self;toolbar.displayMode = .iconOnly;toolbar.centeredItemIdentifiers=[titleID];w.toolbar=toolbar;w.toolbarStyle = .unified;w.setContentSize(NSSize(width:Metrics.settingsWidth,height:Metrics.settingsHeight));w.center()
-        // The titlebar is opaque with a separator over the scrolling form, so a scrolled section no longer slides under the title.
-        titleFollowsPane=selection.$category.sink{[weak self] category in let title=category?.sidebarCategory.title ?? String(localized:"Settings",bundle:.checkmate);self?.window?.title=title;self?.titleLabel.stringValue=title}
+        w.title=selection.category?.sidebarCategory.title ?? String(localized:"Settings",bundle:.checkmate);w.identifier=NSUserInterfaceItemIdentifier("Settings");w.titleVisibility = .visible;w.isReleasedWhenClosed=false;w.autorecalculatesKeyViewLoop=true
+        w.contentMinSize=NSSize(width:Metrics.settingsMinWidth,height:Metrics.settingsMinHeight)
+        let side=NSSplitViewItem(sidebarWithViewController:NSHostingController(rootView:SettingsSidebar(selection:selection))),detail=NSSplitViewItem(viewController:NSHostingController(rootView:SettingsForm(selection:selection,session:model.session,voice:model.voice,companion:model.companion,model:model,voiceAudio:model.voice.audio,preview:model.voicePreview,about:AboutFacts(model:model),lessonLanguages:model.lessonLanguages,usage:model.usage,library:model.learning.library)))
+        side.canCollapse=false;side.minimumThickness=Metrics.settingsSidebar;side.maximumThickness=Metrics.settingsSidebar;side.allowsFullHeightLayout=true;side.titlebarSeparatorStyle = .none
+        if #available(macOS 26,*) {w.titlebarSeparatorStyle = .none;detail.titlebarSeparatorStyle = .none} else {detail.titlebarSeparatorStyle = .automatic}
+        split.addSplitViewItem(side);split.addSplitViewItem(detail);w.contentViewController=split
+        let toolbar=NSToolbar(identifier:"Settings.Toolbar");toolbar.delegate=self;toolbar.displayMode = .iconOnly;w.toolbar=toolbar;w.toolbarStyle = .unified;w.setContentSize(NSSize(width:Metrics.settingsWidth,height:Metrics.settingsHeight));w.center()
+        selection.onChange={[weak self] category in
+            let title=category?.sidebarCategory.title ?? String(localized:"Settings",bundle:.checkmate)
+            self?.window?.title=title
+        }
     }
     func selectCategory(_ value:SettingsCategory){selection.category=value}
     /// Opens Settings on one pane, as a failure's button does (V-27).
@@ -192,7 +202,12 @@ private struct SettingsForm:View {
         setup?.registered==true || (skill.map{$0 != .notInstalled} ?? false)
     }
     required init?(coder:NSCoder){fatalError()}
-    func toolbarDefaultItemIdentifiers(_ t:NSToolbar)->[NSToolbarItem.Identifier]{[.flexibleSpace,titleID,.flexibleSpace]}
+    func toolbarDefaultItemIdentifiers(_ t:NSToolbar)->[NSToolbarItem.Identifier]{[.sidebarTrackingSeparator,.flexibleSpace]}
     func toolbarAllowedItemIdentifiers(_ t:NSToolbar)->[NSToolbarItem.Identifier]{toolbarDefaultItemIdentifiers(t)}
-    func toolbar(_ t:NSToolbar,itemForItemIdentifier id:NSToolbarItem.Identifier,willBeInsertedIntoToolbar:Bool)->NSToolbarItem?{let item=NSToolbarItem(itemIdentifier:id);item.view=titleLabel;item.isBordered=false;item.label=String(localized:"Settings",bundle:.checkmate);return item}
+    func toolbar(_ t:NSToolbar,itemForItemIdentifier id:NSToolbarItem.Identifier,willBeInsertedIntoToolbar:Bool)->NSToolbarItem?{
+        if id == .sidebarTrackingSeparator {
+            return NSTrackingSeparatorToolbarItem(identifier:id,splitView:split.splitView,dividerIndex:0)
+        }
+        return nil
+    }
 }

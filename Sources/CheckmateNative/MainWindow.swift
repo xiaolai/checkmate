@@ -54,6 +54,11 @@ final class BoardTitleView:NSView {
     /// so it stays centred on the board and inside the area, and never wider than the board (120 points at least).
     static func room(centre:CGFloat,span:CGFloat,board:CGFloat)->CGFloat {min(2*max(0,min(centre,span-centre)),max(120,board-Metrics.padding*2))}
 }
+/// Non-hit-testing full-size hosting view for root modal sheets so clicks and AX pass through to the board.
+private final class PassThroughHostingView<Content:View>:NSHostingView<Content> {
+    override func hitTest(_ point:NSPoint)->NSView? {nil}
+    override func accessibilityChildren()->[Any]? {[]}
+}
 @MainActor final class GameWindow:NSWindowController,NSWindowDelegate,NSToolbarDelegate,NSMenuItemValidation {
     let relationships=RelationshipController(),history=PracticeHistory()
     let model:NativeModel,board=BoardView(),split=DrawerSplitViewController(),main=NSViewController()
@@ -64,6 +69,7 @@ final class BoardTitleView:NSView {
     private(set) var barFrames:[String:CGRect]=[:]
     var sidebarItem:NSSplitViewItem!,boardItem:NSSplitViewItem!,inspectorItem:NSSplitViewItem!,controls:NSHostingView<TransportContent>!,placeView:NSHostingView<PlacePageContent>!,puzzles:NSHostingView<PuzzleLibraryContent>!
     private(set) var playbackLineView:NSHostingView<LessonProgressContent>?
+    private var shellSheetHostView:NSHostingView<ShellSheetHost>?
     private var playbackHeight:NSLayoutConstraint!
     private(set) var reviewWorkspaceView:NSHostingView<ReviewWorkspaceContent>!
     private var workspaceAboveControls:NSLayoutConstraint!,workspaceFill:NSLayoutConstraint!
@@ -289,7 +295,7 @@ final class BoardTitleView:NSView {
 
     /// Board, place pages, activity controls and the shared sheet presenter.
     private func buildBoardArea(){
-        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,discovery:model.discovery,discoveryActive:model.discoveryActive,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(learning:model.learning,session:model.session))
+        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,discovery:model.discovery,discoveryActive:model.discoveryActive,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(model:model,learning:model.learning,session:model.session))
         reviewWorkspaceView=VisibleHostingView(rootView:ReviewWorkspaceContent(model:model))
         // The workspace fills the board area through its constraints; its list would otherwise feed a size back into them
         // that changes with every layout pass (an endless Update Constraints loop).
@@ -303,6 +309,11 @@ final class BoardTitleView:NSView {
         main.view.addSubview(banner);banner.translatesAutoresizingMaskIntoConstraints=false
         NSLayoutConstraint.activate([banner.leadingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.leadingAnchor),banner.trailingAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.trailingAnchor),banner.topAnchor.constraint(equalTo:main.view.safeAreaLayoutGuide.topAnchor)])
         model.$storageError.removeDuplicates().receive(on:RunLoop.main).sink{[weak self] message in guard let self=self else{return};self.errorBanner?.isHidden=message==nil;if let message=message{self.announce(message,on:self.errorBanner)}}.store(in:&observations)
+        let sheetHost=PassThroughHostingView(rootView:ShellSheetHost(model:model))
+        sheetHost.sizingOptions=[]
+        shellSheetHostView=sheetHost
+        main.view.addSubview(sheetHost);sheetHost.translatesAutoresizingMaskIntoConstraints=false
+        NSLayoutConstraint.activate([sheetHost.leadingAnchor.constraint(equalTo:main.view.leadingAnchor),sheetHost.trailingAnchor.constraint(equalTo:main.view.trailingAnchor),sheetHost.topAnchor.constraint(equalTo:main.view.topAnchor),sheetHost.bottomAnchor.constraint(equalTo:main.view.bottomAnchor)])
         let playbackLine=VisibleHostingView(rootView:LessonProgressContent(model:model,review:model.review,session:model.session,learning:model.learning))
         playbackLineView=playbackLine
         main.view.addSubview(playbackLine);playbackLine.translatesAutoresizingMaskIntoConstraints=false

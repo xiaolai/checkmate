@@ -7,20 +7,21 @@ struct CommandPaletteView:View {
     var onDismiss:()->Void
 
     @FocusState private var searchFocused:Bool
+    @Environment(\.self) private var environment
 
     var body:some View {
         VStack(spacing:0) {
             searchHeader
-            Divider()
             resultsList
-            Divider()
+        }
+        .safeAreaInset(edge:.bottom,spacing:0) {
             footerHint
         }
-        .frame(width:540,height:380)
-        .background(.regularMaterial,in:RoundedRectangle(cornerRadius:12))
-        .overlay(
-            RoundedRectangle(cornerRadius:12)
-                .strokeBorder(.quaternary,lineWidth:1)
+        .frame(
+            minWidth:Metrics.paletteMinWidth,
+            idealWidth:Metrics.paletteIdealWidth,
+            minHeight:Metrics.paletteMinHeight,
+            idealHeight:Metrics.paletteIdealHeight
         )
         .onAppear {
             searchFocused=true
@@ -81,25 +82,21 @@ struct CommandPaletteView:View {
             .accessibilityIdentifier("command-palette-close")
         }
         .padding(.horizontal,Metrics.padding)
-        .padding(.vertical,12)
+        .padding(.vertical,Metrics.cardPadding)
+        .background(.bar)
     }
 
     @ViewBuilder private var resultsList:some View {
         if model.results.isEmpty {
-            VStack(spacing:Metrics.smallGap) {
-                AppSymbol.search.image
-                    .font(.largeTitle)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text("No matching destinations.")
-                    .foregroundStyle(.secondary)
+            ContentUnavailableView {
+                Label(String(localized:"No matching destinations.",bundle:.checkmate),symbol:.search)
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .accessibilityIdentifier("command-palette-empty")
         } else {
             ScrollViewReader {proxy in
                 ScrollView {
-                    LazyVStack(spacing:2) {
+                    LazyVStack(spacing:Metrics.microGap) {
                         ForEach(model.results) {item in
                             paletteRow(item)
                                 .id(item.id)
@@ -107,6 +104,7 @@ struct CommandPaletteView:View {
                     }
                     .padding(Metrics.smallGap)
                 }
+                .softVerticalScrollEdge()
                 .onChange(of:model.selectedID) {_,newID in
                     if let newID {
                         proxy.scrollTo(newID,anchor:.center)
@@ -119,6 +117,9 @@ struct CommandPaletteView:View {
 
     private func paletteRow(_ item:CommandPaletteItem)->some View {
         let selected=model.selectedID == item.id
+        let selectedPrimary=AccentContrast.foreground(in:environment)
+        let selectedSecondary=AccentContrast.secondaryForeground(in:environment)
+        let selectedBadgeFill=AccentContrast.badgeFill(in:environment)
         return Button {
             model.execute(item)
             onDismiss()
@@ -126,19 +127,19 @@ struct CommandPaletteView:View {
             HStack(spacing:Metrics.smallGap) {
                 item.symbol.image
                     .font(.body)
-                    .foregroundStyle(selected ? Color.white:Color.accentColor)
-                    .frame(width:24)
+                    .foregroundStyle(selected ? selectedPrimary:Color.accentColor)
+                    .frame(width:Metrics.promotionIconSize)
                     .accessibilityHidden(true)
 
                 VStack(alignment:.leading,spacing:1) {
                     Text(verbatim:item.title)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(selected ? Color.white:Color.primary)
+                        .foregroundStyle(selected ? selectedPrimary:Color.primary)
                         .lineLimit(1)
                     if !item.subtitle.isEmpty {
                         Text(verbatim:item.subtitle)
                             .font(.caption)
-                            .foregroundStyle(selected ? Color.white.opacity(0.85):Color.secondary)
+                            .foregroundStyle(selected ? selectedSecondary:Color.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -147,18 +148,21 @@ struct CommandPaletteView:View {
 
                 Text(verbatim:item.category)
                     .font(.caption2)
-                    .foregroundStyle(selected ? Color.white.opacity(0.85):Color.secondary)
-                    .padding(.horizontal,6)
-                    .padding(.vertical,2)
-                    .background(selected ? Color.white.opacity(0.18):Color.secondary.opacity(0.12),in:Capsule())
+                    .foregroundStyle(selected ? selectedSecondary:Color.secondary)
+                    .padding(.horizontal,Metrics.compactGap)
+                    .padding(.vertical,Metrics.microGap)
+                    .background(selected ? selectedBadgeFill:Color.secondary.opacity(0.12),in:Capsule())
             }
-            .padding(.horizontal,10)
-            .padding(.vertical,7)
-            .frame(maxWidth:.infinity,alignment:.leading)
-            .background(selected ? Color.accentColor:Color.clear,in:RoundedRectangle(cornerRadius:6))
-            .contentShape(Rectangle())
+            .padding(.horizontal,Metrics.controlHorizontalPadding)
+            .padding(.vertical,Metrics.paletteRowVerticalPadding)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(
+            cornerRadius:Metrics.compactRadius,
+            fill:selected ? Color.accentColor:Color.clear,
+            border:Color.clear,
+            borderWidth:0
+        ))
+        .frame(maxWidth:.infinity,alignment:.leading)
         .accessibilityAddTraits(selected ? .isSelected:[])
         .accessibilityIdentifier("command-palette-item-"+item.id)
     }
@@ -171,7 +175,8 @@ struct CommandPaletteView:View {
             Spacer()
         }
         .padding(.horizontal,Metrics.padding)
-        .padding(.vertical,8)
+        .padding(.vertical,Metrics.smallGap)
+        .background(Color(nsColor:.windowBackgroundColor))
     }
 
     private func executeSelectionAndClose() {

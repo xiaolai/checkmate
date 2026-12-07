@@ -93,7 +93,7 @@ struct OnboardingSheet:View {
                     else {Button("Start Lesson"){flow.start()}.keyboardShortcut(.defaultAction).disabled(!flow.canStart).accessibilityIdentifier("onboarding-start")}
                 }
             }
-        }.padding(Metrics.sectionGap*1.5).frame(width:460,alignment:.leading)
+        }.padding(Metrics.sheetGenerousPadding).frame(width:460,alignment:.leading)
     }
 }
 

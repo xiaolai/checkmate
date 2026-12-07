@@ -697,7 +697,7 @@ import CheckmateCore
         // is the current game there; an unfinished one is not reviewed (mini-games plan D6).
         if item.action == #selector(reviewCurrent){return model?.canReviewCurrent==true}
         if item.action == #selector(reviewPrevious){return model?.canReviewPrevious==true}
-        if item.action == #selector(findInLibrary){return model?.reviewWorkspace==true}
+        if item.action == #selector(findInLibrary){return model?.canFind==true}
         if item.action == #selector(copyFEN){return model?.shownRecord?.fen != nil}
         if item.action == #selector(copyPGN){return model?.shownRecord?.pgn != nil}
         if item.action == #selector(exportShown){return canExport}
@@ -705,7 +705,7 @@ import CheckmateCore
     }
     @objc func saveCurrentReview(){model?.saveCurrentReview()}
     @objc func openPGN(){model?.openPGN()}
-    @objc func findInLibrary(){guard model?.reviewWorkspace==true else{return};model?.library.requestFind()}
+    @objc func findInLibrary(){model?.requestFind()}
     @objc func pasteReview(){model?.pasteReview()}
     @objc func reviewCurrent(){model?.reviewCurrent()}
     @objc func reviewPrevious(){model?.reviewCurrent(previous:true)}

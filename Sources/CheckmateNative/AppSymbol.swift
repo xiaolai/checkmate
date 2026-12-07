@@ -20,8 +20,11 @@ enum AppSymbol:String,CaseIterable {
     case profileSwitch="chevron.up.chevron.down",addProfile="plus.circle.fill",starFilled="star.fill",starOutline="star"
     case trackToday="sun.max.fill",trackIslands="sparkles",trackVision="eye.fill",trackMiniatures="flame.fill",trackEndgames="crown.fill",trackOpenings="book.fill",trackSparring="figure.fencing",trackCabinet="tray.full.fill",trackDiagnostics="chart.xyaxis.line"
     case microBack="chevron.left",microStalemate="hands.clap.fill",microNext="arrow.right.circle.fill"
+    case speedup="bolt.fill",eloTrend="chart.line.uptrend.xyaxis"
+    case islandGrid="square.grid.2x2.fill",islandDiamond="diamond.fill",islandPawn="arrow.up.circle.fill",islandShield="shield.fill",islandKnight="hare.fill",islandCheck="exclamationmark.shield.fill",islandMagic="wand.and.stars"
     case avatarStar="star.circle.fill",avatarRocket="paperplane.circle.fill",avatarOwl="bird.circle.fill",avatarShield="shield.lefthalf.filled",avatarFlame="flame.circle.fill",avatarLeaf="leaf.circle.fill",avatarBolt="bolt.circle.fill"
     static func avatar(_ avatar:LearnerAvatar)->AppSymbol {AppSymbol(rawValue:avatar.symbolName) ?? .avatarStar}
+    static func island(_ symbolName:String)->AppSymbol {AppSymbol(rawValue:symbolName) ?? .trackIslands}
     var image:Image {Image(systemName:rawValue)}
     func nsImage(_ description:String?=nil)->NSImage? {NSImage(systemSymbolName:rawValue,accessibilityDescription:description)}
 }

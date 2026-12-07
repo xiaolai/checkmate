@@ -30,7 +30,7 @@ enum BoardOverlay {
     /// Clearances shrink, never below this visible length, so a one-square arrow keeps a shaft and a whole head.
     static let minimumArrowSpan:CGFloat=0.25
     static let headWingRatio:CGFloat=0.55
-    static let cornerRadius:CGFloat=0.20
+    static let cornerRadius:CGFloat=Metrics.boardArrowCornerRatio
     static let coverageOpacity:CGFloat=0.5,destinationOpacity:CGFloat=0.75,dragOriginOpacity:CGFloat=0.3
     static let pieceOutlineWidth:CGFloat = -1.5
     /// The learner's own marks (B-11): a bold stroke inside a thin dark casing, and a circle just inside its square.

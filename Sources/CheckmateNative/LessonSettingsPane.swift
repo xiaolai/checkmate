@@ -126,8 +126,10 @@ struct LessonSettingsPane:View {
     private func run(_ plan:LessonJobPlan?,_ mode:String){
         guard let plan else{return}
         let alert=NSAlert();alert.messageText=plan.title;alert.informativeText=plan.message;alert.addButton(withTitle:plan.action);alert.addButton(withTitle:String(localized:"Cancel",bundle:.checkmate))
-        guard alert.runModal() == .alertFirstButtonReturn else{controller.declinePlan();return}
-        if mode=="translate"{controller.translate()}else{controller.record()}
+        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
+            guard response == .alertFirstButtonReturn else{controller.declinePlan();return}
+            if mode=="translate"{controller.translate()}else{controller.record()}
+        }
     }
     private func confirmPurge(){
         confirm(String(localized:"Remove outdated translations?",bundle:.checkmate),String(localized:"This removes translated text and recordings made for earlier versions of these lessons, which this version can no longer use. Current translations, recordings and your progress are kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.purgeOutdated()}
@@ -142,8 +144,10 @@ struct LessonSettingsPane:View {
         confirm(String(localized:"Remove stored lesson language?",bundle:.checkmate),String(localized:"This removes recordings for the selected language, voice and scope. Translated text, progress and bundled English lessons are kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.remove()}
     }
     /// A destructive confirmation: Cancel is the default (Return) button, and the action runs only when chosen.
-    private func confirm(_ title:String,_ message:String,action:String,perform:()->Void){
+    private func confirm(_ title:String,_ message:String,action:String,perform:@escaping ()->Void){
         let alert=NSAlert.destructive(title,message,action:action)
-        if alert.runModal() == .alertFirstButtonReturn{perform()}
+        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
+            if response == .alertFirstButtonReturn{perform()}
+        }
     }
 }

@@ -31,8 +31,7 @@ struct NetworkDetail:View {
     @ViewBuilder private var lobby:some View {
         Text("Play a game against someone on your local network, or watch one.").fixedSize(horizontal:false,vertical:true)
         Button("Host a Game…"){hosting=true}.controlSize(.large).accessibilityIdentifier("network-host-button")
-        Divider()
-        Text("Games on your network").sectionHeading()
+        Text("Games on your network").sectionHeading().padding(.top,Metrics.smallGap)
         if game.localNetworkDenied {
             Text("Checkmate needs Local Network access to find games.").fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("network-access-needed")
             Button("Local Network Settings…"){model.openLocalNetworkSettings()}.accessibilityIdentifier("network-permission-settings")
@@ -52,7 +51,7 @@ struct NetworkDetail:View {
                 HStack(spacing:Metrics.smallGap){
                     Label(entry.displayName,systemImage:(selected ? AppSymbol.markerOn:.markerOff).rawValue)
                     // A12: the advertised assistance, from the TXT record, for display only; joining checks the terms.
-                    if let badge{Text(badge).font(.caption).padding(.horizontal,6).padding(.vertical,1).background(Capsule().fill(.quaternary))}
+                    if let badge{Text(badge).font(.caption).padding(.horizontal,Metrics.compactGap).padding(.vertical,1).background(Capsule().fill(.quaternary))}
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(entry.displayName+(badge.map{", "+$0} ?? "")).accessibilityAddTraits(selected ? .isSelected:[]).accessibilityIdentifier("network-game-"+entry.gameID.text)
         }
@@ -102,12 +101,11 @@ struct NetworkDetail:View {
         if !game.spectators.isEmpty {
             Text(game.spectators.count==1 ? String(localized:"\(game.spectators[0]) is watching.",bundle:.checkmate,comment:"One person watches the network game"):String(localized:"\(game.spectators.count) people are watching.",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("network-spectators")
         }
-        Divider()
         if game.canTryAgain{
-            Button("Try Again"){game.tryAgain()}.controlSize(.large).accessibilityIdentifier("network-try-again")
+            Button("Try Again"){game.tryAgain()}.controlSize(.large).padding(.top,Metrics.smallGap).accessibilityIdentifier("network-try-again")
             Text(NetworkWording.seatHeld).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("network-seat-held")
         }
-        if game.canReview{Button("Review This Game"){model.reviewNetworkGame()}.controlSize(.large).accessibilityIdentifier("network-review")}
+        if game.canReview{Button("Review This Game"){model.reviewNetworkGame()}.controlSize(.large).padding(.top,Metrics.smallGap).accessibilityIdentifier("network-review")}
         if game.ruleset != nil,game.canReview,game.miniReview.status == .running {ProgressView(MiniGameReviewWording.running).controlSize(.small).accessibilityIdentifier("network-mini-review-running")}
         if game.sessionOpen && game.outcome==nil {
             Button(leaveTitle){model.leaveNetworkGame()}.accessibilityIdentifier("network-leave")
@@ -189,9 +187,19 @@ struct NetworkDetail:View {
     }
     /// Under twenty seconds a clock shows red (B-2).
     static func low(_ milliseconds:Int)->Bool {milliseconds<20_000}
+    private static let clockSecondsFormatter:DateComponentsFormatter={
+        let f=DateComponentsFormatter()
+        f.unitsStyle = .full;f.allowedUnits=[.second];f.zeroFormattingBehavior = .dropAll
+        return f
+    }()
+    private static let clockMinutesSecondsFormatter:DateComponentsFormatter={
+        let f=DateComponentsFormatter()
+        f.unitsStyle = .full;f.allowedUnits=[.minute,.second];f.zeroFormattingBehavior = .dropAll
+        return f
+    }()
     static func spokenClock(_ milliseconds:Int)->String {
-        let seconds=(max(0,milliseconds)+999)/1000,formatter=DateComponentsFormatter()
-        formatter.unitsStyle = .full;formatter.allowedUnits=seconds<60 ? [.second]:[.minute,.second];formatter.zeroFormattingBehavior = .dropAll
+        let seconds=(max(0,milliseconds)+999)/1000
+        let formatter=seconds<60 ? Self.clockSecondsFormatter:Self.clockMinutesSecondsFormatter
         return formatter.string(from:TimeInterval(seconds)) ?? String(localized:"\(seconds) seconds",bundle:.checkmate)
     }
 }
@@ -259,13 +267,22 @@ struct NetworkHostSheet:View {
                     if NetworkPolicy.positionsEnabled {start}
                 }
             }
+            .formStyle(.grouped)
             if let message=game.lobbyMessage{Text(message).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("network-host-message")}
             HStack {
                 Spacer()
                 Button("Cancel"){close()}.keyboardShortcut(.cancelAction).accessibilityIdentifier("network-host-cancel")
                 Button("Host"){if game.host(){close()}}.keyboardShortcut(.defaultAction).disabled(!game.nameValid || !miniGame && NetworkPolicy.positionsEnabled && fromLibrary && game.form.start==nil).accessibilityIdentifier("network-host-start")
             }
-        }.padding(Metrics.sectionGap).frame(width:380).accessibilityElement(children:.contain).accessibilityIdentifier("network-host-sheet").onAppear{
+        }
+        .padding(Metrics.sectionGap)
+        .frame(
+            minWidth:Metrics.networkHostMinWidth,
+            idealWidth:Metrics.networkHostIdealWidth,
+            minHeight:Metrics.networkHostMinHeight,
+            idealHeight:Metrics.networkHostIdealHeight
+        )
+        .accessibilityElement(children:.contain).accessibilityIdentifier("network-host-sheet").onAppear{
             handicap=game.form.assistance.handicap
             // The form keeps a chosen start between games; the sheet shows it again with its game's moves.
             if NetworkPolicy.positionsEnabled,let chosen=game.form.start {fromLibrary=true;libraryGame=chosen.gameID;loadLibrary(keeping:chosen)}

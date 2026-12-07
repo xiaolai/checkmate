@@ -1,24 +1,32 @@
 {
   "fill": {
-    "automatic-gradient": "srgb:0.24000,0.24000,0.24000,1.00000"
+    "automatic-gradient": "srgb:0.26000,0.38000,0.58000,1.00000"
   },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "srgb:0.12000,0.16000,0.24000,1.00000"
+      }
+    }
+  ],
   "groups": [
     {
       "name": "Knight",
       "translucency": {
-        "enabled": false,
-        "value": 0.5
+        "enabled": true,
+        "value": 0.25
       },
-      "specular": false,
+      "specular": true,
       "shadow": {
-        "kind": "none",
-        "opacity": 0.5
+        "kind": "neutral",
+        "opacity": 0.35
       },
       "layers": [
         {
           "name": "Knight",
           "image-name": "Knight.svg",
-          "glass": false
+          "glass": true
         }
       ]
     }

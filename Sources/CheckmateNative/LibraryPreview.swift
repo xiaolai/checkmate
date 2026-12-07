@@ -67,15 +67,7 @@ struct PositionThumbnail:View {
         return [side("w",String(localized:"White",bundle:.checkmate)),side("b",String(localized:"Black",bundle:.checkmate))].compactMap{$0}.reduce(""){Sentences.join($0,$1)}
     }
     var body:some View {
-        let board=Self.squares(fen),palette=BoardPalette.theme(theme),symbols=["k":"♚","q":"♛","r":"♜","b":"♝","n":"♞","p":"♟"]
-        Grid(horizontalSpacing:0,verticalSpacing:0){
-            ForEach(0..<8,id:\.self){rank in GridRow{ForEach(0..<8,id:\.self){file in
-                let piece=board[rank*8+file]
-                ZStack{
-                    Rectangle().fill(Color(nsColor:(rank+file)%2==0 ? palette.lightSquare:palette.darkSquare))
-                    if let piece{Text(symbols[String(piece.suffix(1)),default:"♟"]).font(.system(size:Self.square*0.8)).foregroundStyle(Color(nsColor:piece.hasPrefix("w") ? BoardPalette.lightPiece:BoardPalette.darkPiece)).shadow(color:piece.hasPrefix("w") ? .black:.clear,radius:0.6)}
-                }.frame(width:Self.square,height:Self.square)
-            }}}
-        }.fixedSize().accessibilityElement(children:.ignore).accessibilityAddTraits(.isImage).accessibilityValue(Self.description(fen))
+        BoardThumbnailView(fen:fen,size:Self.square*8,theme:theme)
+            .accessibilityValue(Self.description(fen))
     }
 }

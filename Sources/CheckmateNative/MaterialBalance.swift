@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import CheckmateCore
 
@@ -33,8 +34,8 @@ struct MaterialBalance:Equatable {
 
 /// Which way up the window last drew the board, after Flip Board. The views beside the board that order things by side
 /// read it here rather than guessing from the learner's side, which a flip overrides.
-@MainActor final class BoardOrientation:ObservableObject {
-    @Published private(set) var blackAtBottom=false
+@MainActor @Observable final class BoardOrientation {
+    private(set) var blackAtBottom=false
     func show(blackAtBottom:Bool){if self.blackAtBottom != blackAtBottom{self.blackAtBottom=blackAtBottom}}
 }
 
@@ -80,7 +81,7 @@ struct MaterialRow:View {
         let lead=balance.lead(for:side),other=side=="w" ? "b":"w",pieces:[String]=balance.captured(by:side).map{other+String($0)}
         return HStack(spacing:-4){
             ForEach(Array(pieces.enumerated()),id:\.offset){item in piece(item.element)}
-            if lead>0{Text(verbatim:"+\(lead)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).padding(.leading,8)}
+            if lead>0{Text(verbatim:"+\(lead)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).padding(.leading,Metrics.smallGap)}
         }.frame(minHeight:Self.pieceSide).accessibilityElement(children:.ignore).accessibilityLabel(Self.summary(balance,side:side)).accessibilityIdentifier("material-"+side)
     }
     private func piece(_ code:String)->some View {Image(nsImage:PieceArtwork.image(code,side:Self.pieceSide)).accessibilityHidden(true)}
@@ -90,7 +91,7 @@ struct MaterialRow:View {
 struct PracticeMaterial:View {
     @ObservedObject var session:GameSession
     @ObservedObject var history:PracticeHistory
-    @ObservedObject var orientation:BoardOrientation
+    let orientation:BoardOrientation
     var body:some View {
         let game=PracticeHistory.Game(generation:session.gameGeneration,position:session.position,history:session.rules.history)
         let earlier=session.displayView=="game" ? history.ply(in:game).flatMap{TrainingMaterial.board(fen:session.rules.records[$0].before)}:nil

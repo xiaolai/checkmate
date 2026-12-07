@@ -53,10 +53,31 @@ public struct VoiceInputDevice:Identifiable {public let id:String,name:String}
             let p=AVAudioPlayerNode();engine.attach(p);engine.connect(p,to:engine.mainMixerNode,format:Self.playbackFormat);p.volume=volume;player=p
         }
         let format=input.outputFormat(forBus:0);guard format.sampleRate>0,format.channelCount>0,let target=AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:24000,channels:1,interleaved:false),let conversion=AVAudioConverter(from:format,to:target) else{throw VoiceFailure.microphoneFormat};converter=conversion
-        input.installTap(onBus:0,bufferSize:2048,format:format){[weak self] buffer,_ in
-            let capacity=AVAudioFrameCount(ceil(Double(buffer.frameLength)*24000/format.sampleRate)+16);guard let converted=AVAudioPCMBuffer(pcmFormat:target,frameCapacity:capacity) else{return};var supplied=false,error:NSError?;conversion.convert(to:converted,error:&error){_,status in if supplied{status.pointee = .noDataNow;return nil};supplied=true;status.pointee = .haveData;return buffer};guard error==nil,let samples=converted.floatChannelData?[0] else{return};let data=PCM.encode(Array(UnsafeBufferPointer(start:samples,count:Int(converted.frameLength))));Task{@MainActor in guard let self=self,self.listening,self.captureGeneration==epoch else{return};let samples=PCM.decode(data);self.level=min(1,sqrt(samples.reduce(0){$0+Double($1*$1)}/Double(max(1,samples.count)))*4);self.onInput?(data)}
-        };capture=engine;captureDevice=device;try engine.start();if voiceProcessing{player?.play();echoCancelled=true}
+        Self.installAudioTap(on:input,format:format,target:target,conversion:conversion,epoch:epoch,owner:self)
+        capture=engine;captureDevice=device;try engine.start();if voiceProcessing{player?.play();echoCancelled=true}
         configurationObserver=NotificationCenter.default.addObserver(forName:.AVAudioEngineConfigurationChange,object:engine,queue:.main){[weak self] _ in Task{@MainActor in guard let self=self,self.captureGeneration==epoch else{return};self.stopCapture();self.onInputChanged?()}}
+    }
+    /// CoreAudio tap callback runs on a realtime audio thread: install from a `nonisolated static` helper so Swift 6
+    /// does not assert `@MainActor` isolation on the audio thread before hopping back via `Task { @MainActor ... }`.
+    nonisolated private static func installAudioTap(on input:AVAudioInputNode,format:AVAudioFormat,target:AVAudioFormat,conversion:AVAudioConverter,epoch:UUID,owner:VoiceAudio) {
+        input.installTap(onBus:0,bufferSize:2048,format:format){[weak owner] buffer,_ in
+            let capacity=AVAudioFrameCount(ceil(Double(buffer.frameLength)*24000/format.sampleRate)+16)
+            guard let converted=AVAudioPCMBuffer(pcmFormat:target,frameCapacity:capacity) else{return}
+            var supplied=false,error:NSError?
+            conversion.convert(to:converted,error:&error){_,status in
+                if supplied{status.pointee = .noDataNow;return nil}
+                supplied=true;status.pointee = .haveData;return buffer
+            }
+            guard error==nil,let samples=converted.floatChannelData?[0] else{return}
+            let data=PCM.encode(Array(UnsafeBufferPointer(start:samples,count:Int(converted.frameLength))))
+            Task{@MainActor [weak owner] in owner?.deliverCapturedAudio(data,epoch:epoch)}
+        }
+    }
+    private func deliverCapturedAudio(_ data:Data,epoch:UUID) {
+        guard listening,captureGeneration==epoch else{return}
+        let samples=PCM.decode(data)
+        level=min(1,sqrt(samples.reduce(0){$0+Double($1*$1)}/Double(max(1,samples.count)))*4)
+        onInput?(data)
     }
     /// With echo cancellation the shared engine also carries playback, which stops with it.
     public func stopCapture(){captureGeneration=UUID();level=0;if let observer=configurationObserver{NotificationCenter.default.removeObserver(observer)};configurationObserver=nil;listening=false;capture?.inputNode.removeTap(onBus:0);capture?.stop();capture=nil;converter=nil;if echoCancelled{let playing=queued>0;echoCancelled=false;generation=UUID();player?.stop();player=nil;queued=0;if playing{onOutputChanged?(true)}}}
@@ -65,7 +86,17 @@ public struct VoiceInputDevice:Identifiable {public let id:String,name:String}
         if headless{guard !data.isEmpty else{return};let epoch=generation;if queued==0{onPlaybackStart?()};queued+=1;Task{@MainActor in guard self.generation==epoch else{return};self.queued-=1;if self.queued==0{self.onPlaybackEnd?()}};return}
         if echoCancelled,let p=player{if !p.isPlaying{p.play()}}else if output==nil {let e=AVAudioEngine(),p=AVAudioPlayerNode();e.attach(p);e.connect(p,to:e.mainMixerNode,format:AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:24000,channels:1,interleaved:false)!);try e.start();p.volume=volume;p.play();output=e;player=p;let epoch=generation;outputObserver=NotificationCenter.default.addObserver(forName:.AVAudioEngineConfigurationChange,object:e,queue:.main){[weak self] _ in Task{@MainActor in guard let self=self,self.generation==epoch else{return};let playing=self.queued>0;self.stopOutput();self.onOutputChanged?(playing)}}}
         let values=PCM.decode(data);guard !values.isEmpty,let buffer=AVAudioPCMBuffer(pcmFormat:player!.outputFormat(forBus:0),frameCapacity:AVAudioFrameCount(values.count)),let channel=buffer.floatChannelData?[0] else{return};buffer.frameLength=AVAudioFrameCount(values.count);values.withUnsafeBufferPointer{channel.update(from:$0.baseAddress!,count:values.count)};let epoch=generation;if queued==0{onPlaybackStart?()};queued+=1
-        player!.scheduleBuffer(buffer,completionCallbackType:.dataPlayedBack){[weak self] _ in Task{@MainActor in guard let self=self,self.generation==epoch else{return};self.queued-=1;if self.queued==0{self.onPlaybackEnd?()}}}
+        Self.schedulePlaybackBuffer(buffer,on:player!,epoch:epoch,owner:self)
+    }
+    nonisolated private static func schedulePlaybackBuffer(_ buffer:AVAudioPCMBuffer,on player:AVAudioPlayerNode,epoch:UUID,owner:VoiceAudio) {
+        player.scheduleBuffer(buffer,completionCallbackType:.dataPlayedBack){[weak owner] _ in
+            Task{@MainActor [weak owner] in owner?.finishPlaybackBuffer(epoch:epoch)}
+        }
+    }
+    private func finishPlaybackBuffer(epoch:UUID) {
+        guard generation==epoch else{return}
+        queued-=1
+        if queued==0{onPlaybackEnd?()}
     }
     public var playing:Bool{queued>0}
     /// Stops what is playing. The shared echo-cancelling engine keeps running so the microphone stays open; its player

@@ -24,40 +24,59 @@ struct VoiceCoachCard:View {
     init(voice:VoiceCoach,model:NativeModel){self.voice=voice;self.model=model;_help=ObservedObject(wrappedValue:model.voiceHelp)}
     private var idle:Bool {voice.connection == .disconnected && voice.history.isEmpty}
     var body:some View {
-        Divider();Text("Voice Coach").sectionHeading()
-        if idle {
-            Text("Ask about this game out loud or in writing, and the coach answers about the position on the board.").fixedSize(horizontal:false,vertical:true)
-            VStack(alignment:.leading,spacing:2){Text("“Why was my last move a mistake?”");Text("“What should I be thinking about here?”")}.font(.callout).foregroundStyle(.secondary)
-        }
-        let unavailable=voice.practiceVoiceUnavailability
-        if voice.connected {
-            Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            VoiceCoachControls(voice:voice,idPrefix:"voice",actions:[.init(id:"recheck",title:String(localized:"Check That Again",bundle:.checkmate)){voice.recheck()}])
-        } else if voice.connecting {
-            Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            VoiceCoachControls(voice:voice,idPrefix:"voice")
-        } else {
-            if let failure=voice.failure {VoiceFailureNote(failure:failure,help:model.voiceHelp){model.connectPracticeVoice()}}
-            else if !idle,voice.connection != .disconnected {Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
-            switch Self.offer(voice) {
-            case .getCodex:
-                Text(VoiceUnavailability.codexMissing.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Button(VoiceAction.getCodex.title){model.voiceHelp.perform(.getCodex){}}.accessibilityIdentifier("voice-get-codex")
-            case .connect:
-                VoiceCoachControls(voice:voice,idPrefix:"voice"){model.connectPracticeVoice()}.disabled(unavailable != nil)
-                // V-9: a disabled control says why.
-                if let unavailable {Text(unavailable.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+        GroupBox {
+            VStack(alignment:.leading,spacing:Metrics.smallGap) {
+                Text("Voice Coach").sectionHeading()
+                if idle {
+                    Text("Ask about this game out loud or in writing, and the coach answers about the position on the board.").fixedSize(horizontal:false,vertical:true)
+                    VStack(alignment:.leading,spacing:Metrics.microGap){Text("“Why was my last move a mistake?”");Text("“What should I be thinking about here?”")}.font(.callout).foregroundStyle(.secondary)
+                }
+                let unavailable=voice.practiceVoiceUnavailability
+                if voice.connected {
+                    Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    VoiceCoachControls(voice:voice,idPrefix:"voice",actions:[.init(id:"recheck",title:String(localized:"Check That Again",bundle:.checkmate)){voice.recheck()}])
+                } else if voice.connecting {
+                    Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    VoiceCoachControls(voice:voice,idPrefix:"voice")
+                } else {
+                    if let failure=voice.failure {VoiceFailureNote(failure:failure,help:model.voiceHelp){model.connectPracticeVoice()}}
+                    else if !idle,voice.connection != .disconnected {Text(voice.status).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+                    switch Self.offer(voice) {
+                    case .getCodex:
+                        Text(VoiceUnavailability.codexMissing.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        Button(VoiceAction.getCodex.title){model.voiceHelp.perform(.getCodex){}}.accessibilityIdentifier("voice-get-codex")
+                    case .connect:
+                        VoiceCoachControls(voice:voice,idPrefix:"voice"){model.connectPracticeVoice()}.disabled(unavailable != nil)
+                        // V-9: a disabled control says why.
+                        if let unavailable {Text(unavailable.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+                    }
+                }
+                if unavailable == nil || voice.connected {
+                    TextField("Ask the Coach…",text:$help.draft).onSubmit{help.submit()}.disabled(voice.connecting).accessibilityIdentifier("voice-ask")
+                }
+                ForEach(Array(voice.history.reversed())){entry in VStack(alignment:.leading){Text(entry.role=="learner" ? String(localized:"You",bundle:.checkmate):String(localized:"Coach",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary);Text(entry.text).textSelection(.enabled)}}
             }
+            .frame(maxWidth:.infinity,alignment:.leading)
         }
-        if unavailable == nil || voice.connected {
-            TextField("Ask the Coach…",text:$help.draft).onSubmit{help.submit()}.disabled(voice.connecting).accessibilityIdentifier("voice-ask")
-        }
-        ForEach(Array(voice.history.reversed())){entry in VStack(alignment:.leading){Text(entry.role=="learner" ? String(localized:"You",bundle:.checkmate):String(localized:"Coach",bundle:.checkmate)).font(.caption).foregroundStyle(.secondary);Text(entry.text).textSelection(.enabled)}}
     }
 }
 
 /// Settings ▸ Voice Coach (V-5, V-9, V-28): what voice needs, how long the coach thinks, speech and the microphone.
 struct VoiceSettingsContent:View {
+    /// Converts a raw API model slug (e.g. `gpt-4o-realtime-preview`) into a human-readable display name.
+    static func modelDisplayName(_ slug:String)->String {
+        let trimmed=slug.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {return trimmed}
+        let tokens=trimmed.split(separator:"-").map(String.init)
+        guard tokens.count > 1 else {return trimmed}
+        return tokens.map {token in
+            let lower=token.lowercased()
+            if lower == "gpt" {return "GPT"}
+            if lower == "o1" || lower == "o3" || lower == "o4" || lower.hasPrefix("4o") {return lower}
+            if lower.allSatisfy(\.isNumber) {return token}
+            return token.prefix(1).uppercased()+token.dropFirst()
+        }.joined(separator:" ")
+    }
     /// The learner's level for an effort; nil for an effort only Advanced offers.
     static func thinking(effort:String)->CoachThinking? {CoachThinking(rawValue:effort)}
     /// What this Mac still needs for voice, one line each; nothing before the check, or when voice can work.
@@ -105,7 +124,7 @@ struct VoiceSettingsContent:View {
         Section("Answers"){
             Toggle("Show Advanced Settings",isOn:$advanced).accessibilityIdentifier("coach-advanced")
             if advanced {
-                Text(voice.selectedModel.isEmpty ? String(localized:"Coach: chosen automatically, the newest one your account can use",bundle:.checkmate):String(localized:"Coach: chosen automatically · \(voice.selectedModel)",bundle:.checkmate)).foregroundStyle(.secondary)
+                Text(voice.selectedModel.isEmpty ? String(localized:"Coach: chosen automatically, the newest one your account can use",bundle:.checkmate):String(localized:"Coach: chosen automatically · \(Self.modelDisplayName(voice.selectedModel))",bundle:.checkmate)).foregroundStyle(.secondary)
                 Picker("Reasoning effort",selection:session.binding(\.coachReasoningEffort)){ForEach(AppSettings.reasoningEfforts,id:\.self){Text(CoachThinking.name(effort:$0)).tag($0)}}.accessibilityIdentifier("coach-reasoning-effort")
                 Text("Longer thinking may take longer to answer and uses more of your account. Changes apply to the next answer.").font(.caption).foregroundStyle(.secondary)
             } else {

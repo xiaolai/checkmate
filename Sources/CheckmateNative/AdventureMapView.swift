@@ -12,46 +12,47 @@ struct AdventureMapView:View {
     let onOpenMiniGame:(MiniGameKind)->Void
     let onOpenPositionGame:(String)->Void
 
-    private let columns=[GridItem(.adaptive(minimum:145,maximum:185),spacing:14)]
+    @Environment(\.self) private var environment
+    private let columns=[GridItem(.adaptive(minimum:145,maximum:185),spacing:Metrics.panelPadding)]
 
     var body:some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:20) {
+            VStack(alignment:.leading,spacing:Metrics.sectionGap) {
                 headerBanner
 
-                LazyVGrid(columns:columns,spacing:14) {
+                LazyVGrid(columns:columns,spacing:Metrics.panelPadding) {
                     ForEach(session.pack.islands) {island in
                         islandCard(island)
                     }
                 }
 
-                Divider()
-
                 stage1ArcadeSection
             }
-            .padding(20)
+            .padding(Metrics.sectionGap)
         }
+        .softVerticalScrollEdge()
     }
 
     private var headerBanner:some View {
-        HStack(spacing:14) {
+        HStack(spacing:Metrics.panelPadding) {
             AppSymbol.starFilled.image
                 .font(.largeTitle)
                 .foregroundStyle(.yellow)
                 .accessibilityHidden(true)
-            VStack(alignment:.leading,spacing:2) {
+            VStack(alignment:.leading,spacing:Metrics.microGap) {
                 Text("Discovery Islands")
-                    .font(.title2.bold())
+                    .sectionHeading(.title2.bold())
                     .accessibilityIdentifier("kid-adventure-map")
                 Text("\(session.totalStarsEarned) / \(session.totalStarsPossible) ★")
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(String(localized:"\(session.totalStarsEarned) of \(session.totalStarsPossible) stars",bundle:.checkmate))
             }
             Spacer()
         }
-        .padding(14)
+        .padding(Metrics.panelPadding)
         .background(
-            RoundedRectangle(cornerRadius:14)
+            RoundedRectangle(cornerRadius:Metrics.bannerRadius)
                 .fill(Color.orange.opacity(0.12))
         )
     }
@@ -60,24 +61,25 @@ struct AdventureMapView:View {
         let stats=session.starsEarned(on:island.id)
         let accent=Self.color(for:island.themeColor)
         let mastered=stats.total > 0 && stats.earned >= stats.total
+        let badgeForeground=AccentContrast.foreground(for:accent,in:environment)
         return Button {
             onOpenIsland(island.id)
         } label: {
-            VStack(spacing:10) {
+            VStack(spacing:Metrics.controlHorizontalPadding) {
                 ZStack(alignment:.topTrailing) {
-                    PieceIconImage(pieceCode:island.pieceCode,size:54)
+                    PieceIconImage(pieceCode:island.pieceCode,size:Metrics.islandPieceSize)
                         .frame(width:62,height:62)
                         .background(Circle().fill(accent.opacity(0.18)))
                     Text("\(island.order)")
                         .font(.caption.bold().monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(badgeForeground)
                         .frame(width:22,height:22)
                         .background(Circle().fill(accent))
                         .offset(x:6,y:-4)
                 }
 
-                HStack(spacing:4) {
-                    Image(systemName:island.symbolName)
+                HStack(spacing:Metrics.tightGap) {
+                    AppSymbol.island(island.symbolName).image
                         .foregroundStyle(accent)
                         .accessibilityHidden(true)
                     Text(island.title)
@@ -85,47 +87,46 @@ struct AdventureMapView:View {
                         .lineLimit(1)
                 }
 
-                HStack(spacing:3) {
+                HStack(spacing:Metrics.hairlineGap) {
                     ForEach(0..<3,id:\.self) {idx in
                         let threshold=Double(idx + 1) / 3.0
-                        let ratio=stats.total > 0 ? Double(stats.earned) / Double(stats.total) : 0
-                        (ratio >= threshold ? AppSymbol.starFilled : .starOutline).image
+                        let ratio=stats.total > 0 ? Double(stats.earned) / Double(stats.total):0
+                        (ratio >= threshold ? AppSymbol.starFilled:.starOutline).image
                             .font(.subheadline)
-                            .foregroundStyle(ratio >= threshold ? Color.yellow : Color.secondary.opacity(0.45))
+                            .foregroundStyle(ratio >= threshold ? Color.yellow:Color.secondary.opacity(0.45))
                     }
                     Text("\(stats.earned)/\(stats.total)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .padding(.leading,4)
+                        .padding(.leading,Metrics.tightGap)
                 }
+                .accessibilityElement(children:.ignore)
+                .accessibilityLabel(String(localized:"\(stats.earned) of \(stats.total) stars",bundle:.checkmate))
             }
-            .padding(14)
+            .padding(Metrics.panelPadding)
             .frame(maxWidth:.infinity)
-            .background(
-                RoundedRectangle(cornerRadius:16)
-                    .fill(Color(nsColor:.controlBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius:16)
-                    .strokeBorder(mastered ? Color.yellow : accent.opacity(0.35),lineWidth:mastered ? 2.5 : 1.5)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(
+            cornerRadius:Metrics.islandRadius,
+            fill:Color(nsColor:.controlBackgroundColor),
+            border:mastered ? Color.yellow:accent.opacity(0.35),
+            borderWidth:mastered ? 2.5:1.5
+        ))
         .accessibilityIdentifier("adventure-island-\(island.id)")
     }
 
     private var stage1ArcadeSection:some View {
-        VStack(alignment:.leading,spacing:12) {
-            HStack(spacing:8) {
+        VStack(alignment:.leading,spacing:Metrics.cardPadding) {
+            HStack(spacing:Metrics.smallGap) {
                 AppSymbol.miniGame.image
                     .font(.title3)
                     .foregroundStyle(.green)
                     .accessibilityHidden(true)
                 Text("Stage 1 · Mini-Games")
-                    .font(.title3.bold())
+                    .sectionHeading(.title3.bold())
             }
 
-            LazyVGrid(columns:columns,spacing:12) {
+            LazyVGrid(columns:columns,spacing:Metrics.cardPadding) {
                 stage1Tile(id:"mini-pawn-duel",title:String(localized:"Pawn Duel",bundle:.checkmate),piece:"wp",color:.green) {
                     onOpenMiniGame(.pawnDuel)
                 }
@@ -150,8 +151,8 @@ struct AdventureMapView:View {
 
     private func stage1Tile(id:String,title:String,piece:String,color:Color,action:@escaping ()->Void)->some View {
         Button(action:action) {
-            HStack(spacing:10) {
-                PieceIconImage(pieceCode:piece,size:36)
+            HStack(spacing:Metrics.controlHorizontalPadding) {
+                PieceIconImage(pieceCode:piece,size:Metrics.arcadePieceSize)
                     .frame(width:40,height:40)
                     .background(Circle().fill(color.opacity(0.16)))
                 Text(title)
@@ -160,18 +161,15 @@ struct AdventureMapView:View {
                     .lineLimit(2)
                 Spacer(minLength:0)
             }
-            .padding(10)
+            .padding(Metrics.controlHorizontalPadding)
             .frame(maxWidth:.infinity)
-            .background(
-                RoundedRectangle(cornerRadius:12)
-                    .fill(Color(nsColor:.controlBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius:12)
-                    .strokeBorder(color.opacity(0.35),lineWidth:1.2)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(
+            cornerRadius:Metrics.panelRadius,
+            fill:Color(nsColor:.controlBackgroundColor),
+            border:color.opacity(0.35),
+            borderWidth:1.2
+        ))
         .accessibilityIdentifier("stage1-\(id)")
     }
 

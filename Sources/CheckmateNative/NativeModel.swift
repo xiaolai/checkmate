@@ -192,6 +192,13 @@ import RealtimeConnection
     }
     @Published var shellSheet:ShellSheet?
     @Published private(set) var placePage:AppPlace?
+    @Published private(set) var puzzleFindRequests=0
+    var canFind:Bool {reviewWorkspace || placePage == .games || session.activity.place == .puzzleLibrary}
+    func requestFind() {
+        if reviewWorkspace {library.requestFind()}
+        else if placePage == .games {gamesPlace.requestFind()}
+        else if session.activity.place == .puzzleLibrary {puzzleFindRequests+=1}
+    }
     private(set) var moment:YesterdayMoment?
     private(set) var playSheet:PlaySheetModel?
     lazy var coursePlace=CoursePlaceModel(model:self)

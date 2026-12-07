@@ -5,31 +5,34 @@ import CheckmateCore
 /// Crisp SwiftUI mini-board preview rendered using `BoardPalette.theme("studio")` and vector `PieceArtwork`.
 struct BoardThumbnailView:View {
     let board:Position
-    var size:CGFloat=96
+    var size:CGFloat=Metrics.thumbnailDefaultSize
     var blackAtBottom:Bool=false
     var highlights:[Highlight]=[]
+    var theme:String="studio"
 
     @Environment(\.colorScheme) private var colorScheme
 
-    init(board:Position,size:CGFloat=96,blackAtBottom:Bool=false,highlights:[Highlight]=[]) {
+    init(board:Position,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio") {
         self.board=board
         self.size=size
         self.blackAtBottom=blackAtBottom
         self.highlights=highlights
+        self.theme=theme
     }
 
-    init(fen:String,size:CGFloat=96,blackAtBottom:Bool=false,highlights:[Highlight]=[]) {
+    init(fen:String,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio") {
         self.board=TrainingMaterial.board(fen:fen) ?? [:]
         self.size=size
         self.blackAtBottom=blackAtBottom
         self.highlights=highlights
+        self.theme=theme
     }
 
-    private var squareSize:CGFloat {max(6,size/8)}
+    private var squareSize:CGFloat {max(Metrics.compactGap,size/8)}
 
     var body:some View {
         let dark=colorScheme == .dark
-        let palette=BoardPalette.theme("studio",dark:dark)
+        let palette=BoardPalette.theme(theme,dark:dark)
         let sq=squareSize
         let pixelSide=max(24,(sq*2).rounded(.up))
         let highlightMap=Dictionary(highlights.map{($0.sq,$0.kind)},uniquingKeysWith:{_,newest in newest})
@@ -62,9 +65,9 @@ struct BoardThumbnailView:View {
             }
         }
         .frame(width:sq*8,height:sq*8)
-        .clipShape(RoundedRectangle(cornerRadius:4))
+        .clipShape(RoundedRectangle(cornerRadius:Metrics.subtleRadius))
         .overlay(
-            RoundedRectangle(cornerRadius:4)
+            RoundedRectangle(cornerRadius:Metrics.subtleRadius)
                 .strokeBorder(Color(nsColor:palette.ink).opacity(0.22),lineWidth:1)
         )
         .accessibilityElement(children:.ignore)

@@ -18,20 +18,6 @@ final class VisibleHostingView<Content:View>:NSHostingView<Content> {
 enum LaunchRecoveryChoice:CaseIterable {case startFresh,restoreBackup,export,quit
     var title:String{switch self{case .startFresh:return String(localized:"Start Fresh",bundle:.checkmate);case .restoreBackup:return String(localized:"Restore Backup",bundle:.checkmate);case .export:return String(localized:"Export Saved File…",bundle:.checkmate);case .quit:return String(localized:"Quit",bundle:.checkmate)}}
 }
-struct Metrics {
-    static let promotionIconSize:CGFloat=24
-    /// The lesson and review progress line: the system accent at a height that reads as progress (D-26).
-    static let captionStripHeight:CGFloat=42,playbackLineHeight:CGFloat=4,turnIndicatorSize:CGFloat=12,turnIndicatorOutline:CGFloat=1
-    static let core:CGFloat=780,minimum:CGFloat=600,minimumFitted:CGFloat=320,left:CGFloat=216,right:CGFloat=320,header:CGFloat=52
-    static let practiceIndent:CGFloat=16
-    static let lessonInspectionMinimum:CGFloat=120,lessonInspectionMaximum:CGFloat=220
-    static let mascotSize:CGFloat=72,settingsDetailMinimum:CGFloat=480,settingsFormMinimumHeight:CGFloat=380
-    /// The spacing scale, smallest first: views name a step instead of repeating its number (D-25).
-    static let tightGap:CGFloat=4,cornerRadius:CGFloat=8
-    static let button:CGFloat=32,padding:CGFloat=16,smallGap:CGFloat=8,sectionGap:CGFloat=20,boardMargin:CGFloat=20,coordinateSize:CGFloat=11
-    /// Drawers open and close at their own pace, apart from the learner's piece speed (D-27); Reduce Motion makes it 0.
-    static let drawerAnimation=0.3,frameInterval=1.0/60,settingsWidth:CGFloat=780,settingsHeight:CGFloat=560,settingsSidebar:CGFloat=190
-}
 /// The system font in a text style, optionally at another weight, or with digits of one width for numbers that line up.
 func styledFont(_ style:NSFont.TextStyle,_ weight:NSFont.Weight = .regular,monospacedDigits:Bool=false)->NSFont {
     if monospacedDigits{return NSFont.monospacedDigitSystemFont(ofSize:NSFont.preferredFont(forTextStyle:style).pointSize,weight:weight)}

@@ -11,57 +11,40 @@ struct IconPromotionPickerView:View {
     private let options:[String]=["q","r","b","n"]
 
     var body:some View {
-        HStack(spacing:12) {
+        HStack(spacing:Metrics.cardPadding) {
             ForEach(options,id:\.self) {kind in
                 Button {
                     onChoose(kind)
                 } label: {
-                    PieceIconImage(pieceCode:side + kind,size:52)
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius:12)
-                                .fill(Color(nsColor:.controlBackgroundColor))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius:12)
-                                .strokeBorder(Color.accentColor.opacity(0.45),lineWidth:1.5)
-                        )
+                    PieceIconImage(pieceCode:side + kind,size:Metrics.promotionPieceSize)
+                        .padding(Metrics.smallGap)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AdaptiveCardButtonStyle(
+                    cornerRadius:Metrics.panelRadius,
+                    fill:Color(nsColor:.controlBackgroundColor),
+                    border:Color.accentColor.opacity(0.45),
+                    borderWidth:1.5
+                ))
                 .accessibilityIdentifier("icon-promotion-\(kind)")
                 .accessibilityLabel(PieceName.named(side,kind))
             }
         }
-        .padding(12)
+        .padding(Metrics.cardPadding)
     }
 }
 
-/// Renders a crisp piece image directly from Checkmate's bundled vector `PieceArtwork`.
-struct PieceIconImage:NSViewRepresentable {
+/// Renders a crisp Retina piece image directly from Checkmate's bundled vector `PieceArtwork`, honoring `size`.
+struct PieceIconImage:View {
     let pieceCode:String
     let size:CGFloat
 
-    func makeNSView(context:Context)->PieceCanvasView {
-        PieceCanvasView(pieceCode:pieceCode)
-    }
-
-    func updateNSView(_ nsView:PieceCanvasView,context:Context) {
-        if nsView.pieceCode != pieceCode {
-            nsView.pieceCode=pieceCode
-            nsView.needsDisplay=true
-        }
-    }
-
-    final class PieceCanvasView:NSView {
-        var pieceCode:String
-        init(pieceCode:String) {
-            self.pieceCode=pieceCode
-            super.init(frame:NSRect(x:0,y:0,width:52,height:52))
-        }
-        required init?(coder:NSCoder){fatalError()}
-        override var intrinsicContentSize:NSSize {NSSize(width:52,height:52)}
-        override func draw(_ dirtyRect:NSRect) {
-            PieceArtwork.draw(pieceCode,in:bounds,alpha:1)
-        }
+    var body:some View {
+        let pixelSide=max(Metrics.promotionIconSize,(size * 2).rounded(.up))
+        Image(nsImage:PieceArtwork.image(pieceCode,side:pixelSide))
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width:size,height:size)
+            .accessibilityHidden(true)
     }
 }

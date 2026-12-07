@@ -25,6 +25,7 @@ struct CoursePathView:View {
             .frame(maxWidth:.infinity,alignment:.leading)
             .padding(Metrics.sectionGap)
         }
+        .softVerticalScrollEdge()
         .accessibilityElement(children:.contain)
         .accessibilityIdentifier("course-path-view")
     }
@@ -79,7 +80,7 @@ struct CoursePathView:View {
             model.openLesson(lesson.index)
         } label: {
             HStack(spacing:Metrics.padding) {
-                BoardThumbnailView(board:lesson.keyBoard,size:72)
+                BoardThumbnailView(board:lesson.keyBoard,size:Metrics.thumbnailLessonSize)
                     .opacity(disabled ? 0.6:1.0)
 
                 VStack(alignment:.leading,spacing:Metrics.tightGap) {
@@ -116,11 +117,9 @@ struct CoursePathView:View {
             }
             .padding(Metrics.smallGap)
             .padding(.leading,lesson.isPractice ? Metrics.practiceIndent:0)
-            .frame(maxWidth:.infinity,alignment:.leading)
-            .background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(cornerRadius:Metrics.cornerRadius))
+        .frame(maxWidth:.infinity,alignment:.leading)
         .disabled(disabled)
         .opacity(disabled ? 0.6:1.0)
         .accessibilityIdentifier("course-lesson-"+lesson.id)
@@ -134,7 +133,7 @@ struct CoursePathView:View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .explored,.practised,.mastered:
-            HStack(spacing:4) {
+            HStack(spacing:Metrics.tightGap) {
                 (lesson.status == .mastered ? AppSymbol.starFilled:AppSymbol.done).image
                     .font(.caption)
                     .foregroundStyle(lesson.status == .mastered ? Color.accentColor:Color(nsColor:NativeColors.success))

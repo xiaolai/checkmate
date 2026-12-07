@@ -45,25 +45,19 @@ struct GamesView:View {
     }
 
     private var searchRow:some View {
-        HStack(spacing:Metrics.smallGap) {
-            AppSymbol.search.image
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField("Search games, players, or events",text:$model.query)
-                .textFieldStyle(.plain)
-                .accessibilityIdentifier("games-search-field")
-            if !model.query.isEmpty {
-                Button("Clear Search") {
-                    model.query=""
+        LibrarySearchField(
+            text:$model.query,
+            focusRequests:model.findRequests,
+            placeholder:String(localized:"Search games, players, or events",bundle:.checkmate),
+            identifier:"games-search-field",
+            accessibilityLabel:String(localized:"Search games, players, or events",bundle:.checkmate),
+            submit:{
+                if let first=model.filteredEntries.first {
+                    model.open(first)
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .accessibilityIdentifier("games-clear-search")
             }
-        }
-        .padding(.horizontal,10)
-        .padding(.vertical,6)
-        .background(.quaternary.opacity(0.4),in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
+        )
+        .frame(height:Metrics.promotionIconSize)
     }
 
     @ViewBuilder private var listArea:some View {
@@ -96,6 +90,7 @@ struct GamesView:View {
                 }
                 .accessibilityIdentifier("games-list")
             }
+            .softVerticalScrollEdge()
         }
     }
 
@@ -107,10 +102,10 @@ struct GamesView:View {
                 entry.symbol.image
                     .font(.title3)
                     .foregroundStyle(.secondary)
-                    .frame(width:24)
+                    .frame(width:Metrics.promotionIconSize)
                     .accessibilityHidden(true)
 
-                VStack(alignment:.leading,spacing:2) {
+                VStack(alignment:.leading,spacing:Metrics.microGap) {
                     Text(verbatim:entry.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -127,11 +122,9 @@ struct GamesView:View {
                     .foregroundStyle(.secondary)
             }
             .padding(Metrics.smallGap)
-            .frame(maxWidth:.infinity,alignment:.leading)
-            .background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:Metrics.cornerRadius))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AdaptiveCardButtonStyle(cornerRadius:Metrics.cornerRadius))
+        .frame(maxWidth:.infinity,alignment:.leading)
         .contextMenu {
             if case .savedReview(let id)=entry.kind {
                 Button("Rename…") {model.renameReview(id)}

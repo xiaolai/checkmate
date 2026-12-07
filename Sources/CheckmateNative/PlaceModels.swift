@@ -454,6 +454,8 @@ enum AppPlace:String,CaseIterable,Identifiable,Sendable {
     }
 
     @Published var query:String="" {didSet{refilter()}}
+    @Published private(set) var findRequests=0
+    func requestFind(){findRequests+=1}
     @Published private(set) var allEntries:[Entry]=[]
     @Published private(set) var filteredEntries:[Entry]=[]
     @Published private(set) var mergedSummaries:[GameListingSummary]=[]

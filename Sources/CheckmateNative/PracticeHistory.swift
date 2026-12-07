@@ -42,7 +42,7 @@ struct PracticeMoveList:View {
                     Label(shown==0 ? String(localized:"Starting position",bundle:.checkmate):String(localized:"Earlier position, after \(labels[shown-1])",bundle:.checkmate),symbol:.earlierPosition).font(.callout.bold())
                     Text("You can look, but moves can't be played here.").foregroundStyle(.secondary)
                     Button("Back to Game"){history.close()}.accessibilityIdentifier("practice-history-back")
-                }.padding(Metrics.smallGap).frame(maxWidth:.infinity,alignment:.leading).background(RoundedRectangle(cornerRadius:6).fill(Color.accentColor.opacity(0.12))).accessibilityElement(children:.contain).accessibilityIdentifier("practice-history-marker")
+                }.padding(Metrics.smallGap).background(RoundedRectangle(cornerRadius:Metrics.compactRadius).fill(Color.accentColor.opacity(0.12))).frame(maxWidth:.infinity,alignment:.leading).accessibilityElement(children:.contain).accessibilityIdentifier("practice-history-marker")
             }
             let current=(shown ?? records.count)-1
             Grid(alignment:.leading,horizontalSpacing:Metrics.smallGap,verticalSpacing:2){

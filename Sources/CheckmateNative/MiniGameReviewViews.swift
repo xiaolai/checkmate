@@ -46,7 +46,7 @@ struct MiniGameReviewSheet:View {
             }}
             if !review.complete {Text(MiniGameReviewWording.incomplete).font(.caption).foregroundStyle(.secondary)}
             HStack {MiniGameReviewReadAloud(voice:voice,read:read);Spacer();Button("Done",action:close).keyboardShortcut(.defaultAction).accessibilityIdentifier("mini-review-done")}
-        }.padding(Metrics.sectionGap*1.5).frame(minWidth:Self.minimumWidth,idealWidth:Self.minimumWidth,maxWidth:.infinity,alignment:.leading)
+        }.padding(Metrics.sheetGenerousPadding).frame(minWidth:Self.minimumWidth,idealWidth:Self.minimumWidth,maxWidth:.infinity,alignment:.leading)
     }
     /// The sheet's window: it opens at its ideal size and the learner can make it larger, never narrower than its minimum.
     /// The default sizing (`standardBounds`) would also cap the window at the content's maximum; only its minimum and

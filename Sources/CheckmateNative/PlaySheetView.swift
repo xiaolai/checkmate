@@ -77,7 +77,12 @@ struct PlaySheetView:View {
             }
         }
         .padding(Metrics.sectionGap)
-        .frame(width:380)
+        .frame(
+            minWidth:Metrics.playSheetMinWidth,
+            idealWidth:Metrics.playSheetIdealWidth,
+            minHeight:Metrics.playSheetMinHeight,
+            idealHeight:Metrics.playSheetIdealHeight
+        )
         .accessibilityElement(children:.contain)
         .accessibilityIdentifier("play-sheet-view")
     }

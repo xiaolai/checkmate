@@ -12,6 +12,7 @@
   "Sources/CheckmateNative/App.swift",
   "Sources/CheckmateNative/NativeModel.swift",
   "Sources/CheckmateNative/Helpers.swift",
+  "Sources/CheckmateNative/LayoutMetrics.swift",
   "Sources/CheckmateNative/ColorTokens.swift",
   "Sources/CheckmateSupport/Foundation.swift",
   "Sources/CheckmateApplication/Persistence.swift",

@@ -137,11 +137,16 @@ struct TrainingVoiceCoach:View {
     static let helpCaption=String(localized:"Asking the coach for help marks this game as solved with help.",bundle:.checkmate)
     var body:some View {
         if voice.trainingSession || voice.trainingVoiceAvailable || !voice.history.isEmpty && voice.connection != .disconnected {
-            Divider();Text("Voice coach").sectionHeading()
-            if voice.connection != .disconnected {Text(voice.status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("training-voice-status")}
-            VoiceCoachControls(voice:voice,idPrefix:"training-voice",owned:voice.trainingSession,connect:voice.trainingVoiceAvailable ? {connect()}:nil)
-            if voice.trainingVoiceAvailable && !voice.connected && !voice.connecting {Text(Self.helpCaption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
-            if voice.trainingSession || voice.history.last?.source == .training {ForEach(Array(voice.history.suffix(3).reversed())){VoiceTranscriptRow(entry:$0)}}
+            GroupBox {
+                VStack(alignment:.leading,spacing:Metrics.smallGap) {
+                    Text("Voice coach").sectionHeading()
+                    if voice.connection != .disconnected {Text(voice.status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).accessibilityIdentifier("training-voice-status")}
+                    VoiceCoachControls(voice:voice,idPrefix:"training-voice",owned:voice.trainingSession,connect:voice.trainingVoiceAvailable ? {connect()}:nil)
+                    if voice.trainingVoiceAvailable && !voice.connected && !voice.connecting {Text(Self.helpCaption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+                    if voice.trainingSession || voice.history.last?.source == .training {ForEach(Array(voice.history.suffix(3).reversed())){VoiceTranscriptRow(entry:$0)}}
+                }
+                .frame(maxWidth:.infinity,alignment:.leading)
+            }
         }
     }
 }
