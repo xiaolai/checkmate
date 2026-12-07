@@ -116,6 +116,7 @@ struct ProfileSwitcherSheet:View {
             Text("New Learner Profile").sectionHeading()
             TextField("Name",text:$newName)
                 .textFieldStyle(.roundedBorder)
+                .onSubmit {createAndSwitchProfile()}
                 .accessibilityIdentifier("profile-name-field")
 
             if Self.offeredModes.count > 1 {
@@ -152,15 +153,20 @@ struct ProfileSwitcherSheet:View {
                 Button("Cancel") {creating=false}
                 Spacer()
                 Button("Create & Switch") {
-                    let clean=newName.trimmingCharacters(in:.whitespacesAndNewlines)
-                    let finalName=clean.isEmpty ? (newMode == .kid ? String(localized:"Little Star",bundle:.checkmate):String(localized:"Player",bundle:.checkmate)):clean
-                    model.createProfile(name:finalName,avatar:newAvatar,mode:newMode)
-                    creating=false
-                    dismiss()
+                    createAndSwitchProfile()
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("profile-create-confirm")
             }
         }
+    }
+
+    private func createAndSwitchProfile() {
+        let clean=newName.trimmingCharacters(in:.whitespacesAndNewlines)
+        let finalName=clean.isEmpty ? (newMode == .kid ? String(localized:"Little Star",bundle:.checkmate):String(localized:"Player",bundle:.checkmate)):clean
+        model.createProfile(name:finalName,avatar:newAvatar,mode:newMode)
+        creating=false
+        dismiss()
     }
 }

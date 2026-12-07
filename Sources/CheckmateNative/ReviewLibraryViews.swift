@@ -96,7 +96,7 @@ struct LibrarySearchField:NSViewRepresentable {
         context.coordinator.parent=self
         if field.placeholderString != placeholder{field.placeholderString=placeholder}
         if field.stringValue != text{field.stringValue=text}
-        if context.coordinator.focusRequests != focusRequests{context.coordinator.focusRequests=focusRequests;DispatchQueue.main.async{field.window?.makeFirstResponder(field)}}
+        if context.coordinator.focusRequests != focusRequests{context.coordinator.focusRequests=focusRequests;DispatchQueue.main.async{guard field.window?.isKeyWindow==true else{return};field.window?.makeFirstResponder(field)}}
     }
     final class Coordinator:NSObject,NSSearchFieldDelegate {
         var parent:LibrarySearchField,focusRequests:Int

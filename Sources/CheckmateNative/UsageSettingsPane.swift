@@ -6,6 +6,7 @@ import CheckmateCore
 struct UsageSettingsPane:View {
     @ObservedObject var ledger:UsageLedger
     @ObservedObject var controller:LessonLanguageController
+    var hostWindow:()->NSWindow?={NSApp.keyWindow ?? NSApp.mainWindow}
     @State private var range=UsageTimeRange.today
     @State private var error:String?
     private func title(_ activity:UsageActivity)->String {switch activity{case .translation:return String(localized:"Lesson translation",bundle:.checkmate);case .lessonRecording:return String(localized:"Lesson recording",bundle:.checkmate);case .voiceCoach:return String(localized:"Voice coach",bundle:.checkmate);case .inputTranscription:return String(localized:"Spoken input",bundle:.checkmate)}}
@@ -80,9 +81,10 @@ struct UsageSettingsPane:View {
         panel.begin{response in guard response == .OK,let url=panel.url else{return};Task{do{try? await ledger.flush();try ledger.exportJSON().write(to:url,options:.atomic);error=nil}catch{self.error=userFacingMessage(error,fallback:String(localized:"Usage history could not be exported. Choose another location.",bundle:.checkmate))}}}
     }
     private func clear(){
+        let parent=hostWindow()
         let alert=NSAlert.destructive(String(localized:"Clear usage history?",bundle:.checkmate),ledger.unavailable ? String(localized:"The unreadable history file is kept, and a new history starts with this session’s activity. Your lessons, recordings and progress are kept.",bundle:.checkmate):String(localized:"This removes completed Checkmate usage history. Activity still running remains recorded. Your lessons, recordings and progress are kept.",bundle:.checkmate),action:String(localized:"Clear History",bundle:.checkmate))
-        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
-            guard response == .alertFirstButtonReturn else{return}
+        alert.present(on:parent){response in
+            guard response == .alertFirstButtonReturn,parent?.isVisible != false,!controller.busy else{return}
             Task{do{try ledger.clear();try await ledger.flush();error=nil}catch{self.error=String(localized:"Usage history could not be cleared.",bundle:.checkmate)}}
         }
     }

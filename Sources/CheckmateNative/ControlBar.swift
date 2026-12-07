@@ -404,7 +404,8 @@ struct BarButtonStyle:ViewModifier {
     private var foreground:AnyShapeStyle {
         guard enabled else{return AnyShapeStyle(Color(nsColor:.disabledControlTextColor))}
         guard prominent else{return AnyShapeStyle(.primary)}
-        return AnyShapeStyle(AccentContrast.foreground(in:environment))
+        let tint=Color.accentColor.resolve(in:environment)
+        return AnyShapeStyle(BarButtonStyle.darkLabel(onLinearRed:Double(tint.linearRed),green:Double(tint.linearGreen),blue:Double(tint.linearBlue)) ? Color.black:Color.white)
     }
 }
 /// One group of bar buttons shares a glass container on macOS 26 and later, so neighbouring glass blends as one

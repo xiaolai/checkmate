@@ -73,19 +73,28 @@ struct Metrics {
     static let playSheetMinWidth:CGFloat=360,playSheetIdealWidth:CGFloat=380,playSheetMinHeight:CGFloat=260,playSheetIdealHeight:CGFloat=290
 }
 
-/// WCAG contrast helper for text/icons rendered on an accent or themed solid background.
+/// WCAG AA contrast helper for body/caption text and icons rendered on an accent or themed solid background.
+/// Picks black or white by higher contrast ratio (crossover luminance ≈ 0.1791), guaranteeing ≥ 4.58:1 on every color.
 enum AccentContrast {
+    static func usesDarkText(onLinearRed red:Double,green:Double,blue:Double)->Bool {
+        let luminance=0.2126*red+0.7152*green+0.0722*blue
+        let contrastWithWhite=1.05/(luminance+0.05)
+        let contrastWithBlack=(luminance+0.05)/0.05
+        return contrastWithBlack>=contrastWithWhite
+    }
+
     static func foreground(for fill:Color = .accentColor,in environment:EnvironmentValues)->Color {
         let resolved=fill.resolve(in:environment)
-        return BarButtonStyle.darkLabel(
+        return usesDarkText(
             onLinearRed:Double(resolved.linearRed),
             green:Double(resolved.linearGreen),
             blue:Double(resolved.linearBlue)
         ) ? .black:.white
     }
 
+    /// Secondary text on an accent background stays at full contrast so small captions still clear WCAG AA 4.5:1.
     static func secondaryForeground(for fill:Color = .accentColor,in environment:EnvironmentValues)->Color {
-        foreground(for:fill,in:environment).opacity(0.82)
+        foreground(for:fill,in:environment)
     }
 
     static func badgeFill(for fill:Color = .accentColor,in environment:EnvironmentValues)->Color {
@@ -93,7 +102,7 @@ enum AccentContrast {
     }
 }
 
-/// Shared hover/press-aware card button style for interactive rows and tiles without hand-rolled `.buttonStyle(.plain)` slabs.
+/// Shared hover/press/focus-aware card button style for interactive rows and tiles without hand-rolled `.buttonStyle(.plain)` slabs.
 struct AdaptiveCardButtonStyle:ButtonStyle {
     var cornerRadius:CGFloat=Metrics.cornerRadius
     var fill:Color=Color(nsColor:.controlBackgroundColor)
@@ -117,9 +126,14 @@ private struct AdaptiveCardButtonBody:View {
     let fill:Color
     let border:Color?
     let borderWidth:CGFloat
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
     @State private var hovered=false
 
     var body:some View {
+        let activeHover=enabled && hovered
+        let activePress=enabled && configuration.isPressed
+        let activeFocus=enabled && focused
         configuration.label
             .background(
                 RoundedRectangle(cornerRadius:cornerRadius)
@@ -127,12 +141,15 @@ private struct AdaptiveCardButtonBody:View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius:cornerRadius)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08:(hovered ? 0.04:0)))
+                    .fill(Color.primary.opacity(activePress ? 0.08:(activeHover ? 0.04:0)))
                     .allowsHitTesting(false)
             )
             .overlay(
                 RoundedRectangle(cornerRadius:cornerRadius)
-                    .strokeBorder(border ?? Color(nsColor:.separatorColor).opacity(hovered ? 0.8:0.45),lineWidth:borderWidth)
+                    .strokeBorder(
+                        activeFocus ? Color.accentColor:(border ?? Color(nsColor:.separatorColor).opacity(activeHover ? 0.8:0.45)),
+                        lineWidth:activeFocus ? 2:borderWidth
+                    )
                     .allowsHitTesting(false)
             )
             .contentShape(RoundedRectangle(cornerRadius:cornerRadius))
@@ -140,7 +157,7 @@ private struct AdaptiveCardButtonBody:View {
     }
 }
 
-/// Shared hover/press-aware selection pill style with WCAG contrast on macOS accent colors.
+/// Shared hover/press/focus-aware selection pill style with WCAG AA contrast on macOS accent colors.
 struct AccentPillButtonStyle:ButtonStyle {
     let selected:Bool
     @Environment(\.self) private var environment
@@ -158,11 +175,16 @@ private struct AccentPillButtonBody:View {
     let configuration:ButtonStyleConfiguration
     let selected:Bool
     let selectedForeground:Color
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
     @State private var hovered=false
 
     var body:some View {
+        let activeHover=enabled && hovered
+        let activePress=enabled && configuration.isPressed
+        let activeFocus=enabled && focused
         configuration.label
-            .foregroundStyle(selected ? selectedForeground:Color.primary)
+            .foregroundStyle(!enabled ? Color(nsColor:.disabledControlTextColor):(selected ? selectedForeground:Color.primary))
             .padding(.horizontal,Metrics.controlHorizontalPadding)
             .padding(.vertical,Metrics.rowVerticalPadding)
             .background(
@@ -174,12 +196,15 @@ private struct AccentPillButtonBody:View {
             )
             .overlay(
                 Capsule()
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.10:(hovered && !selected ? 0.05:0)))
+                    .fill(Color.primary.opacity(activePress ? 0.10:(activeHover && !selected ? 0.05:0)))
                     .allowsHitTesting(false)
             )
             .overlay(
                 Capsule()
-                    .strokeBorder(selected ? Color.clear:Color(nsColor:.separatorColor).opacity(0.6),lineWidth:0.5)
+                    .strokeBorder(
+                        activeFocus ? Color.accentColor:(selected ? Color.clear:Color(nsColor:.separatorColor).opacity(0.6)),
+                        lineWidth:activeFocus ? 2:0.5
+                    )
                     .allowsHitTesting(false)
             )
             .contentShape(Capsule())

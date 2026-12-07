@@ -45,12 +45,14 @@ private struct SettingsForm:View {
     let lessonLanguages:LessonLanguageController
     let usage:UsageLedger
     let library:CourseLibrary
+    let hostWindow:()->NSWindow?
     private func removeCodexSetup() {
         guard !NativePolicy.silent else {companionSetupStatus=String(localized:"Codex setup is disabled during automation.",bundle:.checkmate);return}
         guard let codex=CompanionInstallation.installedCodex() else {companionSetupStatus=String(localized:"Codex is not installed, so there is no Checkmate setup in it to remove.",bundle:.checkmate);return}
+        let parent=hostWindow()
         let alert=NSAlert.destructive(String(localized:"Remove Checkmate from Codex?",bundle:.checkmate),String(localized:"Codex will no longer start Checkmate’s chess tools, and Checkmate’s companion skill is removed. A skill you edited is kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate))
-        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
-            guard response == .alertFirstButtonReturn else{return}
+        alert.present(on:parent){response in
+            guard response == .alertFirstButtonReturn,parent?.isVisible != false else{return}
             companionSetupRunning=true;companionSetupDetails=nil
             Task {
                 do {
@@ -149,8 +151,8 @@ private struct SettingsForm:View {
             }.pickerStyle(.segmented)
             switch selection.category {
             case .connections:codexCompanion
-            case .usage:UsageSettingsPane(ledger:usage,controller:lessonLanguages)
-            default:LessonSettingsPane(controller:lessonLanguages,session:session,coach:voice,library:library)
+            case .usage:UsageSettingsPane(ledger:usage,controller:lessonLanguages,hostWindow:hostWindow)
+            default:LessonSettingsPane(controller:lessonLanguages,session:session,coach:voice,library:library,hostWindow:hostWindow)
             }
         case .about:
             AboutPane(facts:about)
@@ -180,7 +182,7 @@ private struct SettingsForm:View {
         // Titled by its pane (V-23); the identifier stays "Settings" so automation and the Window menu can find it.
         w.title=selection.category?.sidebarCategory.title ?? String(localized:"Settings",bundle:.checkmate);w.identifier=NSUserInterfaceItemIdentifier("Settings");w.titleVisibility = .visible;w.isReleasedWhenClosed=false;w.autorecalculatesKeyViewLoop=true
         w.contentMinSize=NSSize(width:Metrics.settingsMinWidth,height:Metrics.settingsMinHeight)
-        let side=NSSplitViewItem(sidebarWithViewController:NSHostingController(rootView:SettingsSidebar(selection:selection))),detail=NSSplitViewItem(viewController:NSHostingController(rootView:SettingsForm(selection:selection,session:model.session,voice:model.voice,companion:model.companion,model:model,voiceAudio:model.voice.audio,preview:model.voicePreview,about:AboutFacts(model:model),lessonLanguages:model.lessonLanguages,usage:model.usage,library:model.learning.library)))
+        let side=NSSplitViewItem(sidebarWithViewController:NSHostingController(rootView:SettingsSidebar(selection:selection))),detail=NSSplitViewItem(viewController:NSHostingController(rootView:SettingsForm(selection:selection,session:model.session,voice:model.voice,companion:model.companion,model:model,voiceAudio:model.voice.audio,preview:model.voicePreview,about:AboutFacts(model:model),lessonLanguages:model.lessonLanguages,usage:model.usage,library:model.learning.library,hostWindow:{[weak w] in w})))
         side.canCollapse=false;side.minimumThickness=Metrics.settingsSidebar;side.maximumThickness=Metrics.settingsSidebar;side.allowsFullHeightLayout=true;side.titlebarSeparatorStyle = .none
         if #available(macOS 26,*) {w.titlebarSeparatorStyle = .none;detail.titlebarSeparatorStyle = .none} else {detail.titlebarSeparatorStyle = .automatic}
         split.addSplitViewItem(side);split.addSplitViewItem(detail);w.contentViewController=split

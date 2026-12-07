@@ -66,7 +66,8 @@ struct TodayView:View {
                 BoardThumbnailView(
                     fen:moment.fenBefore,
                     size:Metrics.thumbnailMomentSize,
-                    blackAtBottom:moment.side == "b"
+                    blackAtBottom:moment.side == "b",
+                    decorative:true
                 )
                 VStack(alignment:.leading,spacing:Metrics.smallGap) {
                     Label("Yesterday’s Moment",symbol:.earlierPosition)
@@ -172,9 +173,9 @@ struct TodayView:View {
         } label: {
             HStack(spacing:Metrics.smallGap) {
                 if let fen=info.fen {
-                    BoardThumbnailView(fen:fen,size:Metrics.thumbnailQueueSize)
+                    BoardThumbnailView(fen:fen,size:Metrics.thumbnailQueueSize,decorative:true)
                 } else if let board=info.board,!board.isEmpty {
-                    BoardThumbnailView(board:board,size:Metrics.thumbnailQueueSize)
+                    BoardThumbnailView(board:board,size:Metrics.thumbnailQueueSize,decorative:true)
                 } else {
                     info.symbol.image
                         .font(.title3)

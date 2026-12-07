@@ -420,7 +420,7 @@ struct MicroDrillPlayView:View {
                     HStack(spacing:Metrics.tightGap) {
                         ForEach(0..<3,id:\.self) {i in
                             (i < stars ? AppSymbol.starFilled:.starOutline).image
-                                .foregroundStyle(i < stars ? Color.yellow:Color.secondary.opacity(0.4))
+                                .foregroundStyle(i < stars ? Color.orange:Color.secondary.opacity(0.4))
                         }
                     }
                     .accessibilityElement(children:.ignore)

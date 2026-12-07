@@ -80,8 +80,7 @@ struct CoursePathView:View {
             model.openLesson(lesson.index)
         } label: {
             HStack(spacing:Metrics.padding) {
-                BoardThumbnailView(board:lesson.keyBoard,size:Metrics.thumbnailLessonSize)
-                    .opacity(disabled ? 0.6:1.0)
+                BoardThumbnailView(board:lesson.keyBoard,size:Metrics.thumbnailLessonSize,decorative:true)
 
                 VStack(alignment:.leading,spacing:Metrics.tightGap) {
                     HStack(spacing:Metrics.smallGap) {

@@ -9,23 +9,26 @@ struct BoardThumbnailView:View {
     var blackAtBottom:Bool=false
     var highlights:[Highlight]=[]
     var theme:String="studio"
+    var decorative:Bool=false
 
     @Environment(\.colorScheme) private var colorScheme
 
-    init(board:Position,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio") {
+    init(board:Position,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio",decorative:Bool=false) {
         self.board=board
         self.size=size
         self.blackAtBottom=blackAtBottom
         self.highlights=highlights
         self.theme=theme
+        self.decorative=decorative
     }
 
-    init(fen:String,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio") {
+    init(fen:String,size:CGFloat=Metrics.thumbnailDefaultSize,blackAtBottom:Bool=false,highlights:[Highlight]=[],theme:String="studio",decorative:Bool=false) {
         self.board=TrainingMaterial.board(fen:fen) ?? [:]
         self.size=size
         self.blackAtBottom=blackAtBottom
         self.highlights=highlights
         self.theme=theme
+        self.decorative=decorative
     }
 
     private var squareSize:CGFloat {max(Metrics.compactGap,size/8)}
@@ -73,6 +76,7 @@ struct BoardThumbnailView:View {
         .accessibilityElement(children:.ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(String(localized:"Chessboard preview",bundle:.checkmate))
+        .accessibilityHidden(decorative)
     }
 
     private static func squareName(file:Int,rank:Int)->String {

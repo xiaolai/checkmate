@@ -37,7 +37,7 @@ struct AdventureMapView:View {
         HStack(spacing:Metrics.panelPadding) {
             AppSymbol.starFilled.image
                 .font(.largeTitle)
-                .foregroundStyle(.yellow)
+                .foregroundStyle(.orange)
                 .accessibilityHidden(true)
             VStack(alignment:.leading,spacing:Metrics.microGap) {
                 Text("Discovery Islands")
@@ -73,8 +73,9 @@ struct AdventureMapView:View {
                     Text("\(island.order)")
                         .font(.caption.bold().monospacedDigit())
                         .foregroundStyle(badgeForeground)
-                        .frame(width:22,height:22)
-                        .background(Circle().fill(accent))
+                        .padding(.horizontal,Metrics.compactGap)
+                        .padding(.vertical,Metrics.microGap)
+                        .background(Capsule().fill(accent))
                         .offset(x:6,y:-4)
                 }
 
@@ -93,7 +94,7 @@ struct AdventureMapView:View {
                         let ratio=stats.total > 0 ? Double(stats.earned) / Double(stats.total):0
                         (ratio >= threshold ? AppSymbol.starFilled:.starOutline).image
                             .font(.subheadline)
-                            .foregroundStyle(ratio >= threshold ? Color.yellow:Color.secondary.opacity(0.45))
+                            .foregroundStyle(ratio >= threshold ? Color.orange:Color.secondary.opacity(0.45))
                     }
                     Text("\(stats.earned)/\(stats.total)")
                         .font(.caption.monospacedDigit())
@@ -109,7 +110,7 @@ struct AdventureMapView:View {
         .buttonStyle(AdaptiveCardButtonStyle(
             cornerRadius:Metrics.islandRadius,
             fill:Color(nsColor:.controlBackgroundColor),
-            border:mastered ? Color.yellow:accent.opacity(0.35),
+            border:mastered ? Color.orange:accent.opacity(0.35),
             borderWidth:mastered ? 2.5:1.5
         ))
         .accessibilityIdentifier("adventure-island-\(island.id)")

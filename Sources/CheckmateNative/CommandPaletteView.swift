@@ -78,6 +78,7 @@ struct CommandPaletteView:View {
                 onDismiss()
             }
             .buttonStyle(.borderless)
+            .keyboardShortcut(.cancelAction)
             .font(.caption)
             .accessibilityIdentifier("command-palette-close")
         }

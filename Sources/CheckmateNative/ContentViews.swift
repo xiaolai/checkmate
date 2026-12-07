@@ -45,36 +45,10 @@ struct SidebarContent:View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focusable(false)
                     .tag(place)
-                    .accessibilityAddTraits(model.placePage == place ? .isSelected:[])
                     .accessibilityIdentifier("sidebar-"+place.rawValue)
                 }
-            }
-            Section {
-                Button {model.openPlaySheet()} label: {
-                    HStack(spacing:Metrics.compactGap) {
-                        AppSymbol.play.image.accessibilityHidden(true)
-                        Text("Play")
-                    }
-                    .frame(maxWidth:.infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.fairness.engineHelpAllowed)
-                .accessibilityIdentifier("sidebar-play")
-                .listRowSeparator(.hidden)
-                .selectionDisabled(true)
-
-                Button {model.openPalette()} label: {
-                    HStack {
-                        Label(String(localized:"Command Palette",bundle:.checkmate),symbol:.search)
-                        Spacer()
-                        Text(verbatim:"⌘K").foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("sidebar-command-palette")
-                .listRowSeparator(.hidden)
-                .selectionDisabled(true)
             }
         }
         .listStyle(.sidebar)
@@ -98,8 +72,36 @@ struct SidebarContent:View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .accessibilityHint(String(localized:"Switch learner profile",bundle:.checkmate))
             .accessibilityIdentifier("sidebar-profile-switcher")
             .sheet(isPresented:$model.profileSheetPresented) {ProfileSwitcherSheet(model:model)}
+        }
+        .safeAreaInset(edge:.bottom,spacing:0) {
+            VStack(alignment:.leading,spacing:Metrics.smallGap) {
+                Button {model.openPlaySheet()} label: {
+                    HStack(spacing:Metrics.compactGap) {
+                        AppSymbol.play.image.accessibilityHidden(true)
+                        Text("Play")
+                    }
+                    .frame(maxWidth:.infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.fairness.engineHelpAllowed)
+                .accessibilityIdentifier("sidebar-play")
+
+                Button {model.openPalette()} label: {
+                    HStack {
+                        Label(String(localized:"Command Palette",bundle:.checkmate),symbol:.search)
+                        Spacer()
+                        Text(verbatim:"⌘K").foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("sidebar-command-palette")
+            }
+            .padding(.horizontal,Metrics.cardPadding)
+            .padding(.vertical,Metrics.cardPadding)
         }
         .overlay(alignment:.bottom) {
             if model.importingReview {

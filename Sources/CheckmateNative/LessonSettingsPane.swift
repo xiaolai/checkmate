@@ -3,13 +3,24 @@ import SwiftUI
 import CheckmateCore
 
 struct LessonSettingsPane:View {
+    struct ConfirmationSnapshot:Equatable {
+        let language:String,voice:String,allLessons:Bool,selectedLesson:Int,clip:Int
+        static func isValid(_ captured:ConfirmationSnapshot,current:ConfirmationSnapshot,requireSelectionMatch:Bool,windowOpen:Bool)->Bool {
+            guard windowOpen else{return false}
+            return !requireSelectionMatch || captured == current
+        }
+    }
     @ObservedObject var controller:LessonLanguageController
     @ObservedObject var session:GameSession
     @ObservedObject var coach:VoiceCoach
     let library:CourseLibrary
+    var hostWindow:()->NSWindow?={NSApp.keyWindow ?? NSApp.mainWindow}
     @State private var search=""
     @State private var customLocale=""
     @State private var clip=0
+    private var currentSnapshot:ConfirmationSnapshot {
+        ConfirmationSnapshot(language:controller.language,voice:controller.voice,allLessons:controller.allLessons,selectedLesson:controller.selectedLesson,clip:clip)
+    }
     private var languages:[String] {
         LessonLanguages.supported.filter{search.isEmpty || name($0).localizedCaseInsensitiveContains(search) || $0.localizedCaseInsensitiveContains(search)}.sorted{name($0)<name($1)}
     }
@@ -120,34 +131,50 @@ struct LessonSettingsPane:View {
     }
     /// Every lesson is a long job billed to the learner's account: the sign-in is checked and the work counted first,
     /// and nothing is requested until the learner confirms the counts.
-    private func confirmAll(_ mode:String){Task{@MainActor in run(await controller.planAll(mode:mode),mode)}}
+    private func confirmAll(_ mode:String){
+        let parent=hostWindow()
+        Task{@MainActor in run(await controller.planAll(mode:mode),mode,parent:parent)}
+    }
     /// One lesson from the list goes through the same check and confirmation.
-    private func confirmLesson(_ index:Int,_ mode:String){Task{@MainActor in run(await controller.plan(mode:mode,lesson:index),mode)}}
-    private func run(_ plan:LessonJobPlan?,_ mode:String){
+    private func confirmLesson(_ index:Int,_ mode:String){
+        let parent=hostWindow()
+        Task{@MainActor in run(await controller.plan(mode:mode,lesson:index),mode,parent:parent)}
+    }
+    private func run(_ plan:LessonJobPlan?,_ mode:String,parent:NSWindow?){
         guard let plan else{return}
+        guard parent?.isVisible != false else{controller.declinePlan();return}
+        let snapshot=currentSnapshot
         let alert=NSAlert();alert.messageText=plan.title;alert.informativeText=plan.message;alert.addButton(withTitle:plan.action);alert.addButton(withTitle:String(localized:"Cancel",bundle:.checkmate))
-        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
-            guard response == .alertFirstButtonReturn else{controller.declinePlan();return}
+        alert.present(on:parent){response in
+            guard response == .alertFirstButtonReturn,
+                  ConfirmationSnapshot.isValid(snapshot,current:currentSnapshot,requireSelectionMatch:true,windowOpen:parent?.isVisible != false)
+            else{controller.declinePlan();return}
             if mode=="translate"{controller.translate()}else{controller.record()}
         }
     }
     private func confirmPurge(){
-        confirm(String(localized:"Remove outdated translations?",bundle:.checkmate),String(localized:"This removes translated text and recordings made for earlier versions of these lessons, which this version can no longer use. Current translations, recordings and your progress are kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.purgeOutdated()}
+        confirm(String(localized:"Remove outdated translations?",bundle:.checkmate),String(localized:"This removes translated text and recordings made for earlier versions of these lessons, which this version can no longer use. Current translations, recordings and your progress are kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate),requireSelectionMatch:false){controller.purgeOutdated()}
     }
     private func confirmDiscard(){
         confirm(String(localized:"Discard translated text?",bundle:.checkmate),String(localized:"This removes cached translated text and its recordings for the chosen scope, so Translate can request fresh text. Your progress and bundled English lessons are kept.",bundle:.checkmate),action:String(localized:"Discard",bundle:.checkmate)){controller.discardTranslation()}
     }
     private func confirmRemoveClip(){
-        confirm(String(localized:"Remove clip \(clip+1)?",bundle:.checkmate),String(localized:"This removes one recording for the selected language, voice and lesson. Record / Resume then records only that clip again; until then the lesson plays in English.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.removeClip(step:clip)}
+        let chosenClip=clip
+        confirm(String(localized:"Remove clip \(chosenClip+1)?",bundle:.checkmate),String(localized:"This removes one recording for the selected language, voice and lesson. Record / Resume then records only that clip again; until then the lesson plays in English.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.removeClip(step:chosenClip)}
     }
     private func confirmRemove(){
         confirm(String(localized:"Remove stored lesson language?",bundle:.checkmate),String(localized:"This removes recordings for the selected language, voice and scope. Translated text, progress and bundled English lessons are kept.",bundle:.checkmate),action:String(localized:"Remove",bundle:.checkmate)){controller.remove()}
     }
-    /// A destructive confirmation: Cancel is the default (Return) button, and the action runs only when chosen.
-    private func confirm(_ title:String,_ message:String,action:String,perform:@escaping ()->Void){
+    /// A destructive confirmation: Cancel is the default (Return) button, and the action runs only when chosen
+    /// while the Settings window is still open and the confirmed selection has not changed.
+    private func confirm(_ title:String,_ message:String,action:String,requireSelectionMatch:Bool=true,perform:@escaping ()->Void){
+        let parent=hostWindow(),snapshot=currentSnapshot
         let alert=NSAlert.destructive(title,message,action:action)
-        alert.present(on:NSApp.keyWindow ?? NSApp.mainWindow){response in
-            if response == .alertFirstButtonReturn{perform()}
+        alert.present(on:parent){response in
+            guard response == .alertFirstButtonReturn,
+                  ConfirmationSnapshot.isValid(snapshot,current:currentSnapshot,requireSelectionMatch:requireSelectionMatch,windowOpen:parent?.isVisible != false)
+            else{return}
+            perform()
         }
     }
 }
