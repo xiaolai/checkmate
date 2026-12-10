@@ -4,13 +4,31 @@ import Combine
 import CheckmateCore
 import RealtimeConnection
 @MainActor final class NativeModel:ObservableObject {
+    enum ActiveBoardTraining:Equatable {
+        case microDrill
+        case puzzleDrill(title:String)
+        case miniature(groupTitle:String,gameIndex:Int,totalGames:Int)
+        case endgame(title:String,gameIndex:Int,totalGames:Int)
+        case opening(nodeIndex:Int,totalNodes:Int)
+        case sparring(title:String)
+    }
     let session:GameSession,learning:LearningPlayer,audio:NativeAudio,store:StateStore
-    let polgarRepository:PolgarRepository?
+    let puzzlePackStore:PuzzlePackStore
+    private(set) var polgarRepository:PolgarRepository?
     let learnerStore:LearnerStore
     let maiaEngine:MaiaEngine
     let polgarCoordinator:PolgarTrainingCoordinator
     let discovery:DiscoverySessionController
     @Published var discoveryActive=false
+    @Published var activeBoardTraining:ActiveBoardTraining?
+    @Published var boardTrainingSelectedSquare:String?
+    @Published var boardTrainingBusy=false
+    @Published private(set) var installedPuzzlePacks:[InstalledPuzzlePack]=[]
+    @Published private(set) var activePuzzlePackID:String?
+    @Published private(set) var puzzlePackStatus:String?
+    @Published private(set) var puzzlePackError:String?
+    private var miniatureQueue:[PolgarPuzzle]=[]
+    private var endgameQueue:[PolgarPuzzle]=[]
     @Published var profiles:[LearnerProfile]=[]
     @Published var activeProfile:LearnerProfile=LearnerProfile.defaultAdult()
     @Published var profileSheetPresented=false
@@ -86,6 +104,7 @@ import RealtimeConnection
     /// Opens Discovery-First mode on the Studio board (starting at persisted world or `world`).
     func openDiscovery(world:MicroWorldID?=nil) {
         guard fairness.engineHelpAllowed else{storageError=FairnessPolicy.destinationUnavailable;return}
+        exitBoardTraining(returnToHub:false)
         if review.active || reviewWorkspace || session.mode != .practice || session.activity != .at(.practice) {
             guard navigate(.practice) else{return}
         }
@@ -100,6 +119,218 @@ import RealtimeConnection
         discoveryActive=false
         discovery.suspend()
     }
+    /// Toggles persistent Kid Mode in Settings and switches between kid and standard learner profiles cleanly.
+    func setKidModeEnabled(_ enabled:Bool) {
+        var settings=session.state.settings
+        if settings.kidModeEnabled != enabled {
+            settings.kidModeEnabled=enabled
+            session.updateSettings(settings)
+        }
+        TrainingRolloutPolicy.kidModePreference=enabled
+        if enabled {
+            if activeProfile.mode != .kid,let kid=profiles.first(where:{$0.mode == .kid}) {
+                switchProfile(id:kid.id)
+            }
+        } else {
+            if activeProfile.mode == .kid,let adult=profiles.first(where:{$0.mode != .kid}) {
+                switchProfile(id:adult.id)
+            }
+        }
+        objectWillChange.send()
+    }
+    /// Reloads installed puzzle packs from `PuzzlePackStore`, hot-reloads the repository and coordinator, and updates rollout policy.
+    func refreshPuzzlePacks() {
+        installedPuzzlePacks=puzzlePackStore.installedPacks()
+        activePuzzlePackID=puzzlePackStore.activePack?.id
+        let resolvedURL=PolgarRepository.resolveDefaultURL(packsDirectory:puzzlePackStore.packsDirectory)
+        if let resolvedURL {
+            do {
+                let repo=try PolgarRepository(url:resolvedURL)
+                polgarRepository=repo
+                polgarCoordinator.reloadRepository(repo)
+                TrainingRolloutPolicy.hasInstalledPuzzlePack=true
+            } catch {
+                polgarRepository=nil
+                polgarCoordinator.reloadRepository(nil)
+                TrainingRolloutPolicy.hasInstalledPuzzlePack=false
+                puzzlePackError=userFacingMessage(error,fallback:String(localized:"The installed puzzle pack could not be opened.",bundle:.checkmate))
+            }
+        } else {
+            polgarRepository=nil
+            polgarCoordinator.reloadRepository(nil)
+            TrainingRolloutPolicy.hasInstalledPuzzlePack=false
+        }
+        if placePage == .today {todayPlace.refresh()}
+        objectWillChange.send()
+    }
+    /// Imports a `.checkmatepack` bundle/archive or standalone `.sqlite` file into `Packs/` and activates it immediately.
+    @discardableResult
+    func importPuzzlePack(from url:URL)->Bool {
+        puzzlePackError=nil
+        puzzlePackStatus=nil
+        do {
+            let pack=try puzzlePackStore.importPack(from:url)
+            refreshPuzzlePacks()
+            puzzlePackStatus=String(localized:"Imported \(pack.title) (\(pack.puzzleCount) puzzles).",bundle:.checkmate)
+            return true
+        } catch {
+            puzzlePackError=userFacingMessage(error,fallback:String(localized:"The selected puzzle pack could not be imported.",bundle:.checkmate))
+            return false
+        }
+    }
+    /// Switches the active installed puzzle pack and hot-reloads the workbench.
+    func selectPuzzlePack(id:String) {
+        puzzlePackError=nil
+        do {
+            try puzzlePackStore.selectPack(id:id)
+            refreshPuzzlePacks()
+            if let active=puzzlePackStore.activePack {
+                puzzlePackStatus=String(localized:"Active puzzle pack: \(active.title).",bundle:.checkmate)
+            }
+        } catch {
+            puzzlePackError=userFacingMessage(error,fallback:String(localized:"The selected puzzle pack could not be activated.",bundle:.checkmate))
+        }
+    }
+    /// Removes an installed puzzle pack from local storage and reloads the repository.
+    func removePuzzlePack(id:String) {
+        puzzlePackError=nil
+        puzzlePackStatus=nil
+        do {
+            try puzzlePackStore.removePack(id:id)
+            if case .puzzleDrill=activeBoardTraining {exitBoardTraining(returnToHub:true)}
+            if case .miniature=activeBoardTraining {exitBoardTraining(returnToHub:true)}
+            if case .endgame=activeBoardTraining {exitBoardTraining(returnToHub:true)}
+            refreshPuzzlePacks()
+            puzzlePackStatus=String(localized:"Puzzle pack removed.",bundle:.checkmate)
+        } catch {
+            puzzlePackError=userFacingMessage(error,fallback:String(localized:"The puzzle pack could not be removed.",bundle:.checkmate))
+        }
+    }
+    private func prepareBoardTrainingHost()->Bool {
+        guard fairness.engineHelpAllowed else{storageError=FairnessPolicy.destinationUnavailable;return false}
+        exitDiscovery()
+        if review.active || reviewWorkspace || session.activity.place != .trainingLibrary {
+            guard navigate(.trainingLibrary) else{return false}
+        }
+        placePage=nil
+        lessonPeek.endPeek()
+        boardTrainingSelectedSquare=nil
+        boardTrainingBusy=false
+        return true
+    }
+    func openMicroDrill(islandId:String) {
+        guard let micro=polgarCoordinator.microDrills,prepareBoardTrainingHost() else{return}
+        micro.openIsland(islandId)
+        activeBoardTraining = .microDrill
+    }
+    func openMicroDrill(drillId:String) {
+        guard let micro=polgarCoordinator.microDrills,prepareBoardTrainingHost() else{return}
+        micro.openDrill(drillId)
+        activeBoardTraining = .microDrill
+    }
+    func openPuzzleDrill(pack:PolgarPack,startWoodpecker:Bool) {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.polgarDrill.loadPack(pack,startWoodpecker:startWoodpecker,targetSeconds:5)}) {
+            activeBoardTraining = .puzzleDrill(title:pack.title)
+        }
+    }
+    func openPuzzleDrill(errorCard:ErrorCard) {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.polgarDrill.load(errorCard:errorCard)}) {
+            activeBoardTraining = .puzzleDrill(title:String(localized:"Error Card Drill",bundle:.checkmate))
+        }
+    }
+    func openPuzzleDrill(puzzles:[PolgarPuzzle],title:String,examMode:Bool=false) {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.polgarDrill.load(puzzles:puzzles,examMode:examMode)}) {
+            activeBoardTraining = .puzzleDrill(title:title)
+        }
+    }
+    func openMiniatureGroup(_ group:MiniatureGuessSession.TargetGroup,autoplay:Bool=true) {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({
+            let games=try self.polgarCoordinator.miniatureGuess.games(in:group)
+            guard let first=games.first else {
+                throw CheckmateError.unavailable(String(localized:"No miniature games were found in this group.",bundle:.checkmate))
+            }
+            self.miniatureQueue=games
+            try self.polgarCoordinator.miniatureGuess.load(game:first,autoplay:autoplay)
+        }) {
+            activeBoardTraining = .miniature(groupTitle:group.subsection,gameIndex:0,totalGames:miniatureQueue.count)
+        }
+    }
+    func advanceMiniature(delta:Int) {
+        guard case .miniature(let groupTitle,let index,let total)=activeBoardTraining else{return}
+        let next=index + delta
+        guard miniatureQueue.indices.contains(next) else{return}
+        boardTrainingSelectedSquare=nil
+        if polgarCoordinator.perform({try self.polgarCoordinator.miniatureGuess.load(game:self.miniatureQueue[next],autoplay:true)}) {
+            activeBoardTraining = .miniature(groupTitle:groupTitle,gameIndex:next,totalGames:total)
+        }
+    }
+    func openEndgameLab(goal:PolgarGoal) {
+        guard prepareBoardTrainingHost() else{return}
+        let heading=goal == .draw ? String(localized:"Hold the Draw",bundle:.checkmate) : String(localized:"Convert the Win",bundle:.checkmate)
+        if polgarCoordinator.perform({
+            let games=try self.polgarCoordinator.endgameLab.endgames(goal:goal)
+            guard let first=games.first else {
+                throw CheckmateError.unavailable(String(localized:"No endgames were found in the installed puzzle pack.",bundle:.checkmate))
+            }
+            self.endgameQueue=games
+            try self.polgarCoordinator.endgameLab.load(puzzle:first)
+        }) {
+            activeBoardTraining = .endgame(title:heading,gameIndex:0,totalGames:endgameQueue.count)
+        }
+    }
+    func advanceEndgame(delta:Int) {
+        guard case .endgame(let title,let index,let total)=activeBoardTraining else{return}
+        let next=index + delta
+        guard endgameQueue.indices.contains(next) else{return}
+        boardTrainingSelectedSquare=nil
+        if polgarCoordinator.perform({try self.polgarCoordinator.endgameLab.load(puzzle:self.endgameQueue[next])}) {
+            activeBoardTraining = .endgame(title:title,gameIndex:next,totalGames:total)
+        }
+    }
+    func openOpeningDrill(nodeIndex:Int=0) {
+        guard prepareBoardTrainingHost() else{return}
+        let nodes=polgarCoordinator.openingSRS.nodes
+        guard nodes.indices.contains(nodeIndex) else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.openingSRS.drill(node:nodes[nodeIndex])}) {
+            activeBoardTraining = .opening(nodeIndex:nodeIndex,totalNodes:nodes.count)
+        }
+    }
+    func advanceOpeningNode(delta:Int) {
+        guard case .opening(let index,_)=activeBoardTraining else{return}
+        let nodes=polgarCoordinator.openingSRS.nodes
+        let next=index + delta
+        guard nodes.indices.contains(next) else{return}
+        boardTrainingSelectedSquare=nil
+        if polgarCoordinator.perform({try self.polgarCoordinator.openingSRS.drill(node:nodes[next])}) {
+            activeBoardTraining = .opening(nodeIndex:next,totalNodes:nodes.count)
+        }
+    }
+    func openSparring(elo:Int,timeControl:SparringSession.TimeControl,learnerSide:String="w") {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.sparring.startSlowGame(opponent:.maia,elo:elo,timeControl:timeControl,learnerSide:learnerSide)}) {
+            activeBoardTraining = .sparring(title:String(localized:"Slow Game (\(elo))",bundle:.checkmate))
+        }
+    }
+    func openThematicSparring(title:String,startFEN:String,games:Int=5,elo:Int,timeControl:SparringSession.TimeControl,learnerSide:String="w") {
+        guard prepareBoardTrainingHost() else{return}
+        if polgarCoordinator.perform({try self.polgarCoordinator.sparring.startThematicSparring(title:title,startFEN:startFEN,games:games,opponent:.maia,elo:elo,timeControl:timeControl,learnerSide:learnerSide)}) {
+            activeBoardTraining = .sparring(title:title)
+        }
+    }
+    func exitBoardTraining(returnToHub:Bool=true) {
+        guard activeBoardTraining != nil else{return}
+        polgarCoordinator.miniatureGuess.cancelAutoplay()
+        activeBoardTraining=nil
+        boardTrainingSelectedSquare=nil
+        boardTrainingBusy=false
+        if returnToHub {
+            polgarCoordinator.refreshSummary()
+        }
+    }
     /// True only while the session holds a practice reply after a failed saved-review restore. The session owns the
     /// gate (every reply entry point respects it); the banner, practice pane and bottom transport offer the explicit
     /// "Resume Game" action. A new game, restore, import, fork or lesson clears it with the position.
@@ -110,15 +341,24 @@ import RealtimeConnection
     init() throws {
         if !NativePolicy.silent {Task.detached{CodexSubscriptionClient.cleanAbandonedPrivateHomes()}}
         store=StateStore(directory:ApplicationDataPaths.defaultDirectory());let state=try store.load();store.preserveFirstLaunchBackup()
+        puzzlePackStore=PuzzlePackStore(directory:ApplicationDataPaths.packsDirectory(in:store.directory))
+        installedPuzzlePacks=puzzlePackStore.installedPacks()
+        activePuzzlePackID=puzzlePackStore.activePack?.id
+        TrainingRolloutPolicy.kidModePreference=state.settings.kidModeEnabled
         var startupWarnings:[String]=[]
-        if PolgarRepository.bundledFileExists {
-            do {polgarRepository=try PolgarRepository()} catch {
+        if let resolvedPackURL=PolgarRepository.resolveDefaultURL(packsDirectory:puzzlePackStore.packsDirectory) {
+            do {
+                polgarRepository=try PolgarRepository(url:resolvedPackURL)
+                TrainingRolloutPolicy.hasInstalledPuzzlePack=true
+            } catch {
                 polgarRepository=nil
+                TrainingRolloutPolicy.hasInstalledPuzzlePack=false
                 NativeLog.storage.error("Tactical puzzle library could not be opened")
                 startupWarnings.append(String(localized:"The tactical puzzle library could not be opened.",bundle:.checkmate))
             }
         } else {
             polgarRepository=nil
+            TrainingRolloutPolicy.hasInstalledPuzzlePack=false
         }
         learnerStore=try LearnerStore(directory:store.directory)
         do {profiles=try learnerStore.listProfiles()} catch {
@@ -261,6 +501,7 @@ import RealtimeConnection
 
     func selectPlace(_ place:AppPlace) {
         exitDiscovery()
+        exitBoardTraining(returnToHub:false)
         guard navigate(.reviewWorkspace) else{return}
         placePage=place
         switch place {
@@ -289,6 +530,7 @@ import RealtimeConnection
             guard let self else{return}
             if role != nil {
                 self.exitDiscovery()
+                self.exitBoardTraining(returnToHub:false)
                 if self.shellSheet != .palette {self.shellSheet=nil}
             }
             if self.placePage == .course {self.coursePlace.refresh()}
@@ -362,7 +604,7 @@ import RealtimeConnection
         session.$activity.removeDuplicates().dropFirst().sink{[weak self] _ in DispatchQueue.main.async{self?.resumeVoiceIfIntended()}}.store(in:&observations)
         // The banner observes this model; forward gate changes, and drop the paused sentence once the held game resumed or changed.
         session.$explicitResumeRequired.removeDuplicates().dropFirst().receive(on:RunLoop.main).sink{[weak self] held in guard let self=self else{return};self.objectWillChange.send();if !held,self.storageError==Self.failedRestorePausedMessage{self.storageError=Self.failedRestoreMessage}}.store(in:&observations)
-        session.$state.map(\.settings).removeDuplicates().dropFirst().receive(on:RunLoop.main).sink {[weak self] _ in guard let self else{return};self.syncLessonSelection();self.learning.settingsChanged();self.voice.settingsChanged()}.store(in:&observations)
+        session.$state.map(\.settings).removeDuplicates().dropFirst().receive(on:RunLoop.main).sink {[weak self] settings in guard let self else{return};TrainingRolloutPolicy.kidModePreference=settings.kidModeEnabled;self.syncLessonSelection();self.learning.settingsChanged();self.voice.settingsChanged()}.store(in:&observations)
         // A running lesson job keeps the language and voice it started with; the selection follows settings once it ends.
         lessonLanguages.$busy.removeDuplicates().filter{!$0}.receive(on:RunLoop.main).sink{[weak self] _ in self?.syncLessonSelection()}.store(in:&observations)
     }
@@ -371,7 +613,7 @@ import RealtimeConnection
     /// Voice may take the session only in practice itself: never in a lesson, puzzle, review or the review workspace (TX-3),
     /// and never during a network game (D8). A coach for the network game is opened on its own page (assistance plan
     /// A10); connecting from Practice then would open that one, so a practice session's resume waits for the game's end.
-    var voiceMayConnect:Bool {session.activity == .at(.practice) && !discoveryActive && !session.suspended && fairness.engineHelpAllowed}
+    var voiceMayConnect:Bool {session.activity == .at(.practice) && !discoveryActive && activeBoardTraining == nil && !session.suspended && fairness.engineHelpAllowed}
     /// Away: the app hidden or its window minimised (TX-5). Agents and Stockfish wait, voice disconnects; on return the
     /// connection resumes and a launch check that waited runs.
     private(set) var away=false
@@ -742,6 +984,7 @@ import RealtimeConnection
         guard coordinator.stillCurrent(staged) else{draftDiscardApproved=nil;storageError=WorkspaceTransitionCoordinator.staleTrainingMessage;return false}
         // 3. Exit.
         exitDiscovery()
+        exitBoardTraining(returnToHub:false)
         placePage=nil
         lessonPeek.endPeek()
         leave(for:next,reviewing:reviewing,sameReview:sameReview)

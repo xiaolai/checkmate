@@ -44,6 +44,7 @@ import CheckmateCore
             if automation,let path=argument(after:"--snapshot"){DispatchQueue.main.asyncAfter(deadline:.now()+1){window.snapshot(path)}}
             if automation,let directory=argument(after:"--fullscreen-scenario"){runFullscreen(directory:directory)}
             if automation,let directory=argument(after:"--layout-scenario"){runLayoutAcceptance(directory:directory)}
+            if automation,let directory=argument(after:"--pack-verify-scenario"){runPackVerifyScenario(directory:directory)}
             if automation,let directory=argument(after:"--ui-scenario"){runScenario(directory:directory)}
         }catch{recoverFromLaunchFailure(error,notification)}
     }
@@ -726,6 +727,15 @@ import CheckmateCore
         guard let model,!pendingOpen.isEmpty else{return};let urls=pendingOpen;pendingOpen.removeAll()
         guard let url=urls.count==1 ? urls[0]:chooseReviewFile(urls) else{return}
         let file=url.resolvingSymlinksInPath()
+        let ext=file.pathExtension.lowercased()
+        if PuzzlePackStore.supportedExtensions.contains(ext) {
+            if model.importPuzzlePack(from:file) {
+                game?.openSettings(category:.practice)
+            } else if let error=model.puzzlePackError {
+                model.storageError=error
+            }
+            return
+        }
         guard let values=try? file.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey]),values.isRegularFile==true,let size=values.fileSize,size<=ReviewPolicy.maximumBytes else{model.storageError=String(localized:"This file could not be opened for review. Use a PGN or FEN file up to 16 MiB.",bundle:.checkmate);return}
         reviewFiles.load(file,deliver:{[weak self,weak model] data in self?.recents.note(url);model?.importReviewData(data)},failed:{[weak model] in model?.storageError=String(localized:"This file could not be read.",bundle:.checkmate)})
     }
@@ -841,6 +851,95 @@ import CheckmateCore
             game.showSettings();try? await Task.sleep(for:.milliseconds(100));if game.board.animatingArrow{failures.append("Inactive window kept arrow animation")};game.settings?.close();game.window?.makeKeyAndOrderFront(nil)
             model.session.clearAnnotations();model.session.emit(semantic:false);try? await Task.sleep(for:.milliseconds(100));if game.board.animatingArrow{failures.append("Cleared arrows kept animation")}
             try? JSONSerialization.data(withJSONObject:["failures":failures,"passed":failures.isEmpty,"geometry":geometry],options:.prettyPrinted).write(to:URL(fileURLWithPath:directory+"/ui-results.json"))
+        }
+    }
+    /// Isolated visual sign-off scenario for Bring-Your-Own Puzzle Packs, Kid Mode MicroDrills, and Stage 2–5 Workbench boards.
+    func runPackVerifyScenario(directory:String){
+        guard let game=game,let model=model else{return}
+        try? FileManager.default.createDirectory(atPath:directory,withIntermediateDirectories:true)
+        let fixturePath=argument(after:"--pack-fixture")
+        Task {
+            var failures:[String]=[]
+            try? await Task.sleep(for:.milliseconds(600))
+            game.window?.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
+
+            // 1. Settings -> Practice: Kid Mode toggle OFF + Puzzle Packs empty state
+            game.openSettings(category:.practice)
+            try? await Task.sleep(for:.milliseconds(500))
+            try? await GameWindow.captureWindow(game.settings?.window,path:directory+"/01-settings-kid-mode-and-packs-empty.png")
+
+            // 2. Import external SQLite pack + toggle Kid Mode ON
+            if let fixturePath {
+                let ok=model.importPuzzlePack(from:URL(fileURLWithPath:fixturePath))
+                if !ok {failures.append("Pack import failed: \(model.puzzlePackError ?? "unknown")")}
+            } else {
+                failures.append("Missing --pack-fixture argument")
+            }
+            model.setKidModeEnabled(true)
+            try? await Task.sleep(for:.milliseconds(500))
+            try? await GameWindow.captureWindow(game.settings?.window,path:directory+"/02-settings-pack-imported-5334.png")
+
+            // 3. Kid Mode MicroDrill live on GameWindow.board with star + lava overlays & Inspector open
+            game.settings?.close()
+            game.window?.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
+            if let micro=model.polgarCoordinator.microDrills {
+                // Pick a visually rich danger-avoidance/star drill (Island 4 or fallback to first island)
+                let targetIsland=micro.pack.islands.first(where:{$0.drills.contains(where:{!$0.stars.isEmpty && $0.showLavaZones})}) ?? micro.pack.islands.first
+                if let island=targetIsland {
+                    if let drill=island.drills.first(where:{!$0.stars.isEmpty && $0.showLavaZones}) ?? island.drills.first {
+                        model.openMicroDrill(drillId:drill.id)
+                    } else {
+                        model.openMicroDrill(islandId:island.id)
+                    }
+                }
+            }
+            if !game.desiredRight {game.toggleInspector(nil)}
+            game.refresh()
+            try? await Task.sleep(for:.milliseconds(850))
+            try? await game.capture(directory+"/03-micro-drill-interactive-board.png")
+
+            // 4. 5334 Training Workbench unlocked with Stage 2–5 modes visible
+            model.exitBoardTraining(returnToHub:true)
+            if let adult=model.profiles.first(where:{$0.mode == .standard}) {model.switchProfile(id:adult.id)}
+            model.trainingLibrary()
+            model.polgarCoordinator.selectedTrack = .polgar5334
+            if game.desiredRight {game.toggleRight()}
+            if !game.desiredLeft {game.toggleLeft()}
+            game.refresh()
+            try? await Task.sleep(for:.milliseconds(850))
+            try? await game.capture(directory+"/04-workbench-5334-hub.png")
+
+            // 5. Active 5334 puzzle live & playable on GameWindow.board + Inspector open
+            if let pack=(try? model.polgarRepository?.packs(for:.mateIn1))?.first {
+                model.openPuzzleDrill(pack:pack,startWoodpecker:true)
+                _ = model.polgarCoordinator.polgarDrill.requestHint()
+                _ = model.polgarCoordinator.polgarDrill.requestHint()
+            } else {
+                failures.append("No mate_in_1 packs loaded from imported database")
+            }
+            if game.desiredLeft {game.toggleLeft()}
+            if !game.desiredRight {game.toggleInspector(nil)}
+            game.refresh()
+            try? await Task.sleep(for:.milliseconds(850))
+            try? await game.capture(directory+"/05-workbench-5334-puzzle-board.png")
+
+            // 6. Dark Mode interactive board verification
+            NSApp.appearance=NSAppearance(named:.darkAqua)
+            game.window?.appearance=NSAppearance(named:.darkAqua)
+            game.refresh()
+            try? await Task.sleep(for:.milliseconds(500))
+            try? await game.capture(directory+"/06-dark-mode-board.png")
+
+            let result:[String:Any]=[
+                "passed":failures.isEmpty,
+                "failures":failures,
+                "installedPacks":model.installedPuzzlePacks.count,
+                "puzzleCount":model.installedPuzzlePacks.first?.puzzleCount ?? 0,
+                "kidMode":model.session.state.settings.kidModeEnabled,
+                "workbenchUnlocked":TrainingRolloutPolicy.workbenchHubEnabled
+            ]
+            try? JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys]).write(to:URL(fileURLWithPath:directory+"/pack-verify-results.json"))
+            NSApp.terminate(nil)
         }
     }
 }

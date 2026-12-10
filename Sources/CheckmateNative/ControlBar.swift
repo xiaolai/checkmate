@@ -15,6 +15,7 @@ enum ControlBarAction:Hashable {
     case puzzleLibrary,nextPuzzle,puzzleHint,skipPuzzle
     case trainingHint,trainingTakeBack,trainingTryAgain,trainingNextExercise,trainingLibrary,backToTraining
     case discoveryTakeBack,discoveryReset,discoveryIntroduceKnight,discoveryFullBoard
+    case boardTrainingBack,boardTrainingHint,boardTrainingRestart,boardTrainingNext,boardTrainingPrev,boardTrainingDiagram,boardTrainingResign,boardTrainingCheckmate,boardTrainingStalemate
     case offerDraw,acceptDraw,declineDraw,resign,flipBoard,reviewNetworkGame,more
 }
 
@@ -127,7 +128,9 @@ extension ControlBarModel {
     @MainActor static func make(session:GameSession,learning:LearningPlayer,review:ReviewController,
                                 training:TrainingController?,network:NetworkGameController,
                                 voice:ControlBarVoice,trainingVoice:Bool=false,historyPly:Int?=nil,
-                                discovery:DiscoverySessionController?=nil,discoveryActive:Bool=false)->ControlBarModel {
+                                discovery:DiscoverySessionController?=nil,discoveryActive:Bool=false,
+                                boardTraining:NativeModel.ActiveBoardTraining?=nil,
+                                polgarCoordinator:PolgarTrainingCoordinator?=nil)->ControlBarModel {
         if session.activity.inReviewWorkspace {return build(.today,status:nil)}
         if review.active {
             let index=review.branch == nil ? review.document?.nodes[review.nodeID].ply ?? 0:review.branchPly
@@ -138,6 +141,7 @@ extension ControlBarModel {
             }
         }
         if session.mode == .network {return networkBar(network)}
+        if let boardTraining,let polgarCoordinator {return boardTrainingBar(boardTraining,coordinator:polgarCoordinator)}
         if discoveryActive,let discovery {return discoveryBar(discovery)}
         if session.mode == .practice {
             let count=session.rules.history.count,index=historyPly ?? count
@@ -177,6 +181,75 @@ extension ControlBarModel {
         }
         if let puzzle=learning.activePuzzle {return build(.puzzle,status:.text(puzzle.title))}
         return ControlBarModel()
+    }
+
+    /// Bottom control bar for active Stage 0–5 board training sessions running on `GameWindow.board`.
+    @MainActor static func boardTrainingBar(_ mode:NativeModel.ActiveBoardTraining,coordinator:PolgarTrainingCoordinator)->ControlBarModel {
+        var bar=ControlBarModel()
+        switch mode {
+        case .microDrill:
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Map",bundle:.checkmate))]
+            if let micro=coordinator.microDrills {
+                bar.status = .text(micro.currentDrill.caption)
+                if micro.currentDrill.kind == .checkmateVsStalemate {
+                    bar.centre=[
+                        ControlBarItem(action:.boardTrainingCheckmate,label:String(localized:"Checkmate",bundle:.checkmate),prominent:true),
+                        ControlBarItem(action:.boardTrainingStalemate,label:String(localized:"Draw",bundle:.checkmate))
+                    ]
+                }
+                var trailing:[ControlBarItem]=[ControlBarItem(action:.boardTrainingRestart,label:UnifiedVerb.tryAgain.title)]
+                if case .completed=micro.feedback {
+                    trailing.append(ControlBarItem(action:.boardTrainingNext,label:String(localized:"Next",bundle:.checkmate),prominent:true))
+                }
+                bar.trailing=trailing
+            }
+        case .puzzleDrill:
+            let drill=coordinator.polgarDrill
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Workbench",bundle:.checkmate))]
+            if let puzzle=drill.currentPuzzle {
+                bar.status = .text(String(localized:"Puzzle #\(puzzle.id)",bundle:.checkmate))
+            } else {
+                bar.status = .text(String(localized:"Error Card",bundle:.checkmate))
+            }
+            let solved:Bool={switch drill.status {case .solved,.revealed:return true;default:return false}}()
+            bar.trailing=[
+                ControlBarItem(action:.boardTrainingHint,label:drill.hintsUsed >= 2 ? String(localized:"Reveal",bundle:.checkmate) : String(localized:"Hint",bundle:.checkmate),enabled:!solved),
+                ControlBarItem(action:.boardTrainingRestart,label:UnifiedVerb.tryAgain.title)
+            ]
+            if drill.hasNextPuzzle {
+                bar.trailing.append(ControlBarItem(action:.boardTrainingNext,label:String(localized:"Next",bundle:.checkmate),prominent:solved))
+            }
+        case .miniature(_,let idx,let total):
+            let mini=coordinator.miniatureGuess
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Workbench",bundle:.checkmate))]
+            bar.status = .text(String(localized:"Game \(idx + 1) of \(total)",bundle:.checkmate))
+            bar.centre=[
+                ControlBarItem(action:.boardTrainingPrev,symbol:.previous,label:String(localized:"Previous Position",bundle:.checkmate),enabled:mini.playedMoves.count > 0),
+                ControlBarItem(action:.boardTrainingDiagram,label:String(localized:"Diagram",bundle:.checkmate),enabled:mini.currentGame != nil),
+                ControlBarItem(action:.boardTrainingNext,symbol:.next,label:String(localized:"Next Position",bundle:.checkmate),enabled:mini.playedMoves.count < mini.fullGameRecords.count)
+            ]
+        case .endgame(let title,let idx,let total):
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Workbench",bundle:.checkmate))]
+            bar.status = .text(title)
+            bar.trailing=[
+                ControlBarItem(action:.boardTrainingRestart,label:UnifiedVerb.tryAgain.title),
+                ControlBarItem(action:.boardTrainingNext,label:String(localized:"Next",bundle:.checkmate),enabled:idx + 1 < total)
+            ]
+        case .opening(let idx,let total):
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Workbench",bundle:.checkmate))]
+            bar.status = .text(String(localized:"Position \(idx + 1) of \(total)",bundle:.checkmate))
+            bar.trailing=[
+                ControlBarItem(action:.boardTrainingNext,label:String(localized:"Next",bundle:.checkmate),enabled:idx + 1 < total,prominent:coordinator.openingSRS.solved)
+            ]
+        case .sparring(let title):
+            let sparring=coordinator.sparring
+            bar.leading=[ControlBarItem(action:.boardTrainingBack,symbol:.microBack,label:String(localized:"Workbench",bundle:.checkmate))]
+            bar.status = .text(sparring.finishedResult.map {String(localized:"Result: \($0)",bundle:.checkmate)} ?? title)
+            bar.trailing=[
+                ControlBarItem(action:.boardTrainingResign,label:String(localized:"Resign",bundle:.checkmate),enabled:sparring.finishedResult == nil)
+            ]
+        }
+        return bar
     }
 
     /// Discovery-First Studio Control Bar (<= 5 items: status, Take Back, New Game, and optional contextual verb).

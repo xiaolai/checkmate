@@ -226,4 +226,28 @@ public final class SQLiteDatabase {
         guard let rows=try? query("PRAGMA quick_check;"),let first=rows.first?.string(0) else {return false} // not localized: SQL pragma
         return first.lowercased() == "ok"
     }
+
+    /// Creates a self-contained single-file SQLite copy at `destinationURL` using SQLite's online backup API,
+    /// safely capturing any uncheckpointed WAL pages from the source database.
+    public func backup(to destinationURL:URL)throws {
+        let source=try requireHandle()
+        try createPrivateDirectory(destinationURL.deletingLastPathComponent())
+        var destHandle:OpaquePointer?
+        let openRC=sqlite3_open_v2(destinationURL.path,&destHandle,SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,nil)
+        guard openRC == SQLITE_OK,let dest=destHandle else {
+            if let destHandle {sqlite3_close(destHandle)}
+            throw CheckmateError.unavailable(String(localized:"Could not create the destination database.",bundle:.checkmate))
+        }
+        defer {sqlite3_close_v2(dest)}
+        guard let backup=sqlite3_backup_init(dest,"main",source,"main") else { // not localized: SQLite database name
+            throw CheckmateError.unavailable(String(localized:"Could not initialize the database copy.",bundle:.checkmate))
+        }
+        let stepRC=sqlite3_backup_step(backup,-1)
+        let finishRC=sqlite3_backup_finish(backup)
+        guard stepRC == SQLITE_DONE,finishRC == SQLITE_OK else {
+            throw CheckmateError.unavailable(String(localized:"Could not copy the local database.",bundle:.checkmate))
+        }
+        // Convert WAL header bytes (if copied from a WAL source) to standard rollback mode so read-only opens never need -shm/-wal files.
+        sqlite3_exec(dest,"PRAGMA journal_mode = DELETE;",nil,nil,nil) // not localized: SQL pragma
+    }
 }

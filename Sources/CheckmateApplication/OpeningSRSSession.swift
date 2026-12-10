@@ -53,6 +53,18 @@ import Foundation
 
     public func clearError() {lastError=nil}
 
+    public var currentTurn:String {rules?.turn ?? activeNode?.side ?? "w"}
+
+    public func legalDestinations(from square:String)->[String] {
+        guard !solved,let rules else {return []}
+        return Array(Set(rules.moves(square).map(\.to))).sorted()
+    }
+
+    public func requiresPromotion(from:String,to:String)->Bool {
+        guard !solved,let rules else {return false}
+        return rules.moves(from).contains {$0.to == to && $0.promotion != nil}
+    }
+
     public func setProfile(id:String) {
         profileId=id
         refreshNodes()

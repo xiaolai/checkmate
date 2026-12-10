@@ -860,6 +860,7 @@
   "Tools/lan-vm.sh": "LAN-play spike (e) packaging, signs Tools/lan-vm.swift with the virtualization entitlement",
   "Tools/lan-vm-input.swift": "LAN-play spike (e): real clicks and keys into a virtual machine's window, run by hand",
   "scripts/prepare-bonjour.sh": "prepares a host once for the Bonjour gates (LAN-play plan D14), by hand; run-gates.py checks the evidence it writes",
-  "Tools/build-maia-coreml.py": "offline ML converter for Maia-2 PyTorch -> ONNX (Android) + CoreML .mlpackage/.mlmodelc (macOS)"
+  "Tools/build-maia-coreml.py": "offline ML converter for Maia-2 PyTorch -> ONNX (Android) + CoreML .mlpackage/.mlmodelc (macOS)",
+  "Tools/make-puzzle-pack.py": "generic offline packager converting any compatible SQLite puzzle database into a .checkmatepack archive"
  }
 }

@@ -25,7 +25,7 @@ import Foundation
         public var accuracy:Double {totalAttempted > 0 ? Double(solvedFirstTry) / Double(totalAttempted) : 0}
     }
 
-    private let repository:PolgarRepository?
+    private var repository:PolgarRepository?
     private let store:LearnerStore?
     private let refutationEngine:RefutationEngine?
     private let engine:EngineService?
@@ -80,6 +80,27 @@ import Foundation
 
     public func setProfile(id:String) {
         profileId=id
+    }
+
+    public func setRepository(_ newRepository:PolgarRepository?) {
+        repository=newRepository
+    }
+
+    public var queueCount:Int {puzzleQueue.count}
+    public var queuePosition:Int {puzzleQueue.isEmpty ? 0 : queueIndex + 1}
+    public var hasNextPuzzle:Bool {queueIndex + 1 < puzzleQueue.count}
+    public var currentTurn:String {rules?.turn ?? sideToMove}
+    public var inCheckSquare:String? {
+        guard let rules,rules.check else {return nil}
+        return TrainingGeometry.square(of:rules.turn + "k",on:board)
+    }
+
+    public func restartCurrentPuzzle()throws {
+        if let puzzle=currentPuzzle {
+            try loadCurrent(puzzle)
+        } else if let err=currentErrorCard {
+            try load(errorCard:err)
+        }
     }
 
     /// Loads a sequence of Polgar puzzles (e.g., a 30-puzzle pack or FSRS review queue).

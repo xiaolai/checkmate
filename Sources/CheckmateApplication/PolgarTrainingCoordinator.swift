@@ -20,7 +20,7 @@ import Foundation
         case diagnostics
     }
 
-    public let repository:PolgarRepository?
+    public private(set) var repository:PolgarRepository?
     public let store:LearnerStore
     public let refutationEngine:RefutationEngine
     public let microDrills:MicroDrillSession?
@@ -119,6 +119,16 @@ import Foundation
             lastError=userFacingMessage(error,fallback:String(localized:"That could not be done. Nothing was changed.",bundle:.checkmate))
             return false
         }
+    }
+
+    public func reloadRepository(_ newRepository:PolgarRepository?) {
+        repository=newRepository
+        polgarDrill.setRepository(newRepository)
+        miniatureGuess.setRepository(newRepository)
+        endgameLab.setRepository(newRepository)
+        errorCabinet.setRepository(newRepository)
+        refreshSummary()
+        objectWillChange.send()
     }
 
     public func syncProfile(_ profile:LearnerProfile) {

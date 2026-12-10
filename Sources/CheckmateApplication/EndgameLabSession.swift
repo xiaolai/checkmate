@@ -22,7 +22,7 @@ import Foundation
         case goalFailed(reason:String)
     }
 
-    private let repository:PolgarRepository?
+    private var repository:PolgarRepository?
     private let engine:EngineService?
     private let fairness:FairnessPolicy
 
@@ -44,6 +44,27 @@ import Foundation
         self.repository=repository
         self.engine=engine
         self.fairness=fairness
+    }
+
+    public func setRepository(_ newRepository:PolgarRepository?) {
+        repository=newRepository
+    }
+
+    public var currentTurn:String {rules?.turn ?? learnerSide}
+
+    public func legalDestinations(from square:String)->[String] {
+        guard status == .playing,let rules else {return []}
+        return Array(Set(rules.moves(square).map(\.to))).sorted()
+    }
+
+    public func requiresPromotion(from:String,to:String)->Bool {
+        guard status == .playing,let rules else {return false}
+        return rules.moves(from).contains {$0.to == to && $0.promotion != nil}
+    }
+
+    public func restartCurrentEndgame()throws {
+        guard let puzzle=currentPuzzle else {return}
+        try load(puzzle:puzzle)
     }
 
     public func endgames(goal:PolgarGoal?=nil)throws -> [PolgarPuzzle] {

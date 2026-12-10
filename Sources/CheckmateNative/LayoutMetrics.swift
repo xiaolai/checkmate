@@ -58,6 +58,11 @@ struct Metrics {
     static let promotionPieceSize:CGFloat=52
     static let islandPieceSize:CGFloat=54
     static let arcadePieceSize:CGFloat=36
+    static let packIconSize:CGFloat=24
+    static let packDropDash:CGFloat=6
+    static let packDropDashGap:CGFloat=4
+    static let packDropLineWidth:CGFloat=1.5
+    static let packDropMinHeight:CGFloat=68
 
     /// Window & sheet dimensions.
     /// Drawers open and close at their own pace, apart from the learner's piece speed (D-27); Reduce Motion makes it 0.

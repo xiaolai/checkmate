@@ -13,7 +13,6 @@ struct PolgarTrainingHubView:View {
     @State private var selectedChapter:PolgarChapter = .mateIn1
     @State private var selectedMaiaElo:Int=1300
     @State private var selectedTimeControl:SparringSession.TimeControl = .rapid15_10
-    @State private var activeMicroDrillOpen=false
     @State private var packs:[PolgarPack]=[]
 
     private let trackColumns=[GridItem(.adaptive(minimum:118),spacing:Metrics.smallGap)]
@@ -61,32 +60,17 @@ struct PolgarTrainingHubView:View {
     @ViewBuilder
     private var kidSurface:some View {
         if let micro=coordinator.microDrills {
-            if activeMicroDrillOpen {
-                MicroDrillPlayView(
-                    session:micro,
-                    audio:model.audio,
-                    settings:model.session.state.settings,
-                    shortVoiceCues:model.activeProfile.preferences.shortVoiceCues,
-                    onBack:{
-                        activeMicroDrillOpen=false
-                        coordinator.refreshSummary()
-                    }
-                )
-            } else {
-                AdventureMapView(
-                    session:micro,
-                    onOpenIsland:{islandId in
-                        micro.openIsland(islandId)
-                        activeMicroDrillOpen=true
-                    },
-                    onOpenDrill:{drillId in
-                        micro.openDrill(drillId)
-                        activeMicroDrillOpen=true
-                    },
-                    onOpenMiniGame:{kind in model.playTrainingGame(kind)},
-                    onOpenPositionGame:{entry in model.startTraining(entry)}
-                )
-            }
+            AdventureMapView(
+                session:micro,
+                onOpenIsland:{islandId in
+                    model.openMicroDrill(islandId:islandId)
+                },
+                onOpenDrill:{drillId in
+                    model.openMicroDrill(drillId:drillId)
+                },
+                onOpenMiniGame:{kind in model.playTrainingGame(kind)},
+                onOpenPositionGame:{entry in model.startTraining(entry)}
+            )
         }
     }
 
@@ -213,18 +197,21 @@ struct PolgarTrainingHubView:View {
                             }
                             Spacer()
                             Button("Woodpecker") {
-                                coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:true,targetSeconds:5)}
+                                model.openPuzzleDrill(pack:pack,startWoodpecker:true)
                             }
+                            .accessibilityIdentifier("polgar-pack-woodpecker-\(pack.id)")
                             Button("Drill") {
-                                coordinator.perform {try coordinator.polgarDrill.loadPack(pack,startWoodpecker:false)}
+                                model.openPuzzleDrill(pack:pack,startWoodpecker:false)
                             }
                             .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("polgar-pack-drill-\(pack.id)")
                         }
                     }
                 }
             }
         }
         .onChange(of:selectedChapter,initial:true) {reloadPacks()}
+        .onChange(of:model.activePuzzlePackID) {reloadPacks()}
     }
 
     @ViewBuilder private var polgar5334Controls:some View {
@@ -261,13 +248,10 @@ struct PolgarTrainingHubView:View {
                             }
                             Spacer()
                             Button("Start Guessing") {
-                                coordinator.perform {
-                                    if let first=try coordinator.miniatureGuess.games(in:group).first {
-                                        try coordinator.miniatureGuess.load(game:first,autoplay:true)
-                                    }
-                                }
+                                model.openMiniatureGroup(group)
                             }
                             .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("polgar-miniature-start-\(group.id)")
                         }
                     }
                 }
@@ -283,20 +267,14 @@ struct PolgarTrainingHubView:View {
                     .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing:Metrics.controlHorizontalPadding) {
                     Button("Hold Draws (42)") {
-                        coordinator.perform {
-                            if let first=try coordinator.endgameLab.endgames(goal:.draw).first {
-                                try coordinator.endgameLab.load(puzzle:first)
-                            }
-                        }
+                        model.openEndgameLab(goal:.draw)
                     }
+                    .accessibilityIdentifier("polgar-endgame-draws")
                     Button("Convert Wins (102)") {
-                        coordinator.perform {
-                            if let first=try coordinator.endgameLab.endgames(goal:.win).first {
-                                try coordinator.endgameLab.load(puzzle:first)
-                            }
-                        }
+                        model.openEndgameLab(goal:.win)
                     }
                     .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("polgar-endgame-wins")
                 }
             }
             .frame(maxWidth:.infinity,alignment:.leading)
@@ -318,8 +296,16 @@ struct PolgarTrainingHubView:View {
                     Text("Build a compact White-1 and Black-2 repertoire backed by FSRS-5 spaced repetition and Stockfish deviation hints.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text(String(localized:"\(coordinator.openingSRS.nodes.count) memorized repertoire positions loaded.",bundle:.checkmate))
-                        .font(.subheadline)
+                    HStack {
+                        Text(String(localized:"\(coordinator.openingSRS.nodes.count) memorized repertoire positions loaded.",bundle:.checkmate))
+                            .font(.subheadline)
+                        Spacer(minLength:0)
+                        Button("Drill Repertoire") {
+                            model.openOpeningDrill(nodeIndex:0)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("polgar-opening-drill")
+                    }
                 }
             }
             .frame(maxWidth:.infinity,alignment:.leading)
@@ -360,13 +346,15 @@ struct PolgarTrainingHubView:View {
 
     @ViewBuilder private var sparringActions:some View {
         Button("Start Slow Game vs Maia") {
-            coordinator.perform {try coordinator.sparring.startSlowGame(opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")}
+            model.openSparring(elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")
         }
         .buttonStyle(.borderedProminent)
+        .accessibilityIdentifier("polgar-sparring-slow")
         Button("5-Game Thematic Match") {
             let fen=coordinator.errorCards.first?.fen ?? "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
-            coordinator.perform {try coordinator.sparring.startThematicSparring(title:String(localized:"Thematic Match",bundle:.checkmate),startFEN:fen,games:5,opponent:.maia,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")}
+            model.openThematicSparring(title:String(localized:"Thematic Match",bundle:.checkmate),startFEN:fen,games:5,elo:selectedMaiaElo,timeControl:selectedTimeControl,learnerSide:"w")
         }
+        .accessibilityIdentifier("polgar-sparring-thematic")
     }
 
     private var errorCabinetView:some View {
@@ -385,7 +373,7 @@ struct PolgarTrainingHubView:View {
                             }
                             Spacer()
                             Button("Drill") {
-                                coordinator.perform {try coordinator.polgarDrill.load(errorCard:card)}
+                                model.openPuzzleDrill(errorCard:card)
                             }
                             .buttonStyle(.borderedProminent)
                         }

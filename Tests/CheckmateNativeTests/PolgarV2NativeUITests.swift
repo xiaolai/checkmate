@@ -15,10 +15,16 @@ import CheckmateTestSupport
 @MainActor final class PolgarV2NativeUITests:XCTestCase {
     override func setUpWithError()throws {
         try isolateDataDirectory([:])
-        TrainingRolloutPolicy.workbenchHubOverride=nil;TrainingRolloutPolicy.kidProfileOverride=nil
+        TrainingRolloutPolicy.workbenchHubOverride=nil
+        TrainingRolloutPolicy.kidProfileOverride=nil
+        TrainingRolloutPolicy.hasInstalledPuzzlePack=false
+        TrainingRolloutPolicy.kidModePreference=false
     }
     override func tearDown() {
-        TrainingRolloutPolicy.workbenchHubOverride=nil;TrainingRolloutPolicy.kidProfileOverride=nil
+        TrainingRolloutPolicy.workbenchHubOverride=nil
+        TrainingRolloutPolicy.kidProfileOverride=nil
+        TrainingRolloutPolicy.hasInstalledPuzzlePack=false
+        TrainingRolloutPolicy.kidModePreference=false
         super.tearDown()
     }
     private struct Failure:Error {}
@@ -142,5 +148,182 @@ import CheckmateTestSupport
             view.layoutSubtreeIfNeeded()
             XCTAssertGreaterThan(view.bounds.width,0)
         }
+    }
+
+    private func makeSyntheticPackSQLite()throws -> URL {
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent("checkmate-ui-pack-\(UUID().uuidString)",isDirectory:true)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        let url=dir.appendingPathComponent("starter_tactics.sqlite")
+        let db=try SQLiteDatabase(url:url,readOnly:false)
+        defer {db.close()}
+        try db.execute("""
+            CREATE TABLE puzzles (
+                id INTEGER PRIMARY KEY,
+                chapter_key TEXT NOT NULL,
+                chapter_title TEXT NOT NULL,
+                subsection TEXT NOT NULL,
+                goal TEXT NOT NULL,
+                side_to_move TEXT NOT NULL,
+                fen TEXT NOT NULL,
+                start_fen TEXT,
+                verified INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'verified',
+                key_moves_json TEXT NOT NULL,
+                moves_json TEXT NOT NULL,
+                opening_moves_json TEXT NOT NULL,
+                continuation_moves_json TEXT NOT NULL,
+                solution_tree_json TEXT,
+                eval_symbol TEXT,
+                variations_raw TEXT,
+                meta_author TEXT,
+                meta_eco TEXT,
+                meta_white TEXT,
+                meta_black TEXT,
+                meta_event TEXT
+            );
+        """)
+        try db.run(
+            "INSERT INTO puzzles (id, chapter_key, chapter_title, subsection, goal, side_to_move, fen, start_fen, verified, status, key_moves_json, moves_json, opening_moves_json, continuation_moves_json, solution_tree_json) VALUES (1, 'mate_in_1', 'Mate in 1', 'Back Rank', 'mate_in_1', 'w', '6k1/5ppp/8/8/8/8/5PPP/Q5K1 w - - 0 1', NULL, 1, 'verified', '[\"Qa8#\"]', '[\"Qa8#\"]', '[]', '[]', '\"Qa8#\"');"
+        )
+        try db.run(
+            "INSERT INTO puzzles (id, chapter_key, chapter_title, subsection, goal, side_to_move, fen, start_fen, verified, status, key_moves_json, moves_json, opening_moves_json, continuation_moves_json, solution_tree_json, meta_white, meta_black, meta_eco) VALUES (2, 'miniature_games', 'Miniatures', 'f7 Attack', 'miniature_game', 'w', 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1, 'verified', '[\"Qxf7#\"]', '[\"Qxf7#\"]', '[\"e4\",\"e5\",\"Qh5\",\"Nc6\",\"Bc4\",\"Nf6\"]', '[\"Qxf7#\"]', NULL, 'White', 'Black', 'C20');"
+        )
+        try db.run(
+            "INSERT INTO puzzles (id, chapter_key, chapter_title, subsection, goal, side_to_move, fen, start_fen, verified, status, key_moves_json, moves_json, opening_moves_json, continuation_moves_json, solution_tree_json) VALUES (3, 'simple_endgames', 'Simple Endgames', 'King and Pawn', 'win', 'w', '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1', NULL, 1, 'verified', '[]', '[]', '[]', '[]', NULL);"
+        )
+        return url
+    }
+
+    func testKidModeToggleAndPackImportUnlockWithoutEnvVars()throws {
+        let model=try NativeModel();defer {model.shutdown()}
+        XCTAssertFalse(TrainingRolloutPolicy.kidProfileEnabled)
+        XCTAssertFalse(TrainingRolloutPolicy.workbenchHubEnabled)
+
+        // Toggle Kid Mode ON via persistent Settings store (zero env var required!)
+        model.setKidModeEnabled(true)
+        XCTAssertTrue(model.session.state.settings.kidModeEnabled)
+        XCTAssertTrue(TrainingRolloutPolicy.kidProfileEnabled)
+        XCTAssertEqual(model.activeProfile.mode,.kid)
+        XCTAssertGreaterThan(hubHeight(model),0)
+
+        // Toggle Kid Mode OFF switches back cleanly to Standard profile
+        model.setKidModeEnabled(false)
+        XCTAssertFalse(model.session.state.settings.kidModeEnabled)
+        XCTAssertFalse(TrainingRolloutPolicy.kidProfileEnabled)
+        XCTAssertEqual(model.activeProfile.mode,.standard)
+
+        // Import valid puzzle pack -> automatically unlocks Workbench Hub without env var!
+        let packURL=try makeSyntheticPackSQLite()
+        defer {try? FileManager.default.removeItem(at:packURL.deletingLastPathComponent())}
+        XCTAssertTrue(model.importPuzzlePack(from:packURL))
+        XCTAssertEqual(model.installedPuzzlePacks.count,1)
+        XCTAssertTrue(TrainingRolloutPolicy.workbenchHubEnabled)
+        XCTAssertNotNil(model.polgarRepository)
+        XCTAssertGreaterThan(hubHeight(model),0)
+
+        // Removing the pack locks Workbench Hub again cleanly
+        let packID=try XCTUnwrap(model.installedPuzzlePacks.first?.id)
+        model.removePuzzlePack(id:packID)
+        XCTAssertTrue(model.installedPuzzlePacks.isEmpty)
+        XCTAssertFalse(TrainingRolloutPolicy.workbenchHubEnabled)
+        XCTAssertNil(model.polgarRepository)
+    }
+
+    func testMicroDrillAndStage2To5RunnersBindInteractivelyToGameWindowBoard()async throws {
+        let model=try NativeModel();defer {model.shutdown()}
+        let game=GameWindow(model:model);defer {game.window?.delegate=nil}
+
+        let packURL=try makeSyntheticPackSQLite()
+        defer {try? FileManager.default.removeItem(at:packURL.deletingLastPathComponent())}
+        XCTAssertTrue(model.importPuzzlePack(from:packURL))
+
+        // 1. Milestone 1: MicroDrill on GameWindow.board with overlays and interactive play
+        let micro=try XCTUnwrap(model.polgarCoordinator.microDrills)
+        let firstIsland=try XCTUnwrap(micro.pack.islands.first)
+        model.openMicroDrill(islandId:firstIsland.id)
+        game.refresh()
+        XCTAssertEqual(model.activeBoardTraining,.microDrill)
+        XCTAssertFalse(game.board.isHidden)
+        XCTAssertTrue(game.trainingLibraryView.isHidden)
+        XCTAssertEqual(game.board.position,micro.board)
+        XCTAssertEqual(game.board.starSquares,micro.remainingStars)
+        XCTAssertTrue(game.board.elasticIllegalBounceEnabled)
+
+        // Playing a legal move on GameWindow.board updates MicroDrillSession
+        if let active=micro.activeSquare,let dest=micro.destinations(from:active).first {
+            game.select(dest)
+            XCTAssertGreaterThanOrEqual(micro.movesUsed,1)
+        }
+
+        // 2. Milestone 2A: 5334 Puzzle Drill on GameWindow.board (with hint + solve)
+        let packs=try XCTUnwrap(model.polgarRepository?.packs(for:.mateIn1))
+        let matePack=try XCTUnwrap(packs.first)
+        model.openPuzzleDrill(pack:matePack,startWoodpecker:true)
+        game.refresh()
+        if case .puzzleDrill=model.activeBoardTraining {} else {XCTFail("Expected puzzleDrill mode")}
+        XCTAssertFalse(game.board.isHidden)
+        XCTAssertEqual(game.board.position["a1"],"wq")
+        XCTAssertNotNil(model.polgarCoordinator.polgarDrill.woodpecker.activeCycle)
+
+        // Request 2 hints -> highlights attacking piece square on GameWindow.board
+        _ = model.polgarCoordinator.polgarDrill.requestHint()
+        _ = model.polgarCoordinator.polgarDrill.requestHint()
+        game.refresh()
+        XCTAssertEqual(model.polgarCoordinator.polgarDrill.hintHighlightSquare,"a1")
+        XCTAssertTrue(game.board.highlights.contains(where:{$0.sq == "a1" && $0.kind == "hint"}))
+
+        // Play Qa8# on GameWindow.board
+        game.select("a1")
+        XCTAssertEqual(model.boardTrainingSelectedSquare,"a1")
+        game.select("a8")
+        try await Task.sleep(for:.milliseconds(150))
+        game.refresh()
+        if case .solved=model.polgarCoordinator.polgarDrill.status {} else {
+            XCTFail("Expected Qa8# to solve mate-in-1 puzzle, got \(model.polgarCoordinator.polgarDrill.status)")
+        }
+
+        // 3. Milestone 2B: Miniature Guess-the-Move on GameWindow.board
+        let group=try XCTUnwrap(model.polgarCoordinator.miniatureGuess.groups.first)
+        model.openMiniatureGroup(group,autoplay:false)
+        game.refresh()
+        if case .miniature=model.activeBoardTraining {} else {XCTFail("Expected miniature mode")}
+        XCTAssertEqual(model.polgarCoordinator.miniatureGuess.phase,.awaitingGuess)
+        game.select("h5")
+        game.select("f7")
+        game.refresh()
+        if case .guessed(let correct,_,_)=model.polgarCoordinator.miniatureGuess.phase {
+            XCTAssertTrue(correct)
+        } else {
+            XCTFail("Expected guessed phase after Qxf7#")
+        }
+
+        // 4. Milestone 2C: Endgame Lab on GameWindow.board
+        model.openEndgameLab(goal:.win)
+        game.refresh()
+        if case .endgame=model.activeBoardTraining {} else {XCTFail("Expected endgame mode")}
+        XCTAssertFalse(game.board.isHidden)
+        XCTAssertEqual(game.board.position["e5"],"wp")
+
+        // 5. Milestone 2D: Opening Repertoire SRS on GameWindow.board
+        try model.polgarCoordinator.openingSRS.seedStarterRepertoireIfEmpty()
+        model.openOpeningDrill(nodeIndex:0)
+        game.refresh()
+        if case .opening=model.activeBoardTraining {} else {XCTFail("Expected opening mode")}
+        XCTAssertFalse(game.board.isHidden)
+
+        // 6. Milestone 2E: Sparring on GameWindow.board
+        model.openSparring(elo:1100,timeControl:.untimed,learnerSide:"w")
+        game.refresh()
+        if case .sparring=model.activeBoardTraining {} else {XCTFail("Expected sparring mode")}
+        XCTAssertFalse(game.board.isHidden)
+        XCTAssertEqual(game.board.position["e2"],"wp")
+
+        // Exit returns cleanly to hub with overlays cleared
+        model.exitBoardTraining(returnToHub:true)
+        game.refresh()
+        XCTAssertNil(model.activeBoardTraining)
+        XCTAssertFalse(game.board.elasticIllegalBounceEnabled)
+        XCTAssertTrue(game.board.starSquares.isEmpty)
+        XCTAssertFalse(game.trainingLibraryView.isHidden)
     }
 }

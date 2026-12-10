@@ -90,6 +90,18 @@ import Foundation
         profileId=id
     }
 
+    public var currentTurn:String {rules?.turn ?? learnerSide}
+
+    public func legalDestinations(from square:String)->[String] {
+        guard finishedResult == nil,let rules else {return []}
+        return Array(Set(rules.moves(square).map(\.to))).sorted()
+    }
+
+    public func requiresPromotion(from:String,to:String)->Bool {
+        guard finishedResult == nil,let rules else {return false}
+        return rules.moves(from).contains {$0.to == to && $0.promotion != nil}
+    }
+
     /// Starts a standard slow game against Maia (600–2600 Elo) or Stockfish 19.
     public func startSlowGame(
         opponent:OpponentMode = .maia,

@@ -141,7 +141,7 @@ struct DetailContent:View {
     private var detailScrollKey:String {session.mode == .lesson ? learning.current.id+(learning.mini ? ":"+learning.miniKind.rawValue:""):session.mode.rawValue}
     var body:some View {ScrollViewReader {proxy in ScrollView {VStack(alignment:.leading,spacing:Metrics.sectionGap) {
         Color.clear.frame(height:0).id("detail-top")
-        if model.reviewWorkspace {WorkspaceInspector(library:model.library,theme:session.state.settings.boardTheme)} else if model.review.active{ReviewDetailContent(review:model.review,model:model)}else if model.discoveryActive && session.mode != .network {discoveryDetail} else {
+        if model.reviewWorkspace {WorkspaceInspector(library:model.library,theme:session.state.settings.boardTheme)} else if model.review.active{ReviewDetailContent(review:model.review,model:model)}else if let mode=model.activeBoardTraining,session.mode != .network {BoardTrainingInspectorView(model:model,coordinator:model.polgarCoordinator,mode:mode)}else if model.discoveryActive && session.mode != .network {discoveryDetail} else {
         if let label=relationships.selectedLabel{GroupBox {RelationshipContent(relationships:relationships,label:label,inspect:inspect).frame(maxWidth:.infinity,alignment:.leading)}}
         if session.mode == .network {NetworkDetail(model:model,game:model.network,assistant:model.networkAssistant,voice:voice)}
         else if session.mode == .practice {practiceDetail}
@@ -356,6 +356,9 @@ struct TransportContent:View {
     var training:TrainingController?=nil
     var discovery:DiscoverySessionController?=nil
     var discoveryActive:Bool=false
+    var boardTraining:NativeModel.ActiveBoardTraining?=nil
+    var polgarCoordinator:PolgarTrainingCoordinator?=nil
+    var boardTrainingCommand:(ControlBarAction)->Void={_ in}
     var openTrainingLibrary:()->Void={}
     /// Opens the next main lesson and plays it, as the lesson panel's Continue does.
     var continueLesson:()->Void={}
@@ -379,7 +382,7 @@ struct TransportContent:View {
     /// The training game's coach is offered: its flag, and a game being played or a session open for it.
     var trainingVoice:Bool {voice.training != nil && (voice.trainingSession || voice.trainingVoiceAvailable)}
     /// The bar for what is shown now; the Lesson menu reads the same model, so menu and bar always agree.
-    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice,historyPly:history.ply(in:.init(generation:session.gameGeneration,position:session.position,history:session.rules.history)),discovery:discovery,discoveryActive:discoveryActive)}
+    var barModel:ControlBarModel {ControlBarModel.make(session:session,learning:learning,review:review,training:training,network:network,voice:voiceState,trainingVoice:trainingVoice,historyPly:history.ply(in:.init(generation:session.gameGeneration,position:session.position,history:session.rules.history)),discovery:discovery,discoveryActive:discoveryActive,boardTraining:boardTraining,polgarCoordinator:polgarCoordinator)}
     var body:some View {ControlBarView(model:barModel,perform:perform,rowsChanged:rowsChanged,framesChanged:framesChanged,network:network,lowTime:lowTime)}
     /// What each control does; the model decides only which controls show and whether they can act.
     func perform(_ action:ControlBarAction){
@@ -435,6 +438,8 @@ struct TransportContent:View {
         case .discoveryReset:discovery?.resetCurrentWorld()
         case .discoveryIntroduceKnight:discovery?.performAction(.introduceKnight)
         case .discoveryFullBoard:discovery?.performAction(.advanceFullBoard)
+        case .boardTrainingBack,.boardTrainingHint,.boardTrainingRestart,.boardTrainingNext,.boardTrainingPrev,.boardTrainingDiagram,.boardTrainingResign,.boardTrainingCheckmate,.boardTrainingStalemate:
+            boardTrainingCommand(action)
         case .offerDraw:network.offerDraw()
         case .acceptDraw:network.answerDraw(accept:true)
         case .declineDraw:network.answerDraw(accept:false)
@@ -453,7 +458,12 @@ struct PlacePageContent:View {
                 .safeAreaInset(edge:.bottom,spacing:0) {
                     HStack(spacing:Metrics.smallGap) {
                         Button("Quick Puzzles"){model.puzzles()}
-                        if model.training != nil {Button("Training"){model.trainingLibrary()}}
+                        if model.training != nil {
+                            Button(model.activeProfile.mode == .kid && TrainingRolloutPolicy.kidProfileEnabled ? String(localized:"Discovery Islands",bundle:.checkmate) : TrainingRolloutPolicy.workbenchHubEnabled ? String(localized:"Training Workbench",bundle:.checkmate) : String(localized:"Training",bundle:.checkmate)) {
+                                model.trainingLibrary()
+                            }
+                            .accessibilityIdentifier("course-training-button")
+                        }
                         Spacer(minLength:0)
                     }
                     .disabled(!model.fairness.engineHelpAllowed)

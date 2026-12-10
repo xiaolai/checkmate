@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 import CheckmateCore
 /// A settings pane; the raw value is the saved identifier and `title` is only what the sidebar shows (D-12).
 enum SettingsCategory:String,CaseIterable,Identifiable {case board,sound,lessons,practice,voice,advanced,connections,usage,about;var id:String{rawValue}
@@ -36,8 +37,10 @@ private struct SettingsForm:View {
     /// The first line Codex wrote when Set up or Remove failed, shown under Details.
     @State private var companionSetupDetails:String?
     @State private var companionSetupRunning = false
-    /// The consent sheet, the voice connection and the Codex registration check live on the model.
-    let model:NativeModel
+    /// The consent sheet, the voice connection, puzzle packs and the Codex registration check live on the model.
+    @ObservedObject var model:NativeModel
+    @State private var packImporterPresented=false
+    @State private var packDropTargeted=false
     @State private var codexSetup:CompanionInstallation.SetupCheck?
     let voiceAudio:VoiceAudio
     @ObservedObject var preview:VoicePreview
@@ -167,11 +170,182 @@ private struct SettingsForm:View {
         case .lessons:
             Section {Toggle("Narration",isOn:session.binding(\.narration));Slider(value:session.binding(\.volume),in:0...1){Text("Narration volume")}.disabled(!session.state.settings.narration);Toggle("Continue automatically",isOn:session.binding(\.autoAdvance));Toggle("Pause for practice",isOn:session.binding(\.pauseForPractice))} header:{Text("Lesson playback")} footer:{Text("Continue automatically plays the next step and starts the next lesson, skipping practice activities. Pause for practice lets you try a game or exercise before continuing.")}
         case .practice:
+            Section {
+                Toggle("Enable Kid Mode",isOn:Binding(get:{session.state.settings.kidModeEnabled},set:{model.setKidModeEnabled($0)}))
+                    .accessibilityIdentifier("settings-kid-mode-toggle")
+            } header:{Text("Kid Mode")} footer:{
+                Text("Enables kid learner profiles and the picture-guided Discovery Islands with 96 interactive piece drills.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+            }
+            puzzlePacksSection
             Section("Opponent"){OpponentSettingsContent(session:session)}
             Section("Guidance"){Picker("Practice guidance",selection:session.binding(\.coachingMode)){Text("Guided game").tag("guided");Text("On request").tag("on_request");Text("Quiet").tag("quiet")}}
             Section{Toggle("Analyze When Opened",isOn:session.binding(\.reviewAutoAnalyze)).accessibilityIdentifier("review-auto-analyze");Toggle("Show Best Move Arrow",isOn:session.binding(\.reviewBestMoveArrow)).accessibilityIdentifier("review-best-move-arrow")} header:{Text("Game review")} footer:{Text("Opening a game for review analyzes it with Stockfish. Moves already analyzed are not searched again. The bar beside the board shows the evaluation, and the arrow shows the engine's choice. Neither is shown during a network game, and nothing is analyzed then.").foregroundStyle(.secondary)}
         }
-    }.formStyle(.grouped).softVerticalScrollEdge().frame(minWidth:Metrics.settingsDetailMinimum,minHeight:Metrics.settingsFormMinimumHeight).onReceive(model.$codexSetup){codexSetup=$0}.onChange(of:selection.category){_,category in session.state.window.settingsCategory=(category ?? .board).rawValue;session.emit(semantic:false,save:true)}}
+    }.formStyle(.grouped).softVerticalScrollEdge().frame(minWidth:Metrics.settingsDetailMinimum,minHeight:Metrics.settingsFormMinimumHeight).fileImporter(isPresented:$packImporterPresented,allowedContentTypes:Self.packContentTypes,allowsMultipleSelection:false){result in
+        switch result {
+        case .success(let urls):
+            if let url=urls.first {_ = model.importPuzzlePack(from:url)}
+        case .failure(let error):
+            model.storageError=userFacingMessage(error,fallback:String(localized:"The selected puzzle pack could not be opened.",bundle:.checkmate))
+        }
+    }.onReceive(model.$codexSetup){codexSetup=$0}.onChange(of:selection.category){_,category in session.state.window.settingsCategory=(category ?? .board).rawValue;session.emit(semantic:false,save:true)}}
+
+    private static var packContentTypes:[UTType] {
+        var types:[UTType]=[.data]
+        for ext in ["checkmatepack","sqlite","sqlite3","db"] { // not localized: file extensions
+            if let ut=UTType(filenameExtension:ext) {types.append(ut)}
+        }
+        return types
+    }
+
+    @ViewBuilder private var puzzlePacksSection:some View {
+        Section {
+            if model.installedPuzzlePacks.isEmpty {
+                VStack(alignment:.leading,spacing:Metrics.tightGap) {
+                    Label(String(localized:"No Puzzle Packs Installed",bundle:.checkmate),symbol:.puzzlePack)
+                        .font(.headline)
+                    Text("Import a compatible .checkmatepack or .sqlite database to unlock the full training workbench with drills, miniatures, endgames, and sparring.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal:false,vertical:true)
+                }
+                .padding(.vertical,Metrics.tightGap)
+                .accessibilityElement(children:.combine)
+                .accessibilityIdentifier("settings-packs-empty")
+            } else {
+                ForEach(model.installedPuzzlePacks) {pack in
+                    let isActive=model.activePuzzlePackID == pack.id
+                    HStack(spacing:Metrics.cardPadding) {
+                        AppSymbol.puzzlePack.image
+                            .font(.title3)
+                            .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                            .frame(width:Metrics.packIconSize,height:Metrics.packIconSize)
+                            .accessibilityHidden(true)
+                        VStack(alignment:.leading,spacing:Metrics.microGap) {
+                            HStack(spacing:Metrics.compactGap) {
+                                Text(verbatim:pack.title)
+                                    .font(.headline)
+                                    .lineLimit(1)
+                                if isActive {
+                                    Text("Active")
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal,Metrics.compactGap)
+                                        .padding(.vertical,Metrics.microGap)
+                                        .background(Color.accentColor.opacity(0.16),in:Capsule())
+                                }
+                            }
+                            Text(String(localized:"\(pack.puzzleCount) puzzles",bundle:.checkmate))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength:Metrics.smallGap)
+                        if !isActive {
+                            Button("Use") {model.selectPuzzlePack(id:pack.id)}
+                                .accessibilityIdentifier("settings-pack-use-\(pack.id)")
+                        }
+                        Button(role:.destructive) {
+                            model.removePuzzlePack(id:pack.id)
+                        } label: {
+                            Label(String(localized:"Remove",bundle:.checkmate),symbol:.removeItem)
+                        }
+                        .accessibilityIdentifier("settings-pack-remove-\(pack.id)")
+                    }
+                    .padding(.vertical,Metrics.microGap)
+                    .accessibilityElement(children:.contain)
+                    .accessibilityIdentifier("settings-pack-row-\(pack.id)")
+                }
+            }
+
+            HStack(spacing:Metrics.smallGap) {
+                Button {
+                    packImporterPresented=true
+                } label: {
+                    Label(String(localized:"Import Pack…",bundle:.checkmate),symbol:.importPack)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("settings-import-pack-button")
+                Spacer(minLength:0)
+            }
+
+            VStack(spacing:Metrics.tightGap) {
+                AppSymbol.importPack.image
+                    .font(.title3)
+                    .foregroundStyle(packDropTargeted ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+                Text("Drop a .checkmatepack or .sqlite file here to install")
+                    .font(.caption)
+                    .foregroundStyle(packDropTargeted ? Color.accentColor : Color.secondary)
+            }
+            .frame(maxWidth:.infinity,minHeight:Metrics.packDropMinHeight)
+            .padding(Metrics.cardPadding)
+            .background(
+                RoundedRectangle(cornerRadius:Metrics.cornerRadius)
+                    .fill(packDropTargeted ? Color.accentColor.opacity(0.08) : Color(nsColor:.controlBackgroundColor).opacity(0.5))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius:Metrics.cornerRadius)
+                    .strokeBorder(
+                        packDropTargeted ? Color.accentColor : Color(nsColor:.separatorColor),
+                        style:StrokeStyle(lineWidth:Metrics.packDropLineWidth,dash:[Metrics.packDropDash,Metrics.packDropDashGap])
+                    )
+            )
+            .onDrop(of:[.fileURL],isTargeted:$packDropTargeted) {providers in
+                handlePackDrop(providers)
+            }
+            .accessibilityElement(children:.combine)
+            .accessibilityIdentifier("settings-pack-dropzone")
+
+            if let status=model.puzzlePackStatus {
+                Text(verbatim:status)
+                    .font(.caption)
+                    .foregroundStyle(Color(nsColor:NativeColors.success))
+                    .fixedSize(horizontal:false,vertical:true)
+                    .accessibilityIdentifier("settings-pack-status")
+            }
+            if let error=model.puzzlePackError {
+                Text(verbatim:error)
+                    .font(.caption)
+                    .foregroundStyle(Color(nsColor:NativeColors.error))
+                    .fixedSize(horizontal:false,vertical:true)
+                    .accessibilityIdentifier("settings-pack-error")
+            }
+        } header:{Text("Puzzle Packs")} footer:{
+            Text("Packs are copied into your local Application Support folder and kept across app updates. Removing a pack leaves your original file untouched.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth:.infinity,alignment:.leading)
+        }
+    }
+
+    private func handlePackDrop(_ providers:[NSItemProvider])->Bool {
+        guard let provider=providers.first(where:{$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)}) else {return false}
+        Self.loadDroppedFileURL(provider) {url in
+            Task { @MainActor in
+                _ = model.importPuzzlePack(from:url)
+            }
+        }
+        return true
+    }
+
+    private nonisolated static func loadDroppedFileURL(_ provider:NSItemProvider,deliver:@escaping @Sendable (URL)->Void) {
+        provider.loadItem(forTypeIdentifier:UTType.fileURL.identifier,options:nil) {item,_ in
+            let url:URL?
+            if let data=item as? Data {
+                url=URL(dataRepresentation:data,relativeTo:nil)
+            } else if let direct=item as? URL {
+                url=direct
+            } else if let nsurl=item as? NSURL {
+                url=nsurl as URL
+            } else {
+                url=nil
+            }
+            if let url {deliver(url)}
+        }
+    }
 }
 @MainActor final class SettingsWindow:NSWindowController,NSToolbarDelegate {
     /// Escape closes Settings, as ⌘W (File ▸ Close) does.

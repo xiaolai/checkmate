@@ -14,26 +14,50 @@ public enum TrainingRolloutPolicy {
     public static func offered(_ definition:TrainingEntryDefinition)->Bool {definition.objective == .positionGame ? positionGamesEnabled:definition.increment == .foundations || beginnerEnabled}
     /// Whether the library lists an entry under its preview heading: an offered Increment B entry.
     public static func preview(_ definition:TrainingEntryDefinition)->Bool {definition.increment == .beginner && offered(definition)}
-    /// In-memory override for `workbenchHubEnabled`; `nil` defers to the environment. Tests set and reset it.
+    /// In-memory override for `workbenchHubEnabled`; `nil` defers to installed packs and environment flags. Tests set and reset it.
     public static var workbenchHubOverride:Bool? {
         get {RolloutOverrides.shared[.workbenchHub]}
         set {RolloutOverrides.shared[.workbenchHub]=newValue}
     }
-    /// In-memory override for `kidProfileEnabled`; `nil` defers to the environment. Tests set and reset it.
+    /// In-memory override for `kidProfileEnabled`; `nil` defers to settings and environment flags. Tests set and reset it.
     public static var kidProfileOverride:Bool? {
         get {RolloutOverrides.shared[.kidProfile]}
         set {RolloutOverrides.shared[.kidProfile]=newValue}
     }
-    /// The multi-track Polgár workbench hub is off by default; `CHECKMATE_WORKBENCH_HUB=1` or the override turns it on.
-    public static var workbenchHubEnabled:Bool {workbenchHubOverride ?? (enabled && ProcessInfo.processInfo.environment["CHECKMATE_WORKBENCH_HUB"] == "1")}
-    /// Kid profiles are hidden from the primary UI by default; `CHECKMATE_KID_PROFILE=1` or the override turns them on.
-    public static var kidProfileEnabled:Bool {kidProfileOverride ?? (enabled && ProcessInfo.processInfo.environment["CHECKMATE_KID_PROFILE"] == "1")}
+    /// Set by the app whenever a valid compatible puzzle pack is installed locally; unlocks the training workbench automatically.
+    public static var hasInstalledPuzzlePack:Bool {
+        get {RolloutOverrides.shared[.hasInstalledPuzzlePack] ?? false}
+        set {RolloutOverrides.shared[.hasInstalledPuzzlePack]=newValue}
+    }
+    /// Synced from persistent user settings (`AppSettings.kidModeEnabled`); enables Kid Mode without environment flags.
+    public static var kidModePreference:Bool {
+        get {RolloutOverrides.shared[.kidModePreference] ?? false}
+        set {RolloutOverrides.shared[.kidModePreference]=newValue}
+    }
+    /// The training workbench unlocks automatically when a valid puzzle pack is installed, or via `CHECKMATE_WORKBENCH_HUB=1` or override.
+    public static var workbenchHubEnabled:Bool {
+        if let override=workbenchHubOverride {return override}
+        guard enabled else {return false}
+        if let env=ProcessInfo.processInfo.environment["CHECKMATE_WORKBENCH_HUB"] {
+            return env == "1"
+        }
+        return hasInstalledPuzzlePack
+    }
+    /// Kid profiles and Discovery Islands are enabled via Settings (`kidModePreference`), `CHECKMATE_KID_PROFILE=1`, or test override.
+    public static var kidProfileEnabled:Bool {
+        if let override=kidProfileOverride {return override}
+        guard enabled else {return false}
+        if let env=ProcessInfo.processInfo.environment["CHECKMATE_KID_PROFILE"] {
+            return env == "1"
+        }
+        return kidModePreference
+    }
     /// Whether the primary UI offers a learner mode: every mode except `.kid` unless kid profiles are enabled.
     public static func offersMode(_ mode:LearnerMode)->Bool {mode != .kid || kidProfileEnabled}
 }
 /// Lock-guarded storage for the rollout policy's in-memory overrides.
 private final class RolloutOverrides:@unchecked Sendable {
-    enum Flag:Hashable {case workbenchHub,kidProfile}
+    enum Flag:Hashable {case workbenchHub,kidProfile,hasInstalledPuzzlePack,kidModePreference}
     static let shared=RolloutOverrides()
     private let lock=NSLock()
     private var values:[Flag:Bool]=[:]

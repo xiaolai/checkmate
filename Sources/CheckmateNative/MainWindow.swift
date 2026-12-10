@@ -152,13 +152,22 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
         model.reviewRetry.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.discovery.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.$discoveryActive.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.$activeBoardTraining.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.$boardTrainingSelectedSquare.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.$boardTrainingBusy.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
+        model.polgarCoordinator.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
         model.discovery.onIllegalBounce={[weak self] from,legalDests,_ in
             let dropPoint=self?.lastDiscoveryDropPoint
             self?.lastDiscoveryDropPoint=nil
             self?.board.triggerIllegalBounce(from:from,droppedAt:dropPoint,legalDestinations:legalDests)
         }
         board.handleDiscoveryDrop={[weak self] from,to,point in
-            guard let self,self.model.discoveryActive else{return false}
+            guard let self else{return false}
+            if self.model.activeBoardTraining == .microDrill {
+                self.handleMicroDrillDrop(from:from,to:to,point:point)
+                return true
+            }
+            guard self.model.discoveryActive else{return false}
             self.lastDiscoveryDropPoint=point
             Task { @MainActor [weak self] in
                 await self?.model.discovery.handleDrop(from:from,to:to)
@@ -168,7 +177,7 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
             return true
         }
         history.choose={[weak self] index in self?.showPracticeMove(index)};history.objectWillChange.sink{[weak self] _ in self?.scheduleRefresh()}.store(in:&observations)
-        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.discoveryActive{if let sel=self.model.discovery.selectedSquare{self.model.discovery.selectSourceSquare(sel);self.refresh()}}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
+        model.onImport={[weak self] in guard let self=self else{return};self.desiredLeft=self.model.session.state.window.left;self.model.session.state.window.right=self.desiredRight;self.animateDrawers()};board.onLayout={[weak self] in self?.titleView.needsLayout=true;self?.titleView.syncCenter()};board.activate={[weak self] square in self?.select(square)};board.canDrag={[weak self] square in self?.dragMoves(square) ?? false};model.movePlacedDirectly={[weak self] move in self?.board.isDropped(move) ?? false};board.inspectRelationship={[weak self] mode in self?.toggleRelationship(mode)};board.dismissRelationships={[weak self] in guard let self=self else{return false};let dismissed=self.relationships.dismiss();if dismissed{self.refresh()};return dismissed};board.clearSelection={[weak self] in guard let self=self else{return};if self.model.review.active{self.model.review.clearSelection();self.refresh()}else if self.model.activeBoardTraining != nil{self.model.boardTrainingSelectedSquare=nil;self.refresh()}else if self.model.discoveryActive{if let sel=self.model.discovery.selectedSquare{self.model.discovery.selectSourceSquare(sel);self.refresh()}}else if self.model.session.mode == .network{self.model.network.clearSelection();self.refresh()}else if self.model.session.mode == .practice{self.model.session.clearSelection()}else if let training=self.model.training,self.model.shownTrainingExercise != nil{training.clearSelection();self.refresh()}else{self.model.learning.clearSelection()}};titleView.board=board;titleView.tabs.target=self;titleView.tabs.action=#selector(selectTab)
     }
     private func showBoardCue(_ text:String) {
         guard !text.isEmpty,!model.reviewWorkspace,!model.discoveryActive else{return}
@@ -295,7 +304,7 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
 
     /// Board, place pages, activity controls and the shared sheet presenter.
     private func buildBoardArea(){
-        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,discovery:model.discovery,discoveryActive:model.discoveryActive,openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(model:model,learning:model.learning,session:model.session))
+        controls=VisibleHostingView(rootView:TransportContent(session:model.session,learning:model.learning,voice:model.voice,review:model.review,network:model.network,newGame:{[weak self] in self?.newGame()},history:history,stepHistory:{[weak self] delta in _=self?.stepHistory(delta)},gameCommand:{[weak self] action in switch action{case .resign:self?.resign();case .flipBoard:self?.flipBoard();case .reviewNetworkGame:self?.model.reviewNetworkGame();default:break}},lowTime:NetworkLowTimeWarning{[weak model] in guard let model else{return};model.audio.lowTime(settings:model.session.state.settings)},continueWithStockfish:{[weak model] in model?.companion.disable();model?.session.continueWithStockfish()},resumeGame:{[weak model] in model?.resumeAfterFailedRestore()},training:model.training,discovery:model.discovery,discoveryActive:model.discoveryActive,boardTraining:model.activeBoardTraining,polgarCoordinator:model.polgarCoordinator,boardTrainingCommand:{[weak self] action in self?.handleBoardTrainingCommand(action)},openTrainingLibrary:{[weak model] in model?.trainingLibrary()},continueLesson:{[weak self] in guard let self else{return};self.model.continueLesson();self.announceLesson()},restartAttempt:{[weak model] in model?.requestRestartAttempt()},previousLessonEnd:{[weak self] in guard let self else{return};self.model.previousLessonEnd();self.announceLesson()},returnToOriginal:{[weak model] in guard let model else{return};model.review.clearBranch();model.saveReview()},rowsChanged:{[weak self] rows in self?.setControlRows(rows)},framesChanged:{[weak self] frames in self?.barFrames=frames},connectVoice:{[weak model] in model?.connectPracticeVoice()}));placeView=VisibleHostingView(rootView:PlacePageContent(model:model));placeView.sizingOptions=[];puzzles=VisibleHostingView(rootView:PuzzleLibraryContent(model:model,learning:model.learning,session:model.session))
         reviewWorkspaceView=VisibleHostingView(rootView:ReviewWorkspaceContent(model:model))
         // The workspace fills the board area through its constraints; its list would otherwise feed a size back into them
         // that changes with every layout pass (an endless Update Constraints loop).
@@ -481,6 +490,10 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
         guard !model.reviewWorkspace,!model.session.peekSnapshot.isActive,!model.lessonPeek.snapshot.isActive else{return}
         if model.review.active,model.reviewRetry.hidesAnswer{retry(sq);return}
         if model.review.active{if let from=model.review.selected,model.review.displayRules?.moves(from).contains(where:{$0.to==sq && $0.promotion != nil})==true{let shown=reviewPromotionKey;showPromotionMenu(at:sq,action:#selector(promoteReview(_:))){ReviewPromotion(from:from,to:sq,piece:$0,shown:shown)};return};do{try model.review.selectSquare(sq)}catch{showError(error)};refresh();return}
+        if let mode=model.activeBoardTraining,model.session.mode != .network {
+            selectBoardTraining(sq,mode:mode)
+            return
+        }
         if model.discoveryActive {
             // P0-2: Select source squares synchronously on @MainActor so BoardView.mouseDragged sees `board.selected == press.square`.
             if model.discovery.selectSourceSquare(sq) {
@@ -531,6 +544,9 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
     func dragMoves(_ square:String)->Bool {
         guard !model.reviewWorkspace,relationships.mode==nil else{return false}
         if model.review.active{return true}
+        if let mode=model.activeBoardTraining,model.session.mode != .network {
+            return canDragBoardTraining(square,mode:mode)
+        }
         if model.discoveryActive {
             return !model.discovery.isThinking && board.position[square]?.hasPrefix(model.discovery.boardEngine.turn) == true
         }
@@ -629,17 +645,26 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
         // The learner's own side sits nearest them in practice, training and a review of their own game; lessons and
         // other reviews keep White at the bottom. Flip Board turns what is shown over until something else is (B-6);
         // the network game keeps its own flip. A mini-game played from Black against the computer puts Black nearest.
-        let natural=model.review.active ? model.review.document.flatMap(model.reviewLearnerSide)=="b":(model.discoveryActive && s.mode != .network) ? false:s.mode == .practice && s.humanSide=="b" || model.shownTrainingExercise?.scenario.learner=="b" || s.mode == .network && model.network.blackAtBottom || l.mini && l.miniGame?.computer==true && l.miniLearnerSide=="b"
+        let natural:Bool
+        if model.review.active {
+            natural=model.review.document.flatMap(model.reviewLearnerSide)=="b"
+        } else if let mode=model.activeBoardTraining,s.mode != .network {
+            natural=boardTrainingBlackAtBottom(mode)
+        } else {
+            natural=(model.discoveryActive && s.mode != .network) ? false:s.mode == .practice && s.humanSide=="b" || model.shownTrainingExercise?.scenario.learner=="b" || s.mode == .network && model.network.blackAtBottom || l.mini && l.miniGame?.computer==true && l.miniLearnerSide=="b"
+        }
         board.blackAtBottom = !model.reviewWorkspace && natural != (s.mode != .network && flipped==boardSubject)
         model.boardOrientation.show(blackAtBottom:board.blackAtBottom)
         board.reviewNavigation=model.review.active
         board.evaluation=model.review.active && !model.reviewWorkspace ? model.review.evaluationShare:nil
         // The same score in words: nil with the bar, and nil while engine help is withheld (shownScore is then nil).
         board.evaluationLabel=board.evaluation==nil ? nil:model.review.shownScore.flatMap(ReviewFormat.evaluationLabel)
-        let showsCaption = !model.reviewWorkspace && !model.review.active && !model.discoveryActive && (s.mode == .lesson && !l.mini || s.mode == .practice && model.restoreResumePending)
+        let showsCaption = !model.reviewWorkspace && !model.review.active && !model.discoveryActive && model.activeBoardTraining == nil && (s.mode == .lesson && !l.mini || s.mode == .practice && model.restoreResumePending)
         let stripHeight=showsCaption ? Metrics.captionStripHeight:Metrics.playbackLineHeight
         if playbackHeight.constant != stripHeight {playbackHeight.constant=stripHeight}
-        placeView.isHidden=model.placePage == nil && !showsNetworkLobby
+        controls.rootView.boardTraining=model.activeBoardTraining
+        controls.rootView.polgarCoordinator=model.polgarCoordinator
+        placeView.isHidden=(model.placePage == nil && !showsNetworkLobby) || model.activeBoardTraining != nil
         reviewWorkspaceView.isHidden = !model.reviewWorkspace || model.placePage != nil;controls.isHidden=model.reviewWorkspace;if workspaceFill.isActive != model.reviewWorkspace{workspaceAboveControls.isActive=false;workspaceFill.isActive=model.reviewWorkspace;workspaceAboveControls.isActive = !model.reviewWorkspace}
 
         trainingLibraryView.isHidden=true
@@ -648,6 +673,12 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
         if model.review.active{clearDiscoveryBoardOverlaysIfNeeded();let review=model.review;applyBoard(reviewPresentation(review));board.relationshipMode=nil;board.relationshipConnectors=[]
             if announcedReviewIdentity != review.identity{announcedReviewIdentity=review.identity;let node=review.document?.nodes[review.nodeID];let announcement=review.branch==nil ? (node?.san).map{String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), \($0)",bundle:.checkmate,comment:"Announced when a review opens: move number, side, move")} ?? String(localized:"Review, \(node?.fullmove ?? 1), \(PieceName.side(node?.side=="b" ? "b":"w")), starting position",bundle:.checkmate,comment:"Announced when a review opens at the start: move number, side"):String(localized:"Imagined line, move \(review.branchPly)",bundle:.checkmate);announce(announcement)}
             board.isHidden=false;puzzles.isHidden=true;setTitle(String(localized:"Review",bundle:.checkmate),subtitle:review.branch==nil ? String(localized:"Original game",bundle:.checkmate):String(localized:"Imagined line",bundle:.checkmate));titleView.label.isHidden=false;titleView.tabs.isHidden=true;board.needsDisplay=true;return}
+
+        if let mode=model.activeBoardTraining,s.mode != .network {
+            controls.rootView.discoveryActive=false
+            applyBoardTraining(mode)
+            return
+        }
 
         if model.discoveryActive,s.mode != .network {
             controls.rootView.discoveryActive=true
@@ -712,11 +743,547 @@ private final class PassThroughHostingView<Content:View>:NSHostingView<Content> 
     }
     private func clearDiscoveryBoardOverlaysIfNeeded() {
         controls.rootView.discoveryActive=false
-        if board.elasticIllegalBounceEnabled {
+        if board.elasticIllegalBounceEnabled || !board.starSquares.isEmpty || !board.lavaZones.isEmpty || !board.lavaRays.isEmpty || !board.checkThreatRays.isEmpty || board.blindfoldHideMotion {
             board.elasticIllegalBounceEnabled=false
+            board.starSquares=[]
+            board.lavaZones=[]
+            board.lavaRays=[]
             board.checkThreatRays=[]
+            board.blindfoldHideMotion=false
             board.wrongMoveCaption=nil
         }
+    }
+
+    // MARK: - Stage 0–5 Interactive Board Training Runners
+
+    private struct BoardTrainingPromotion {
+        let mode:NativeModel.ActiveBoardTraining
+        let from:String
+        let to:String
+        let piece:String
+    }
+
+    private func boardTrainingBlackAtBottom(_ mode:NativeModel.ActiveBoardTraining)->Bool {
+        let c=model.polgarCoordinator
+        switch mode {
+        case .microDrill:return false
+        case .puzzleDrill:return c.polgarDrill.sideToMove == "b"
+        case .miniature:return c.miniatureGuess.currentGame?.sideToMove == "b"
+        case .endgame:return c.endgameLab.learnerSide == "b"
+        case .opening:return c.openingSRS.activeNode?.side == "b"
+        case .sparring:return c.sparring.learnerSide == "b"
+        }
+    }
+
+    private func canDragBoardTraining(_ square:String,mode:NativeModel.ActiveBoardTraining)->Bool {
+        guard !model.boardTrainingBusy else{return false}
+        let c=model.polgarCoordinator
+        switch mode {
+        case .microDrill:
+            guard let micro=c.microDrills else{return false}
+            if micro.currentDrill.kind == .starCapture || micro.currentDrill.kind == .dangerAvoidance {
+                return square == micro.activeSquare
+            }
+            if micro.currentDrill.kind == .checkmateVsStalemate {return false}
+            return !micro.destinations(from:square).isEmpty
+        case .puzzleDrill:
+            let drill=c.polgarDrill
+            guard drill.status == .solving || {if case .refuting=drill.status {return true};return false}() else{return false}
+            return drill.board[square]?.hasPrefix(drill.currentTurn) == true
+        case .miniature:
+            let mini=c.miniatureGuess
+            guard case .awaitingGuess=mini.phase else{return false}
+            return mini.board[square]?.hasPrefix(mini.currentTurn) == true
+        case .endgame:
+            let end=c.endgameLab
+            guard end.status == .playing,end.currentTurn == end.learnerSide else{return false}
+            return end.board[square]?.hasPrefix(end.learnerSide) == true
+        case .opening:
+            let op=c.openingSRS
+            guard !op.solved else{return false}
+            return op.board[square]?.hasPrefix(op.currentTurn) == true
+        case .sparring:
+            let spar=c.sparring
+            guard spar.finishedResult == nil,spar.currentTurn == spar.learnerSide else{return false}
+            return spar.board[square]?.hasPrefix(spar.learnerSide) == true
+        }
+    }
+
+    private func handleMicroDrillDrop(from:String,to:String,point:NSPoint) {
+        guard let micro=model.polgarCoordinator.microDrills else{return}
+        if micro.requiresPromotion(from:from,to:to) {
+            let shownMode=NativeModel.ActiveBoardTraining.microDrill
+            showPromotionMenu(at:to,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:shownMode,from:from,to:to,piece:$0)}
+            return
+        }
+        let fb=micro.attemptMove(from:from,to:to)
+        model.boardTrainingSelectedSquare=nil
+        applyMicroDrillFeedback(fb,from:from,droppedAt:point)
+        refresh()
+    }
+
+    private func applyMicroDrillFeedback(_ fb:MicroDrillSession.StepFeedback,from:String,droppedAt point:NSPoint?) {
+        let settings=model.session.state.settings
+        switch fb {
+        case .starCollected:
+            model.audio.playMicroSFX(.starCollect,settings:settings)
+        case .completed:
+            model.audio.playMicroSFX(.islandClear,settings:settings)
+            model.polgarCoordinator.refreshSummary()
+        case .illegalBounce(let sq,let dests):
+            model.audio.playMicroSFX(.elasticBounce,settings:settings)
+            board.triggerIllegalBounce(from:sq,droppedAt:point,legalDestinations:dests)
+        case .lavaRefutation(_,let caught):
+            model.audio.playMicroSFX(.lavaOops,settings:settings)
+            if let micro=model.polgarCoordinator.microDrills {
+                board.triggerIllegalBounce(from:from,droppedAt:point,legalDestinations:micro.destinations(from:from))
+            }
+            board.wrongMoveCaption=(caught,String(localized:"Danger square!",bundle:.checkmate))
+        case .wrongMoveRefutation(_,let target):
+            model.audio.playMicroSFX(.lavaOops,settings:settings)
+            board.wrongMoveCaption=(target,String(localized:"Try another move.",bundle:.checkmate))
+        default:
+            break
+        }
+    }
+
+    private func selectBoardTraining(_ sq:String,mode:NativeModel.ActiveBoardTraining) {
+        guard !model.boardTrainingBusy else{return}
+        let c=model.polgarCoordinator
+        switch mode {
+        case .microDrill:
+            guard let micro=c.microDrills else{return}
+            if micro.currentDrill.kind == .checkmateVsStalemate {return}
+            if micro.currentDrill.kind == .starCapture || micro.currentDrill.kind == .dangerAvoidance {
+                guard let active=micro.activeSquare else{return}
+                if sq == active {
+                    model.boardTrainingSelectedSquare=active
+                    refresh()
+                    return
+                }
+                let fb=micro.attemptMove(from:active,to:sq)
+                model.boardTrainingSelectedSquare=nil
+                applyMicroDrillFeedback(fb,from:active,droppedAt:nil)
+                refresh()
+                return
+            }
+            if let from=model.boardTrainingSelectedSquare,from != sq {
+                let legal=micro.destinations(from:from)
+                if legal.contains(sq) {
+                    if micro.requiresPromotion(from:from,to:sq) {
+                        showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                        return
+                    }
+                    let fb=micro.attemptMove(from:from,to:sq)
+                    model.boardTrainingSelectedSquare=nil
+                    applyMicroDrillFeedback(fb,from:from,droppedAt:nil)
+                    refresh()
+                    return
+                }
+            }
+            if !micro.destinations(from:sq).isEmpty {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+
+        case .puzzleDrill:
+            let drill=c.polgarDrill
+            if case .refuting=drill.status {drill.clearRefutation()}
+            guard drill.status == .solving else{return}
+            if let from=model.boardTrainingSelectedSquare,from != sq,(drill.commitLineMode || drill.legalDestinations(from:from).contains(sq)) {
+                if !drill.commitLineMode,drill.requiresPromotion(from:from,to:sq) {
+                    showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                    return
+                }
+                submitBoardTrainingMove(mode:mode,from:from,to:sq,promotion:"q")
+                return
+            }
+            if drill.commitLineMode ? drill.board[sq] != nil : drill.board[sq]?.hasPrefix(drill.currentTurn) == true {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+
+        case .miniature:
+            let mini=c.miniatureGuess
+            guard case .awaitingGuess=mini.phase else{return}
+            if let from=model.boardTrainingSelectedSquare,from != sq,mini.legalDestinations(from:from).contains(sq) {
+                if mini.requiresPromotion(from:from,to:sq) {
+                    showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                    return
+                }
+                submitBoardTrainingMove(mode:mode,from:from,to:sq,promotion:"q")
+                return
+            }
+            if mini.board[sq]?.hasPrefix(mini.currentTurn) == true {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+
+        case .endgame:
+            let end=c.endgameLab
+            guard end.status == .playing,end.currentTurn == end.learnerSide else{return}
+            if let from=model.boardTrainingSelectedSquare,from != sq,end.legalDestinations(from:from).contains(sq) {
+                if end.requiresPromotion(from:from,to:sq) {
+                    showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                    return
+                }
+                submitBoardTrainingMove(mode:mode,from:from,to:sq,promotion:"q")
+                return
+            }
+            if end.board[sq]?.hasPrefix(end.learnerSide) == true {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+
+        case .opening:
+            let op=c.openingSRS
+            guard !op.solved else{return}
+            if let from=model.boardTrainingSelectedSquare,from != sq,op.legalDestinations(from:from).contains(sq) {
+                if op.requiresPromotion(from:from,to:sq) {
+                    showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                    return
+                }
+                submitBoardTrainingMove(mode:mode,from:from,to:sq,promotion:"q")
+                return
+            }
+            if op.board[sq]?.hasPrefix(op.currentTurn) == true {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+
+        case .sparring:
+            let spar=c.sparring
+            guard spar.finishedResult == nil,spar.currentTurn == spar.learnerSide else{return}
+            if let from=model.boardTrainingSelectedSquare,from != sq,spar.legalDestinations(from:from).contains(sq) {
+                if spar.requiresPromotion(from:from,to:sq) {
+                    showPromotionMenu(at:sq,action:#selector(promoteBoardTraining(_:))){BoardTrainingPromotion(mode:mode,from:from,to:sq,piece:$0)}
+                    return
+                }
+                submitBoardTrainingMove(mode:mode,from:from,to:sq,promotion:"q")
+                return
+            }
+            if spar.board[sq]?.hasPrefix(spar.learnerSide) == true {
+                model.boardTrainingSelectedSquare=sq
+            } else {
+                model.boardTrainingSelectedSquare=nil
+            }
+            refresh()
+        }
+    }
+
+    @objc func promoteBoardTraining(_ item:NSMenuItem) {
+        guard let choice=item.representedObject as? BoardTrainingPromotion,model.activeBoardTraining == choice.mode else{refresh();return}
+        if case .microDrill=choice.mode,let micro=model.polgarCoordinator.microDrills {
+            let fb=micro.attemptMove(from:choice.from,to:choice.to,promotion:choice.piece)
+            model.boardTrainingSelectedSquare=nil
+            applyMicroDrillFeedback(fb,from:choice.from,droppedAt:nil)
+            refresh()
+            return
+        }
+        submitBoardTrainingMove(mode:choice.mode,from:choice.from,to:choice.to,promotion:choice.piece)
+    }
+
+    private func submitBoardTrainingMove(mode:NativeModel.ActiveBoardTraining,from:String,to:String,promotion:String) {
+        let c=model.polgarCoordinator
+        model.boardTrainingSelectedSquare=nil
+        switch mode {
+        case .microDrill:
+            break
+        case .puzzleDrill:
+            model.boardTrainingBusy=true
+            Task { @MainActor [weak self] in
+                guard let self else{return}
+                defer {self.model.boardTrainingBusy=false;self.refresh()}
+                do {
+                    let ok=try await c.polgarDrill.submitMove(from:from,to:to,promotion:promotion)
+                    if ok,case .solved=c.polgarDrill.status {
+                        c.refreshSummary()
+                    }
+                } catch {
+                    self.showError(error)
+                }
+            }
+        case .miniature:
+            let needsPromo=c.miniatureGuess.requiresPromotion(from:from,to:to)
+            let uci=from + to + (needsPromo ? promotion : "")
+            c.perform {_ = try c.miniatureGuess.submitGuess(uci:uci)}
+            refresh()
+        case .endgame:
+            let needsPromo=c.endgameLab.requiresPromotion(from:from,to:to)
+            let uci=from + to + (needsPromo ? promotion : "")
+            model.boardTrainingBusy=true
+            Task { @MainActor [weak self] in
+                guard let self else{return}
+                defer {self.model.boardTrainingBusy=false;self.refresh()}
+                do {
+                    try await c.endgameLab.playLearnerMove(uci:uci)
+                } catch {
+                    self.showError(error)
+                }
+            }
+        case .opening:
+            let needsPromo=c.openingSRS.requiresPromotion(from:from,to:to)
+            let uci=from + to + (needsPromo ? promotion : "")
+            model.boardTrainingBusy=true
+            Task { @MainActor [weak self] in
+                guard let self else{return}
+                defer {self.model.boardTrainingBusy=false;self.refresh()}
+                do {
+                    _ = try await c.openingSRS.submitMove(uci:uci)
+                } catch {
+                    self.showError(error)
+                }
+            }
+        case .sparring:
+            let needsPromo=c.sparring.requiresPromotion(from:from,to:to)
+            let uci=from + to + (needsPromo ? promotion : "")
+            model.boardTrainingBusy=true
+            Task { @MainActor [weak self] in
+                guard let self else{return}
+                defer {self.model.boardTrainingBusy=false;self.refresh()}
+                do {
+                    try await c.sparring.playLearnerMove(uci:uci)
+                    if c.sparring.finishedResult != nil {
+                        c.refreshSummary()
+                    }
+                } catch {
+                    self.showError(error)
+                }
+            }
+        }
+    }
+
+    private func handleBoardTrainingCommand(_ action:ControlBarAction) {
+        guard let mode=model.activeBoardTraining else{return}
+        let c=model.polgarCoordinator
+        switch action {
+        case .boardTrainingBack:
+            model.exitBoardTraining(returnToHub:true)
+        case .boardTrainingHint:
+            if case .puzzleDrill=mode {
+                _ = c.polgarDrill.requestHint()
+            }
+        case .boardTrainingRestart:
+            model.boardTrainingSelectedSquare=nil
+            switch mode {
+            case .microDrill:c.microDrills?.restartCurrentDrill()
+            case .puzzleDrill:c.perform {try c.polgarDrill.restartCurrentPuzzle()}
+            case .endgame:c.perform {try c.endgameLab.restartCurrentEndgame()}
+            default:break
+            }
+        case .boardTrainingNext:
+            model.boardTrainingSelectedSquare=nil
+            switch mode {
+            case .microDrill:_ = c.microDrills?.advanceToNextDrill()
+            case .puzzleDrill:c.perform {_ = try c.polgarDrill.nextPuzzle()}
+            case .miniature:c.perform {try c.miniatureGuess.seek(index:min(c.miniatureGuess.fullGameRecords.count,c.miniatureGuess.playedMoves.count + 1))}
+            case .endgame:model.advanceEndgame(delta:1)
+            case .opening:model.advanceOpeningNode(delta:1)
+            default:break
+            }
+        case .boardTrainingPrev:
+            if case .miniature=mode {
+                c.perform {try c.miniatureGuess.seek(index:max(0,c.miniatureGuess.playedMoves.count - 1))}
+            }
+        case .boardTrainingDiagram:
+            if case .miniature=mode {
+                c.perform {try c.miniatureGuess.jumpToDiagram()}
+            }
+        case .boardTrainingResign:
+            if case .sparring=mode {
+                c.perform {try c.sparring.resign()}
+            }
+        case .boardTrainingCheckmate:
+            if case .microDrill=mode,let micro=c.microDrills {
+                let fb=micro.submitStatus("checkmate")
+                applyMicroDrillFeedback(fb,from:micro.checkKingSquare ?? "e1",droppedAt:nil)
+            }
+        case .boardTrainingStalemate:
+            if case .microDrill=mode,let micro=c.microDrills {
+                let fb=micro.submitStatus("stalemate")
+                applyMicroDrillFeedback(fb,from:micro.checkKingSquare ?? "e1",droppedAt:nil)
+            }
+        default:
+            break
+        }
+        refresh()
+    }
+
+    private func applyBoardTraining(_ mode:NativeModel.ActiveBoardTraining) {
+        let c=model.polgarCoordinator
+        board.relationshipMode=nil
+        board.relationshipConnectors=[]
+        board.isHidden=false
+        puzzles.isHidden=true
+        trainingLibraryView.isHidden=true
+        titleView.label.isHidden=false
+        titleView.tabs.isHidden=true
+
+        switch mode {
+        case .microDrill:
+            guard let micro=c.microDrills else{return}
+            let selected:String?=model.boardTrainingSelectedSquare ?? micro.activeSquare
+            let dests=selected.map {micro.destinations(from:$0)} ?? []
+            var highlights:[Highlight]=[]
+            if let king=micro.checkKingSquare {
+                highlights.append(Highlight(sq:king,kind:"check"))
+            }
+            let p=BoardPresentation(
+                source:"micro:\(micro.currentDrill.id)",
+                position:micro.board,
+                selected:selected,
+                destinations:dests,
+                playable:true,
+                dropsAnywhere:true,
+                highlights:highlights
+            )
+            applyBoard(p)
+            board.starSquares=micro.remainingStars
+            board.lavaZones=micro.lavaZones
+            board.lavaRays=micro.lavaRays.map {(from:$0.from,to:$0.to)}
+            board.checkThreatRays=micro.checkThreatRays.map {(from:$0.from,to:$0.to)}
+            board.elasticIllegalBounceEnabled=true
+            board.blindfoldHideMotion=false
+            setTitle(micro.currentIsland.title,subtitle:micro.currentDrill.caption)
+
+        case .puzzleDrill(let title):
+            let drill=c.polgarDrill
+            let selected=model.boardTrainingSelectedSquare
+            let dests=selected.map {drill.legalDestinations(from:$0)} ?? []
+            var highlights:[Highlight]=[]
+            if let last=drill.playedHistory.last {
+                highlights.append(Highlight(sq:last.from,kind:"last"))
+                highlights.append(Highlight(sq:last.to,kind:"last"))
+            }
+            if let hintSq=drill.hintHighlightSquare {
+                highlights.append(Highlight(sq:hintSq,kind:"hint"))
+            }
+            if let checkSq=drill.inCheckSquare {
+                highlights.append(Highlight(sq:checkSq,kind:"check"))
+            }
+            var arrows:[[String]]=[]
+            if case .refuting(let ref)=drill.status,let first=ref.movesUci.first,first.count >= 4 {
+                arrows.append([String(first.prefix(2)),String(first.dropFirst(2).prefix(2))])
+            }
+            let p=BoardPresentation(
+                source:"puzzle-drill:\(drill.currentPuzzle?.id ?? 0):\(drill.currentErrorCard?.id ?? "")",
+                position:drill.board,
+                selected:selected,
+                destinations:dests,
+                playable:drill.status == .solving,
+                dropsAnywhere:drill.commitLineMode,
+                highlights:highlights,
+                arrows:arrows
+            )
+            applyBoard(p)
+            board.starSquares=[]
+            board.lavaZones=[]
+            board.lavaRays=[]
+            board.checkThreatRays=[]
+            board.elasticIllegalBounceEnabled=false
+            board.blindfoldHideMotion=drill.blindfoldMode
+            if case .refuting(let ref)=drill.status {
+                board.wrongMoveCaption=(ref.threatSquare ?? board.focus,ref.reason)
+            } else {
+                board.wrongMoveCaption=nil
+            }
+            let subtitle=drill.currentPuzzle.map {String(localized:"Puzzle #\($0.id)",bundle:.checkmate)} ?? ""
+            setTitle(title,subtitle:subtitle)
+
+        case .miniature(let groupTitle,let idx,let total):
+            let mini=c.miniatureGuess
+            let selected=model.boardTrainingSelectedSquare
+            let dests=selected.map {mini.legalDestinations(from:$0)} ?? []
+            var highlights:[Highlight]=[]
+            if let last=mini.playedMoves.last {
+                highlights.append(Highlight(sq:last.from,kind:"last"))
+                highlights.append(Highlight(sq:last.to,kind:"last"))
+            }
+            let p=BoardPresentation(
+                source:"miniature:\(mini.currentGame?.id ?? 0)",
+                position:mini.board,
+                selected:selected,
+                destinations:dests,
+                playable:{if case .awaitingGuess=mini.phase {return true};return false}(),
+                highlights:highlights
+            )
+            applyBoard(p)
+            board.starSquares=[];board.lavaZones=[];board.lavaRays=[];board.checkThreatRays=[];board.elasticIllegalBounceEnabled=false;board.blindfoldHideMotion=false;board.wrongMoveCaption=nil
+            setTitle(groupTitle,subtitle:String(localized:"Game \(idx + 1) of \(total)",bundle:.checkmate))
+
+        case .endgame(let title,let idx,let total):
+            let end=c.endgameLab
+            let selected=model.boardTrainingSelectedSquare
+            let dests=selected.map {end.legalDestinations(from:$0)} ?? []
+            var highlights:[Highlight]=[]
+            if let last=end.movesPlayed.last {
+                highlights.append(Highlight(sq:last.from,kind:"last"))
+                highlights.append(Highlight(sq:last.to,kind:"last"))
+            }
+            let p=BoardPresentation(
+                source:"endgame:\(end.currentPuzzle?.id ?? 0)",
+                position:end.board,
+                selected:selected,
+                destinations:dests,
+                playable:end.status == .playing,
+                highlights:highlights
+            )
+            applyBoard(p)
+            board.starSquares=[];board.lavaZones=[];board.lavaRays=[];board.checkThreatRays=[];board.elasticIllegalBounceEnabled=false;board.blindfoldHideMotion=false
+            if let warn=end.shiftWarning,let anchor=end.movesPlayed.last?.to {
+                board.wrongMoveCaption=(anchor,warn)
+            } else {
+                board.wrongMoveCaption=nil
+            }
+            setTitle(title,subtitle:String(localized:"\(idx + 1) of \(total)",bundle:.checkmate))
+
+        case .opening(let idx,let total):
+            let op=c.openingSRS
+            let selected=model.boardTrainingSelectedSquare
+            let dests=selected.map {op.legalDestinations(from:$0)} ?? []
+            let p=BoardPresentation(
+                source:"opening:\(op.activeNode?.id ?? "")",
+                position:op.board,
+                selected:selected,
+                destinations:dests,
+                playable:!op.solved
+            )
+            applyBoard(p)
+            board.starSquares=[];board.lavaZones=[];board.lavaRays=[];board.checkThreatRays=[];board.elasticIllegalBounceEnabled=false;board.blindfoldHideMotion=false;board.wrongMoveCaption=nil
+            setTitle(op.activeNode?.repertoireName ?? String(localized:"Opening Repertoire",bundle:.checkmate),subtitle:String(localized:"\(idx + 1) of \(total)",bundle:.checkmate))
+
+        case .sparring(let title):
+            let spar=c.sparring
+            let selected=model.boardTrainingSelectedSquare
+            let dests=selected.map {spar.legalDestinations(from:$0)} ?? []
+            var highlights:[Highlight]=[]
+            if let last=spar.history.last {
+                highlights.append(Highlight(sq:last.from,kind:"last"))
+                highlights.append(Highlight(sq:last.to,kind:"last"))
+            }
+            let p=BoardPresentation(
+                source:"sparring:\(spar.opponentElo):\(spar.thematicMatch?.currentGameIndex ?? 0)",
+                position:spar.board,
+                selected:selected,
+                destinations:dests,
+                playable:spar.finishedResult == nil,
+                highlights:highlights
+            )
+            applyBoard(p)
+            board.starSquares=[];board.lavaZones=[];board.lavaRays=[];board.checkThreatRays=[];board.elasticIllegalBounceEnabled=false;board.blindfoldHideMotion=false;board.wrongMoveCaption=nil
+            setTitle(title,subtitle:spar.timeControl.title)
+        }
+        board.needsDisplay=true
     }
     private func applyBoard(_ p:BoardPresentation){board.displaySource=p.source;board.position=p.position;board.selected=p.selected;board.destinations=p.destinations;board.destinationsPlayable=p.playable;board.dropsAnywhere=p.dropsAnywhere;board.attacked=p.attacked;board.highlights=p.highlights;board.arrows=p.arrows;board.guards=p.guards;board.counts=p.counts;board.explicitMotion=p.motion}
     /// A review: the last move (and an imagined line's arrow), check, then the review's and the voice coach's marks.

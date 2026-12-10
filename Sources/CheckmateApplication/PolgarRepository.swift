@@ -3,18 +3,36 @@ import CheckmateDomain
 import CheckmateSupport
 import Foundation
 
-/// Read-only indexed repository over the bundled `polgar_5334.sqlite` dataset (5,334 verified puzzles and games).
+/// Read-only indexed repository over an installed puzzle pack or optional local development SQLite dataset.
 public final class PolgarRepository {
-    /// True only when the optional `polgar_5334.sqlite` dataset is present in the resource bundle.
+    /// True only when an optional local development `polgar_5334.sqlite` dataset is present in the resource bundle.
     public static var bundledFileExists:Bool {
         FileManager.default.fileExists(atPath:NativeResources.url("polgar_5334.sqlite").path)
+    }
+
+    /// Resolves the active puzzle database URL: checks `PuzzlePackStore` first, then falls back to an optional bundled dev file.
+    public static func resolveDefaultURL(packsDirectory:URL?=nil)->URL? {
+        if let installed=PuzzlePackStore(directory:packsDirectory).activeDatabaseURL(),
+           FileManager.default.fileExists(atPath:installed.path) {
+            return installed
+        }
+        let bundled=NativeResources.url("polgar_5334.sqlite")
+        if FileManager.default.fileExists(atPath:bundled.path) {
+            return bundled
+        }
+        return nil
+    }
+
+    /// True when either an installed puzzle pack or an optional local bundled dataset is available.
+    public static func defaultDatabaseExists(packsDirectory:URL?=nil)->Bool {
+        resolveDefaultURL(packsDirectory:packsDirectory) != nil
     }
 
     private let database:SQLiteDatabase
     private let lock=NSLock()
 
-    public init(url:URL?=nil)throws {
-        let resolved=url ?? NativeResources.url("polgar_5334.sqlite")
+    public init(url:URL?=nil,packsDirectory:URL?=nil)throws {
+        let resolved=url ?? Self.resolveDefaultURL(packsDirectory:packsDirectory) ?? NativeResources.url("polgar_5334.sqlite")
         guard FileManager.default.fileExists(atPath:resolved.path) else {
             throw CheckmateError.unavailable(String(localized:"The Polgár 5334 training database could not be found.",bundle:.checkmate))
         }

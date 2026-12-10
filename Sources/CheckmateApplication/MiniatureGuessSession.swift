@@ -27,7 +27,7 @@ import Foundation
         public let count:Int
     }
 
-    private let repository:PolgarRepository?
+    private var repository:PolgarRepository?
     @Published public private(set) var groups:[TargetGroup]=[]
     @Published public private(set) var currentGame:PolgarPuzzle?
     @Published public private(set) var phase:Phase = .idle
@@ -45,7 +45,16 @@ import Foundation
 
     public init(repository:PolgarRepository?) {
         self.repository=repository
-        guard let repository else {return}
+        reloadGroups()
+    }
+
+    public func setRepository(_ newRepository:PolgarRepository?) {
+        repository=newRepository
+        reloadGroups()
+    }
+
+    private func reloadGroups() {
+        guard let repository else {groups=[];return}
         do {
             let subs=try repository.subsections(for:.miniatureGames)
             self.groups=subs.enumerated().map {idx,s in
@@ -56,6 +65,18 @@ import Foundation
             NativeLog.course.error("Miniature game groups failed to load: \(String(describing:error))")
             self.lastError=userFacingMessage(error,fallback:String(localized:"The miniature games could not be loaded.",bundle:.checkmate))
         }
+    }
+
+    public var currentTurn:String {rules?.turn ?? currentGame?.sideToMove ?? "w"}
+
+    public func legalDestinations(from square:String)->[String] {
+        guard case .awaitingGuess=phase,let rules else {return []}
+        return Array(Set(rules.moves(square).map(\.to))).sorted()
+    }
+
+    public func requiresPromotion(from:String,to:String)->Bool {
+        guard case .awaitingGuess=phase,let rules else {return false}
+        return rules.moves(from).contains {$0.to == to && $0.promotion != nil}
     }
 
     public func clearError() {lastError=nil}

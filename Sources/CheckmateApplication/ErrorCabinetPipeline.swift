@@ -10,11 +10,15 @@ import Foundation
 /// and pairing their geometric motif tags with targeted Polgar 5334 remediation drills.
 @MainActor public final class ErrorCabinetPipeline {
     private let store:LearnerStore
-    private let repository:PolgarRepository?
+    private var repository:PolgarRepository?
 
     public init(store:LearnerStore,repository:PolgarRepository?=nil) {
         self.store=store
         self.repository=repository
+    }
+
+    public func setRepository(_ newRepository:PolgarRepository?) {
+        repository=newRepository
     }
 
     /// Slices all severe blunders (`wdlLoss >= 0.18`) from `turningPoints` into personal Error Cards

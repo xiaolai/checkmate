@@ -12,6 +12,8 @@ public struct AppSettings:Codable,Equatable {
     public var voiceInputLanguage="auto"
     public var boardTheme="studio",narration=true,volume=1.0,autoAdvance=true,pieceDuration=180,moveSounds=true,effectsVolume=0.5,coachingMode="guided",skill=0,companionRole="coach"
     public var pauseForPractice=true
+    /// Enables kid learner profiles and the picture-guided Discovery Islands without requiring environment flags.
+    public var kidModeEnabled=false
     /// Opening a review analyzes the whole game, apart from positions already stored (R-4).
     public var reviewAutoAnalyze=true
     /// An arrow for the engine's first choice on the review board (R-17): off until the learner turns it on.
@@ -63,7 +65,7 @@ public struct AppSettings:Codable,Equatable {
         voiceAutoConnect=flag("voiceAutoConnect",d.voiceAutoConnect);voiceConsent=raw["voiceConsent"]==nil ? voiceAutoConnect:flag("voiceConsent",d.voiceConsent);companionAutoStart=flag("companionAutoStart",d.companionAutoStart);voiceMicrophone=flag("voiceMicrophone",d.voiceMicrophone);voiceAssistMoves=flag("voiceAssistMoves",d.voiceAssistMoves)
         voiceInputDevice=String((raw["voiceInputDevice"] as? String ?? d.voiceInputDevice).prefix(256));voiceVolume=level("voiceVolume",d.voiceVolume);voiceInputLanguage=choice("voiceInputLanguage",["auto","response"],d.voiceInputLanguage)
         reviewAutoAnalyze=flag("reviewAutoAnalyze",d.reviewAutoAnalyze);reviewBestMoveArrow=flag("reviewBestMoveArrow",d.reviewBestMoveArrow);checkForUpdates=flag("checkForUpdates",d.checkForUpdates)
-        pauseForPractice=flag("pauseForPractice",d.pauseForPractice);narration=flag("narration",d.narration);volume=level("volume",d.volume);autoAdvance=flag("autoAdvance",d.autoAdvance);moveSounds=flag("moveSounds",d.moveSounds);effectsVolume=level("effectsVolume",d.effectsVolume)
+        pauseForPractice=flag("pauseForPractice",d.pauseForPractice);kidModeEnabled=flag("kidModeEnabled",d.kidModeEnabled);narration=flag("narration",d.narration);volume=level("volume",d.volume);autoAdvance=flag("autoAdvance",d.autoAdvance);moveSounds=flag("moveSounds",d.moveSounds);effectsVolume=level("effectsVolume",d.effectsVolume)
         pieceDuration=(Self.pieceDurations+Self.legacyPieceDurations).contains(integer("pieceDuration",-1)) ? integer("pieceDuration",d.pieceDuration):d.pieceDuration
         skill=max(0,min(20,integer("skill",d.skill)))
         opponentPreset=choice("opponentPreset",["first_steps","gentle","club","custom"],d.opponentPreset);let seed=raw["opponentRandomSeed"] as? String ?? d.opponentRandomSeed;opponentRandomSeed=UInt64(seed,radix:16) != nil ? seed:d.opponentRandomSeed
