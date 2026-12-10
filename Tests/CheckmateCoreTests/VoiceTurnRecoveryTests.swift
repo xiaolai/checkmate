@@ -73,7 +73,7 @@ import CheckmateCore
         // The timed-out response was being generated, so it is cancelled; the provider never acknowledges it.
         XCTAssertTrue(events().contains{$0["type"] as? String=="response.cancel"})
         try await until("the unacknowledged cancellation to end the session"){!v.connected}
-        XCTAssertEqual(v.status,VoiceFailure.timedOut.cause);XCTAssertEqual(v.failure,.timedOut)
+        XCTAssertEqual(v.status,VoiceFailure.connectFailed.cause);XCTAssertEqual(v.failure,.connectFailed)
     }
     func testSlowAnswerAcknowledgedKeepsTheSession()async throws {
         let (_,v,_)=try connected();defer{v.disconnect()};v.timeoutScale=0.001

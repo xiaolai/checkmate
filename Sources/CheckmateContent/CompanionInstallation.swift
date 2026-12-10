@@ -1,9 +1,70 @@
 import CheckmateAssets
 import CheckmateDomain
 import CheckmateSupport
-import CodexAuth
 import Foundation
 import Darwin
+
+/// Resolves the local `codex` CLI binary across `PATH` and common macOS per-user install directories.
+public enum CodexExecutable {
+    /// Ordered candidate directories searched after `PATH` (personal installs, Homebrew, Volta/Bun/pnpm, nvm newest-first).
+    public static func candidates(home: String) -> [String] {
+        var dirs: [String] = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            home + "/.local/bin",
+            home + "/.npm-global/bin",
+            home + "/.volta/bin",
+            home + "/.bun/bin",
+            home + "/Library/pnpm",
+            home + "/.local/share/pnpm",
+        ]
+        let nvmRoot = URL(fileURLWithPath: home).appendingPathComponent(".nvm/versions/node", isDirectory: true)
+        if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmRoot.path) {
+            let sorted = versions.sorted { lhs, rhs in
+                compareSemver(lhs, rhs) == .orderedDescending
+            }
+            for version in sorted {
+                dirs.append(nvmRoot.appendingPathComponent(version).appendingPathComponent("bin").path)
+            }
+        }
+        return dirs
+    }
+
+    public static func resolve(explicit: String? = nil, path: String, candidates: [String]) -> String? {
+        if let explicit, !explicit.isEmpty, isExecutableRegularFile(explicit) {
+            return explicit
+        }
+        let pathDirs = path.split(separator: ":").map(String.init).filter { !$0.isEmpty }
+        for dir in pathDirs + candidates {
+            let full = URL(fileURLWithPath: dir).appendingPathComponent("codex").path
+            if isExecutableRegularFile(full) {
+                return full
+            }
+        }
+        return nil
+    }
+
+    private static func isExecutableRegularFile(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) else { return false }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { return false }
+        return true
+    }
+
+    private static func compareSemver(_ a: String, _ b: String) -> ComparisonResult {
+        func parts(_ s: String) -> [Int] {
+            let trimmed = s.hasPrefix("v") || s.hasPrefix("V") ? String(s.dropFirst()) : s
+            return trimmed.split(separator: ".").map { Int($0.prefix(while: { $0.isNumber })) ?? 0 }
+        }
+        let pa = parts(a), pb = parts(b)
+        for i in 0..<max(pa.count, pb.count) {
+            let va = i < pa.count ? pa[i] : 0
+            let vb = i < pb.count ? pb[i] : 0
+            if va != vb { return va < vb ? .orderedAscending : .orderedDescending }
+        }
+        return a.compare(b)
+    }
+}
 
 /// Registration is an explicit Settings action, never part of application startup.
 public enum CompanionInstallation {
@@ -142,7 +203,7 @@ public enum CompanionInstallation {
     public enum Registration: Equatable { case absent, registered(command: String), unreadable }
     /// Codex's configuration is a small file; anything bigger is not read.
     public static let configurationLimit = 1_048_576
-    /// Codex's home, as Codex and sayso's CodexAuth find it: `CODEX_HOME` when set, followed through links, else ~/.codex.
+    /// Codex's home, as Codex finds it: `CODEX_HOME` when set, followed through links, else ~/.codex.
     static func codexHome(environment: [String: String], home: URL) -> URL {
         guard let codexHome = environment["CODEX_HOME"], !codexHome.isEmpty else { return home.appendingPathComponent(".codex", isDirectory: true) }
         return URL(fileURLWithPath: codexHome, isDirectory: true).resolvingSymlinksInPath()
@@ -260,7 +321,7 @@ public enum CompanionInstallation {
         }
         return nil
     }
-    /// The Codex executable, found as sayso finds it: an app opened from Finder gets a minimal PATH, so after PATH the
+    /// The Codex executable: an app opened from Finder gets a minimal PATH, so after PATH the
     /// usual install locations are searched too (Homebrew, /usr/local, ~/.local/bin, npm global, Volta, Bun, pnpm and
     /// every nvm Node, newest first). Only an absolute, executable regular file is returned.
     public static func installedCodex(home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {

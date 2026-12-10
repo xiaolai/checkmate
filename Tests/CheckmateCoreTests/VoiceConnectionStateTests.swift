@@ -21,7 +21,7 @@ import CheckmateCore
         XCTAssertFalse(VoiceConnectionState.ready.inProgress);XCTAssertNil(VoiceConnectionState.ready.problem)
         XCTAssertEqual(VoiceConnectionState.failed("Voice connection ended.").problem,"Voice connection ended.")
         XCTAssertEqual(VoiceConnectionState.unavailable(.companionConnected).problem,VoiceUnavailability.companionConnected.message)
-        let reasons:[VoiceUnavailability]=[.codexMissing,.consentNeeded,.companionConnected,.practiceOnly,.trainingGameOnly,.networkGame,.reviewNotReadable,.lessonRecording,.previewPlaying,.narrationPlaying]
+        let reasons:[VoiceUnavailability]=[.apiKeyMissing,.consentNeeded,.companionConnected,.practiceOnly,.trainingGameOnly,.networkGame,.reviewNotReadable,.lessonRecording,.previewPlaying,.narrationPlaying]
         for reason in reasons {XCTAssertFalse(reason.message.contains("MCP"),"\(reason) is said in plain words: \(reason.message)");XCTAssertFalse(reason.message.isEmpty)}
         XCTAssertEqual(VoiceUnavailability.companionConnected.message,"Voice is unavailable while Codex is connected to Checkmate.")
         XCTAssertEqual(VoiceCoach.networkGameStatus,VoiceUnavailability.networkGame.message)

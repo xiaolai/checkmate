@@ -7,8 +7,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import RealtimeConnection
-import PCM16
 
 final class VoiceTests:XCTestCase {
     func testGenerationDoesNotEndPlayback(){var gate=VoiceTurnGate();gate.begin();XCTAssertFalse(gate.ready);gate.generated(hasAudio:true);XCTAssertFalse(gate.ready);gate.playbackEnded();XCTAssertTrue(gate.ready);gate.begin();gate.playbackEnded();XCTAssertFalse(gate.ready);gate.generated(hasAudio:true);XCTAssertTrue(gate.ready)}
@@ -39,8 +37,10 @@ extension VoiceTests {
             let config=try XCTUnwrap(event["session"] as? [String:Any])
             XCTAssertEqual((config["reasoning"] as? [String:String])?["effort"],effort)
         }
-        XCTAssertEqual(VoiceSessionConfiguration.model,"gpt-realtime-2.1")
-        XCTAssertEqual(RealtimeSession.url(model:VoiceSessionConfiguration.model).absoluteString,"wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1")
+        XCTAssertEqual(VoiceSessionConfiguration.model,VoiceAPIClient.geminiCoachModel)
+        XCTAssertEqual(AppSettings(raw:[:]).voiceProviderMode,"auto")
+        XCTAssertEqual(AppSettings(raw:["voiceProviderMode":"gemini"]).voiceProviderMode,"gemini")
+        XCTAssertEqual(AppSettings(raw:["voiceProviderMode":"invalid"]).voiceProviderMode,"auto")
         let fallback=VoiceSessionConfiguration.reasoningEvent(effort:"invalid")["session"] as? [String:Any]
         XCTAssertEqual((fallback?["reasoning"] as? [String:String])?["effort"],"minimal")
     }

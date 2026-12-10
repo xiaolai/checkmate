@@ -14,10 +14,10 @@ public enum VoiceUnavailability:Equatable,Sendable {
     case networkGame
     /// A finished game's review is no longer the one shown, or something else holds the session.
     case reviewNotReadable
-    /// The learner has not yet agreed to what voice sends to OpenAI (V-1); a Connect press asks first.
+    /// The learner has not yet agreed to what voice sends to their chosen AI provider (V-1); a Connect press asks first.
     case consentNeeded
-    /// Neither the Codex app nor its ChatGPT sign-in is on this Mac (V-5): voice could only fail, so it is explained.
-    case codexMissing
+    /// Neither a Gemini nor an OpenAI API key is configured for the chosen mode (V-5): voice could only fail, so it is explained.
+    case apiKeyMissing
     case lessonRecording,previewPlaying,narrationPlaying
     public var message:String {
         switch self {
@@ -26,8 +26,8 @@ public enum VoiceUnavailability:Equatable,Sendable {
         case .trainingGameOnly:return String(localized:"The voice coach connects only to a training game being played.",bundle:.checkmate)
         case .networkGame:return String(localized:"Voice coaching is off during your network game.",bundle:.checkmate)
         case .reviewNotReadable:return String(localized:"This review can no longer be read aloud.",bundle:.checkmate)
-        case .consentNeeded:return String(localized:"Connect the voice coach and agree to what it sends to OpenAI first.",bundle:.checkmate)
-        case .codexMissing:return String(localized:"The voice coach needs the Codex app, signed in with your ChatGPT account. Settings › Voice Coach shows what you need.",bundle:.checkmate)
+        case .consentNeeded:return String(localized:"Connect the voice coach and agree to what it sends to your AI voice provider first.",bundle:.checkmate)
+        case .apiKeyMissing:return String(localized:"Add a Gemini or OpenAI API key in Settings › Voice Coach to use the voice coach.",bundle:.checkmate)
         case .lessonRecording:return String(localized:"Finish or cancel lesson recording before connecting the voice coach.",bundle:.checkmate)
         case .previewPlaying:return String(localized:"Wait for the voice preview to finish before connecting the voice coach.",bundle:.checkmate)
         case .narrationPlaying:return String(localized:"Stop lesson or preview playback before connecting the voice coach.",bundle:.checkmate)

@@ -9,7 +9,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS(String(minimumMacOS))],
     products: [.library(name: "CheckmateDomain", targets: ["CheckmateDomain"]), .library(name: "CheckmateApplication", targets: ["CheckmateApplication"]), .executable(name: "CheckmateMCP", targets: ["CheckmateMCP"]), .executable(name: "CheckmateNative", targets: ["CheckmateNative"]), .executable(name: "CheckmateAcceptance", targets: ["CheckmateAcceptance"])],
-    dependencies: [.package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"), .package(url: "https://github.com/xiaolai/sayso.git", from: "0.5.0")],
+    dependencies: [.package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1")],
     targets: [
         .target(name: "CheckmateMCPKit", dependencies: ["CheckmateCore", .product(name: "MCP", package: "swift-sdk")]),
         .executableTarget(name: "CheckmateMCP", dependencies: ["CheckmateMCPKit"]),
@@ -19,18 +19,18 @@ let package = Package(
         .target(name: "CheckmateSupport", dependencies: ["CheckmateDomain", "CheckmateAssets"]),
         .target(name: "CheckmateRules", dependencies: ["CheckmateDomain", "CheckmateAssets", "CheckmateSupport"]),
         .target(name: "CheckmateEngine", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateSupport", "CheckmateAssets"]),
-        .target(name: "CheckmateContent", dependencies: ["CheckmateDomain", "CheckmateSupport", "CheckmateAssets", .product(name: "CodexAuth", package: "sayso"), .product(name: "RealtimeConnection", package: "sayso"), .product(name: "SaidGuard", package: "sayso"), .product(name: "PCM16", package: "sayso")]),
+        .target(name: "CheckmateContent", dependencies: ["CheckmateDomain", "CheckmateSupport", "CheckmateAssets"]),
         .target(name: "CheckmateApplication", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateContent", "CheckmateSupport", "CheckmateAssets"]),
-        .target(name: "CheckmateMacPlatform", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateSupport", "CheckmateAssets", .product(name: "RealtimeConnection", package: "sayso"), .product(name: "SaidGuard", package: "sayso"), .product(name: "PCM16", package: "sayso")]),
+        .target(name: "CheckmateMacPlatform", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateSupport", "CheckmateAssets"]),
         .target(name: "CheckmateCore", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateMacPlatform", "CheckmateSupport", "CheckmateAssets"], path: "Sources/CheckmateComposition"),
-        .executableTarget(name: "CheckmateNative", dependencies: ["CheckmateCore", .product(name: "RealtimeConnection", package: "sayso")]),
-        .executableTarget(name: "CheckmateAcceptance", dependencies: ["CheckmateCore", .product(name: "SaidGuard", package: "sayso")], path: "Tools/Acceptance"),
+        .executableTarget(name: "CheckmateNative", dependencies: ["CheckmateCore"]),
+        .executableTarget(name: "CheckmateAcceptance", dependencies: ["CheckmateCore"], path: "Tools/Acceptance"),
         // Mini-game calibration (WI-016): plays Domain's search and reference players only, on the test host.
         .executableTarget(name: "CheckmateMiniGameCalibration", dependencies: ["CheckmateDomain"], path: "Tools/MiniGameCalibration"),
         // Standard-rule calibration (WI-020): plays the opponent levels with the bundled Stockfish, on the test host.
         .executableTarget(name: "CheckmatePositionGameCalibration", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateEngine", "CheckmateApplication"], path: "Tools/PositionGameCalibration"),
-        .testTarget(name: "CheckmateCoreTests", dependencies: ["CheckmateTestSupport", "CheckmateCore", "CheckmateDomain", "CheckmateSupport", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateMacPlatform", .product(name: "CodexAuth", package: "sayso"), .product(name: "RealtimeConnection", package: "sayso"), .product(name: "SaidGuard", package: "sayso"), .product(name: "PCM16", package: "sayso")]),
-        .testTarget(name: "CheckmateNativeTests", dependencies: ["CheckmateTestSupport", "CheckmateCore", "CheckmateNative", "CheckmateDomain", "CheckmateSupport", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateMacPlatform", .product(name: "SaidGuard", package: "sayso")]),
+        .testTarget(name: "CheckmateCoreTests", dependencies: ["CheckmateTestSupport", "CheckmateCore", "CheckmateDomain", "CheckmateSupport", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateMacPlatform"]),
+        .testTarget(name: "CheckmateNativeTests", dependencies: ["CheckmateTestSupport", "CheckmateCore", "CheckmateNative", "CheckmateDomain", "CheckmateSupport", "CheckmateRules", "CheckmateEngine", "CheckmateContent", "CheckmateApplication", "CheckmateMacPlatform"]),
         .target(name: "CheckmateTestSupport", dependencies: ["CheckmateDomain", "CheckmateRules", "CheckmateEngine", "CheckmateSupport", "CheckmateContent"], path: "Tests/CheckmateTestSupport"),
         .testTarget(name: "CheckmateDomainTests", dependencies: ["CheckmateDomain"])
     ],

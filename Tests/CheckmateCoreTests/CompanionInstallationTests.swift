@@ -8,7 +8,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import CodexAuth
 
 
 final class CompanionInstallationTests: XCTestCase {

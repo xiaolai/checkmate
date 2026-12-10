@@ -70,14 +70,14 @@ import CheckmateCore
         XCTAssertFalse(model.voicePreview.playing);XCTAssertEqual(model.voicePreview.status,refusal)
     }
 
-    /// Structural: in the voice coach and the preview, every call that authorizes with OpenAI or opens its socket sits
+    /// Structural: in the voice coach and the preview, every call that authorizes or contacts Gemini/OpenAI sits
     /// in a function that checks consent before it. Elsewhere only the model probe (reached through the coach) and
     /// lesson recording (its own choice, disclosed in About) may open one.
     func testEveryOpenAIDoorChecksConsentFirst()throws {
         let root=Repository.root
-        let contact=try NSRegularExpression(pattern:#"gateway\.[a-zA-Z]+\(|\.authorize\(|VoiceSocket\.open\(|VoiceGateway\(\)\.|(?<!func )resolveModel\(|supportsCoach\("#),guardCall=try NSRegularExpression(pattern:#"guard [^;\n]*onsent"#)
+        let contact=try NSRegularExpression(pattern:#"gateway\.[a-zA-Z]+\(|\.authorize\(|VoiceAPIClient\.shared\.|VoiceGateway\(\)\.|(?<!func )resolveModel\(|supportsCoach\("#),guardCall=try NSRegularExpression(pattern:#"guard [^;\n]*onsent"#)
         let gated=["Sources/CheckmateMacPlatform/VoiceCoach.swift","Sources/CheckmateMacPlatform/VoicePreview.swift"]
-        let allowed=["Sources/CheckmateContent/VoiceModelSelection.swift","Sources/CheckmateContent/LessonRecording.swift"]
+        let allowed=["Sources/CheckmateContent/VoiceModelSelection.swift","Sources/CheckmateContent/VoiceGateway.swift","Sources/CheckmateContent/LessonRecording.swift","Sources/CheckmateMacPlatform/VoiceProviderSecrets.swift","Sources/CheckmateNative/VoiceViews.swift"]
         let files=try XCTUnwrap(FileManager.default.enumerator(at:root.appendingPathComponent("Sources"),includingPropertiesForKeys:nil)).compactMap{$0 as? URL}.filter{$0.pathExtension=="swift"}
         var checked=0
         for file in files {
@@ -99,10 +99,10 @@ import CheckmateCore
         XCTAssertGreaterThanOrEqual(checked,8,"the scan found the coach's and the preview's calls")
     }
 
-    /// The sheet says what is sent, to whom, on whose plan, and when the microphone listens.
+    /// The sheet says what is sent, to whom, using whose API key, and when the microphone listens.
     func testTheSheetNamesWhatIsSentAndWhere() {
         let text=VoiceConsent.explanation
-        for phrase in ["OpenAI","ChatGPT","Codex","microphone"] {XCTAssertTrue(text.contains(phrase),"the sheet mentions \(phrase): \(text)")}
+        for phrase in ["Gemini","OpenAI","API key","microphone"] {XCTAssertTrue(text.contains(phrase),"the sheet mentions \(phrase): \(text)")}
         XCTAssertTrue(text.contains(VoiceConsent.sentToOpenAI),"the same words as About")
     }
 }

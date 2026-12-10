@@ -17,22 +17,22 @@ import CheckmateCore
     private func model()throws->NativeModel {let model=try NativeModel();model.askVoiceConsent={_,reply in reply(.connect(autoConnect:false))};return model}
     private func waitFor(_ what:String,_ condition:()->Bool)async throws {try await poll(what,tries:300,every:.milliseconds(10),condition)}
 
-    /// Every action a failure offers goes to one place: System Settings, the Codex page, a Settings pane, or a retry.
+    /// Every action a failure offers goes to one place: System Settings, a Settings pane, or a retry.
     func testEveryActionOpensItsPlace()throws {
         let model=try model();defer{model.shutdown()};let help=model.voiceHelp
         var opened:[URL]=[],panes:[SettingsCategory]=[],retries=0
         help.openURL={opened.append($0)};help.showSettings={panes.append($0)}
         for action in VoiceAction.allCases {help.perform(action){retries+=1}}
-        XCTAssertEqual(opened,[VoiceHelp.microphoneSettings,VoiceHelp.getCodex]);XCTAssertEqual(panes,[.voice,.connections,.voice,.connections])
+        XCTAssertEqual(opened,[VoiceHelp.microphoneSettings]);XCTAssertEqual(panes,[.voice,.connections])
         XCTAssertEqual(retries,1,"only Try Again tries again")
-        XCTAssertEqual(VoiceHelp.microphoneSettings.scheme,"x-apple.systempreferences");XCTAssertEqual(VoiceHelp.getCodex.scheme,"https")
+        XCTAssertEqual(VoiceHelp.microphoneSettings.scheme,"x-apple.systempreferences")
     }
     /// Automation records a link in the data directory instead of opening a browser or System Settings.
     func testLinksAreRecordedDuringAutomation()throws {
         let model=try model();defer{model.shutdown()}
-        model.voiceHelp.perform(.getCodex){};model.voiceHelp.perform(.openMicrophoneSettings){}
+        model.voiceHelp.perform(.openMicrophoneSettings){}
         let log=try String(contentsOf:model.store.directory.appendingPathComponent("opened-urls.txt"),encoding:.utf8)
-        XCTAssertEqual(log,VoiceHelp.getCodex.absoluteString+"\n"+VoiceHelp.microphoneSettings.absoluteString+"\n")
+        XCTAssertEqual(log,VoiceHelp.microphoneSettings.absoluteString+"\n")
     }
     /// V-3: a typed question asks for consent, connects without a greeting, and is asked once the coach is ready.
     func testATypedQuestionConnectsThenAsks()async throws {
@@ -81,8 +81,8 @@ import CheckmateCore
     /// V-21: a voice failure and the coach's answer reach VoiceOver.
     func testFailuresAndAnswersAreAnnounced()async throws {
         let model=try model();defer{model.shutdown()};var heard:[String]=[];model.voiceHelp.announce={heard.append($0)}
-        model.voice.automationAuthorizationFailure=VoiceFailure.signInExpired;model.connectPracticeVoice()
-        try await waitFor("the failure is announced"){heard.contains(VoiceFailure.signInExpired.cause)}
+        model.voice.automationAuthorizationFailure=VoiceFailure.apiKeyRejected;model.connectPracticeVoice()
+        try await waitFor("the failure is announced"){heard.contains(VoiceFailure.apiKeyRejected.cause)}
         model.voice.automationAuthorizationFailure=nil;model.voice.voiceDouble=true;model.connectPracticeVoice()
         try await waitFor("ready"){model.voice.connected}
         model.voice.receive(["type":"response.output_audio_transcript.done","item_id":"coach-1","transcript":"Your knight controls more squares in the centre."])
@@ -121,15 +121,17 @@ import CheckmateCore
         XCTAssertEqual(VoiceSettingsContent.thinking(effort:"minimal"),.quick);XCTAssertEqual(VoiceSettingsContent.thinking(effort:"high"),.thorough)
         XCTAssertNil(VoiceSettingsContent.thinking(effort:"medium"),"medium is offered only under Advanced")
     }
-    /// V-5: without Codex or its sign-in, Settings explains what is needed and the drawer offers Get Codex, not Connect.
+    /// V-5: without an API key, Settings explains what is needed and the drawer offers Open Voice Settings, not Connect.
     func testWithoutCodexTheCoachIsExplained()throws {
         let model=try model();defer{model.shutdown()}
-        XCTAssertEqual(VoiceSettingsContent.needs(nil),[],"nothing is claimed before the check");XCTAssertEqual(VoiceSettingsContent.needs(VoiceCapability(codexInstalled:true,signInFileFound:true)),[])
-        let needs=VoiceSettingsContent.needs(VoiceCapability(codexInstalled:false,signInFileFound:false))
-        XCTAssertEqual(needs.count,2);XCTAssertTrue(needs[0].contains("Codex"));XCTAssertTrue(needs[1].contains("ChatGPT"))
-        XCTAssertEqual(VoiceSettingsContent.needs(VoiceCapability(codexInstalled:true,signInFileFound:false)).count,1)
-        model.voice.refreshCapability{VoiceCapability(codexInstalled:false,signInFileFound:false)}
-        XCTAssertEqual(VoiceCoachCard.offer(model.voice),.getCodex);model.voice.refreshCapability{VoiceCapability(codexInstalled:true,signInFileFound:true)}
+        XCTAssertEqual(VoiceSettingsContent.needs(nil),[],"nothing is claimed before the check")
+        XCTAssertEqual(VoiceSettingsContent.needs(VoiceCapability(geminiConfigured:true,openaiConfigured:false,providerMode:.auto)),[])
+        let needs=VoiceSettingsContent.needs(VoiceCapability(geminiConfigured:false,openaiConfigured:false,providerMode:.auto))
+        XCTAssertEqual(needs.count,1);XCTAssertTrue(needs[0].contains("API key"))
+        XCTAssertEqual(VoiceSettingsContent.needs(VoiceCapability(geminiConfigured:true,openaiConfigured:false,providerMode:.openai)).count,1)
+        model.voice.refreshCapability{VoiceCapability(geminiConfigured:false,openaiConfigured:false,providerMode:.auto)}
+        XCTAssertEqual(VoiceCoachCard.offer(model.voice),.configureKeys)
+        model.voice.refreshCapability{VoiceCapability(geminiConfigured:true,openaiConfigured:false,providerMode:.auto)}
         XCTAssertEqual(VoiceCoachCard.offer(model.voice),.connect)
     }
     /// V-14: after Set Up Codex, the next step depends on whether Codex connections are already allowed; V-25: the

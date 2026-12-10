@@ -7,7 +7,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import PCM16
 
 final class CompletionTests:XCTestCase {
     func testNonFiniteAndOddPCM(){XCTAssertEqual(PCM.decode(PCM.encode([.nan,.infinity,-.infinity])),[0,0,0]);XCTAssertEqual(PCM.decode(Data()),[]);XCTAssertEqual(PCM.decode(Data([0])),[])}

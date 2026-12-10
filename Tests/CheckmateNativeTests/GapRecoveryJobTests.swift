@@ -10,7 +10,6 @@ import CheckmateCore
 @testable import CheckmateMacPlatform
 
 @testable import CheckmateNative
-import SaidGuard
 
 @MainActor final class GapRecoveryJobTests:XCTestCase {
  private var dir:URL!

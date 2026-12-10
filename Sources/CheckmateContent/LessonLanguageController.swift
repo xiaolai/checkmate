@@ -60,16 +60,9 @@ public struct LessonGroup:Equatable,Sendable {public let title:String,lessons:[I
  private let accountAuthMetadata:(@Sendable ()->String)?
  private var accountAuthStamp:String?,accountMonitor:Timer?,accountSnapshotGeneration=UUID()
  private var accountSnapshotStale=false
- private nonisolated static func liveAuthMetadata()->String {
-  guard let attributes=try? FileManager.default.attributesOfItem(atPath:VoiceGateway.credentialURL.path) else{return "unavailable"}
-  let modified=(attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-  let size=(attributes[.size] as? NSNumber)?.uint64Value ?? 0
-  let inode=(attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
-  return "\(modified)|\(size)|\(inode)"
- }
  private var selectionTask:Task<Void,Never>?,selectionGeneration=UUID()
- public init(library:CourseLibrary,directory:URL,usage:UsageLedger,translator:any LessonTranslationProvider=CodexSubscriptionClient(),recorder:any LessonRecordingProvider=RealtimeLessonRecorder(),accountAuthMetadata:(@Sendable ()->String)?=nil)throws {self.library=library;do{store=try LessonPackStore(directory:directory)}catch{store=LessonPackStore.unavailable(directory:directory,reason:String(localized:"Offline lesson storage is unavailable. English lessons remain available.",bundle:.checkmate))};self.usage=usage;self.translator=translator;self.recorder=recorder
-  if let accountAuthMetadata{self.accountAuthMetadata=accountAuthMetadata}else if !NativePolicy.silent,translator is CodexSubscriptionClient{self.accountAuthMetadata={Self.liveAuthMetadata()}}else{self.accountAuthMetadata=nil}
+ public init(library:CourseLibrary,directory:URL,usage:UsageLedger,translator:any LessonTranslationProvider=APILessonTranslator(),recorder:any LessonRecordingProvider=APILessonRecorder(),accountAuthMetadata:(@Sendable ()->String)?=nil)throws {self.library=library;do{store=try LessonPackStore(directory:directory)}catch{store=LessonPackStore.unavailable(directory:directory,reason:String(localized:"Offline lesson storage is unavailable. English lessons remain available.",bundle:.checkmate))};self.usage=usage;self.translator=translator;self.recorder=recorder
+  self.accountAuthMetadata=accountAuthMetadata
   if !NativePolicy.silent,self.accountAuthMetadata != nil {
    accountMonitor=Timer.scheduledTimer(withTimeInterval:3,repeats:true){[weak self] _ in Task{@MainActor in await self?.checkAccountAuthenticationMetadata()}}
   }
@@ -188,7 +181,7 @@ public struct LessonGroup:Equatable,Sendable {public let title:String,lessons:[I
     do {
      var text=try await Task.detached{try self.store.translation(source:source,locale:locale)}.value
      if mode=="translate",text==nil {
-      let operation=self.usage.begin(activity:.translation,provider:"codex",sessionID:UUID().uuidString,locale:locale,lessonID:source.lessonID)
+      let operation=self.usage.begin(activity:.translation,provider:"voice-api",sessionID:UUID().uuidString,locale:locale,lessonID:source.lessonID)
       do {
        let result=try await self.translator.translate(source:source,locale:locale,onUsage:{[weak self] turn,model,tokens in Task{@MainActor in self?.usage.record(operationID:operation,providerID:turn,tokens:tokens,status:.running,cumulative:true,model:model)}})
        self.usage.record(operationID:operation,providerID:result.turnID,tokens:result.tokens,status:.running,cumulative:true,estimatedCredits:result.estimatedCredits,estimatedUSD:result.estimatedUSD,model:result.model)
@@ -207,7 +200,7 @@ public struct LessonGroup:Equatable,Sendable {public let title:String,lessons:[I
        self.status=String(localized:"Lesson \(ordinal+1) of \(ordered.count), clip \(clipNumber) of \(all.count)",bundle:.checkmate)+Self.problemsSoFar(problems.count)
        do {
         if let pack=try await (Task.detached{try self.store.partialPack(source:source,locale:locale,voice:chosenVoice)}).value,let url=try await (Task.detached{try self.store.clipURL(pack:pack,beatID:beat.id)}).value {if mode=="preview",shown(voice:true){self.previewURL=url};continue}
-        let operation=self.usage.begin(activity:.lessonRecording,provider:"realtime",sessionID:UUID().uuidString,model:"gpt-realtime",locale:locale,voice:chosenVoice,lessonID:source.lessonID)
+        let operation=self.usage.begin(activity:.lessonRecording,provider:"voice-api",sessionID:UUID().uuidString,model:VoiceAPIClient.geminiTTSModel,locale:locale,voice:chosenVoice,lessonID:source.lessonID)
         do {
          let result=try await self.recorder.record(script:beat.speak,locale:locale,voice:chosenVoice,onUsage:{[weak self] response,tokens in Task{@MainActor in self?.usage.record(operationID:operation,providerID:response,tokens:tokens,status:.running)}})
          self.usage.record(operationID:operation,providerID:result.responseID,tokens:result.tokens,status:.running,durationSeconds:Double(result.pcm.count)/48000,model:result.model)

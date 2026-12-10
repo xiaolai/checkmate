@@ -2,7 +2,7 @@ import CheckmateAssets
 import Foundation
 public struct AppSettings:Codable,Equatable {
     public var coachReasoningEffort="minimal"
-    public var coachVoice="cedar",voiceLanguage="en",voiceAutoConnect=false,voiceMicrophone=true,voiceInputDevice="",voiceAssistMoves=false,voiceVolume=1.0
+    public var coachVoice="cedar",voiceLanguage="en",voiceProviderMode="auto",voiceAutoConnect=false,voiceMicrophone=true,voiceInputDevice="",voiceAssistMoves=false,voiceVolume=1.0
     /// The learner agreed, once, to what the voice coach sends to OpenAI. Nothing connects voice before it, on launch
     /// or otherwise. A new install starts without it. Settings saved before this key existed take it from
     /// `voiceAutoConnect`: connecting at launch was on by default then, so most of those installs never chose it, but
@@ -36,6 +36,7 @@ public struct AppSettings:Codable,Equatable {
     /// choice (`MiniGameSides`). A new run takes it; absent until the learner first chooses, so a save writes nothing new.
     public var miniLearnerSides:[String:String]?
     public static let reasoningEfforts=["minimal","low","medium","high","xhigh"]
+    public static let voiceProviderModes=["auto","gemini","openai"]
     public static let voices=["marin","cedar","alloy","ash","ballad","coral","echo","sage","shimmer","verse"]
     /// The board themes Settings offers: Studio (its own light and dark palettes) and High Contrast.
     public static let themes=["studio":String(localized:"Studio",bundle:.checkmate),"eink":String(localized:"High Contrast",bundle:.checkmate)]
@@ -57,7 +58,7 @@ public struct AppSettings:Codable,Equatable {
         // A fresh value's defaults are the fallbacks, so a missing or invalid key reads exactly as a new setting.
         let d=AppSettings()
         coachReasoningEffort=choice("coachReasoningEffort",Self.reasoningEfforts,d.coachReasoningEffort)
-        coachVoice=choice("coachVoice",Self.voices,d.coachVoice);voiceLanguage=choice("voiceLanguage",Array(Self.languages.keys),d.voiceLanguage)
+        coachVoice=choice("coachVoice",Self.voices,d.coachVoice);voiceLanguage=choice("voiceLanguage",Array(Self.languages.keys),d.voiceLanguage);voiceProviderMode=choice("voiceProviderMode",Self.voiceProviderModes,d.voiceProviderMode)
         let locale=raw["lessonLanguage"] as? String ?? d.lessonLanguage
         lessonLanguage=LessonLanguages.valid(locale) ? locale:d.lessonLanguage
         lessonVoice=choice("lessonVoice",["cedar","marin"],d.lessonVoice)

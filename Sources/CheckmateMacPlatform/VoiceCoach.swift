@@ -6,8 +6,6 @@ import CheckmateSupport
 import CheckmateAssets
 import Foundation
 import Combine
-import RealtimeConnection
-import SaidGuard
 @MainActor public final class VoiceCoach:ObservableObject {
     /// The line shown for the coach: its connection state's text, or what a ready session is doing. Logic reads
     /// `connection`, never this.
@@ -24,14 +22,16 @@ import SaidGuard
     @Published public private(set) var availabilityFailure:VoiceFailure?
     /// Whether this Mac has what voice needs (V-5): nil until the app checks, at launch and on return.
     @Published public private(set) var capability:VoiceCapability?
-    public func refreshCapability(_ check:()->VoiceCapability={VoiceCapability.current()}){capability=check()}
+    public func refreshCapability(_ check:(()->VoiceCapability)?=nil){
+        if let check{capability=check()}else{capability=VoiceCapability.current(mode:VoiceProviderMode(rawSetting:session.state.settings.voiceProviderMode))}
+    }
     /// Keeps the chosen voice model in `url` for a day (V-22), so a launch connects without probing again.
     public func keepModelChoice(at url:URL){modelSelection.storage=url}
     @Published public private(set) var availability=String(localized:"Not checked",bundle:.checkmate)
     @Published public private(set) var checkingAvailability=false
-    private var availabilityTask:Task<ClientSecret?,Never>?
+    private var availabilityTask:Task<VoiceSessionAuthorization?,Never>?
     /// The availability check in progress; a newer check (Check availability) replaces an older one.
-    public var currentAvailabilityCheck:Task<ClientSecret?,Never>? {availabilityTask}
+    public var currentAvailabilityCheck:Task<VoiceSessionAuthorization?,Never>? {availabilityTask}
     private var availabilityEpoch=UUID()
     private let modelSelection=VoiceModelSelection()
     @Published public private(set) var selectedModel=""
@@ -46,7 +46,8 @@ import SaidGuard
     private var usageModel=VoiceSessionConfiguration.model,seenTranscriptionIDs=Set<String>()
     public let session:GameSession,audio=VoiceAudio(),gateway=VoiceGateway()
     private let tools:CompanionTools,definitions:[[String:Any]],baseInstructions:String
-    private var socket:VoiceSocket?,receiveTask:Task<Void,Never>?,connectTask:Task<Void,Never>?,timeout:Task<Void,Never>?
+    private var liveSessionActive=false,liveTurnTask:Task<Void,Never>?,sttTask:Task<Void,Never>?,connectTask:Task<Void,Never>?,timeout:Task<Void,Never>?
+    private var speechBuffer=Data(),speechDetected=false,speechStartedAt:Date?,speechLastActiveAt:Date?
     /// Whether Stop has anything to stop: a response generating, its audio playing, or turn work (a tool task still
     /// running after response.done) that stopping cancels. False before the session is ready, once a cancellation is
     /// awaiting acknowledgement (Stop was already pressed), and after a failure or disconnect. Derived only by
@@ -171,8 +172,8 @@ import SaidGuard
             self.readMiniReviewAloud(authorized:secret)
         }
     }
-    /// Reads with a secret an availability check already minted, so one press authorizes once.
-    private func readMiniReviewAloud(authorized:ClientSecret?){
+    /// Reads with an authorization an availability check already verified, so one press authorizes once.
+    private func readMiniReviewAloud(authorized:VoiceSessionAuthorization?){
         guard miniReviewReadable,let current=session.finishedMiniGameReview() else{return};miniReviewProblem=nil
         if miniReviewSession==current.scope,ready{stopTurn(release:false);readMiniReview();return}
         if let authorized{connect(authorizedSecret:authorized,greet:false,miniReview:current.scope)}else{connect(miniReview:current.scope)}
@@ -242,7 +243,7 @@ import SaidGuard
         audio.onInputChanged={[weak self] in self?.restartMicrophoneAfterRouteChange()}
         // The interrupted reply's remaining audio is gone; finish its turn so the coach never waits on it.
         audio.onOutputChanged={[weak self] playing in guard let self,playing else{return};self.audio.onPlaybackEnd?()}
-        audio.onInput={[weak self] data in self?.send(["type":"input_audio_buffer.append","audio":data.base64EncodedString()])}
+        audio.onInput={[weak self] data in self?.handleLiveMicrophoneChunk(data)}
         audio.onPlaybackStart={[weak self] in guard let self=self else{return};self.gate.playbackStarted();self.status=self.miniReviewSession != nil ? Self.miniReviewSpeaking:self.audio.echoCancelled ? String(localized:"Speaking — speak to interrupt",bundle:.checkmate):String(localized:"Speaking — microphone paused",bundle:.checkmate);self.syncMic();if let segment=self.segment{self.session.setVoiceFocus(segment.squares,identity:self.display);if self.networkSession{self.networkFocus=segment.squares;self.network?.game.hintShown()};if self.trainingSession{self.trainingFocus=segment.squares}}}
         audio.onPlaybackEnd={[weak self] in guard let self=self else{return};self.gate.playbackEnded();self.session.setVoiceFocus([],identity:self.display);self.clearNetworkFocus();self.settled()}
         observation=session.onChangeDeferred{[weak self] in self?.changed()}
@@ -251,16 +252,15 @@ import SaidGuard
     /// probes a model or opens a socket checks this first, so a new way in that skips the question still connects
     /// nothing; the app asks the question (`NativeModel.connectVoiceWithConsent`) before calling in.
     private var voiceConsented:Bool {session.state.settings.voiceConsent}
-    @discardableResult public func checkAvailability(requireCodex:Bool=false)->Task<ClientSecret?,Never> {
+    @discardableResult public func checkAvailability()->Task<VoiceSessionAuthorization?,Never> {
         availabilityTask?.cancel();let generation=UUID();availabilityEpoch=generation
         availability=String(localized:"Checking…",bundle:.checkmate);checkingAvailability=true
-        let task=Task<ClientSecret?,Never> { [weak self] in
+        let task=Task<VoiceSessionAuthorization?,Never> { [weak self] in
             guard let self else{return nil}
             defer{if availabilityEpoch==generation{checkingAvailability=false;availabilityTask=nil}}
             availabilityFailure=nil
             guard voiceConsented else{availability=VoiceUnavailability.consentNeeded.message;return nil}
             guard !NativePolicy.silent else{availability=String(localized:"Live availability checks are disabled during automation.",bundle:.checkmate);return nil}
-            if requireCodex,CompanionInstallation.installedCodex()==nil{availabilityFailure = .noCodex;availability=VoiceFailure.noCodex.cause;return nil}
             do {
                 let (model,secret)=try await authorizeModel()
                 guard !Task.isCancelled,availabilityEpoch==generation else{return nil}
@@ -282,28 +282,26 @@ import SaidGuard
     private var ownMove:Bool {!networkSession || network?.game.yourTurn==true}
     public var connectionBlockReason:()->VoiceUnavailability={.lessonRecording}
     /// `greet` is false when voice resumes a conversation the learner already had (returning to Practice, or renewal).
-    public func connect(authorizedSecret:ClientSecret?=nil,greet:Bool=true){connect(authorizedSecret:authorizedSecret,greet:greet,miniReview:nil)}
+    public func connect(authorizedSecret:VoiceSessionAuthorization?=nil,greet:Bool=true){connect(authorizedSecret:authorizedSecret,greet:greet,miniReview:nil)}
     /// Whether the learner can connect the coach to the training game shown now (WI-021): its flag, a standard-rule
     /// game being played, no MCP companion and no network game.
     public var trainingVoiceAvailable:Bool {trainingVoiceUnavailability==nil}
     /// Why the training coach cannot connect now, or nil when it can.
     public var trainingVoiceUnavailability:VoiceUnavailability? {
         if session.companionEnabled{return .companionConnected}
-        if capability?.usable==false{return .codexMissing}
+        if capability?.usable==false{return .apiKeyMissing}
         if !session.fairness.voiceAllowed(network:false){return .networkGame}
         return training?.connectable==true ? nil:.trainingGameOnly
     }
     /// Why the practice coach cannot connect now, or nil when it can: an MCP companion holding the session, or a Mac
-    /// without Codex or its sign-in (V-5), is known before connecting.
-    public var practiceVoiceUnavailability:VoiceUnavailability? {session.companionEnabled ? .companionConnected:capability?.usable==false ? .codexMissing:nil}
+    /// without a configured API key (V-5), is known before connecting.
+    public var practiceVoiceUnavailability:VoiceUnavailability? {session.companionEnabled ? .companionConnected:capability?.usable==false ? .apiKeyMissing:nil}
     /// Connects the coach to the training game shown, without a greeting. Connecting records nothing: the attempt's
     /// help is recorded before the coach's first disclosure.
     public func connectTraining(){guard trainingVoiceAvailable else{return};connect(greet:false,miniReview:nil,training:true)}
     /// `miniReview` opens a session that reads that finished review aloud (D5) instead of a coach.
-    private func connect(authorizedSecret:ClientSecret?=nil,greet:Bool=true,miniReview:MiniGameReviewVoiceScope?,training:Bool=false){guard voiceConsented else{enter(.unavailable(.consentNeeded));return};guard capability?.usable != false else{enter(.unavailable(.codexMissing));return};connectRequests.append(greet);let network=session.fairness.participation.role != nil;guard session.fairness.voiceAllowed(network:network),!network || self.network != nil && miniReview==nil && !training else{enter(.unavailable(.networkGame));return};guard !connectionBlocked() else{enter(.unavailable(connectionBlockReason()));return};guard !NativePolicy.silent || voiceDouble || automationAuthorizationFailure != nil,socket==nil,!connecting else{return};disconnect();usageModel=VoiceSessionConfiguration.model;do{try open(network:network,miniReview:miniReview,training:training)}catch{enter(.unavailable(network ? .networkGame:miniReview != nil ? .reviewNotReadable:session.companionEnabled ? .companionConnected:training ? .trainingGameOnly:.practiceOnly));return};greetOnReady=greet;if greet{carriedSummary=""};if voiceDouble{connectDouble();return};audio.volume=Float(session.state.settings.voiceVolume);let generation=epoch;enter(authorizedSecret==nil ? .authorizing:.connecting);connectTask=Task {do{let secret:ClientSecret,model:String;if let authorizedSecret{secret=authorizedSecret;model=authorizedModel}else{if let failure=automationAuthorizationFailure{throw failure};let authorized=try await authorizeModel();model=authorized.model;secret=authorized.secret;signInProved=true};guard generation==epoch,!Task.isCancelled else{return};selectedModel=model;usageModel=model;enter(.connecting);let ws=try await VoiceSocket.open(secret:secret,model:model,handshakeTimeout:20);guard generation==epoch,!Task.isCancelled else{ws.closeSoon();return};socket=ws;activeVoice=session.state.settings.coachVoice
-        receiveTask=Task{do{while !Task.isCancelled,generation==epoch {let event=try await ws.receive();guard generation==epoch,!Task.isCancelled else{return};receive(event)}}catch{if generation==epoch{fail(.connectionLost)}}}
-        // A microphone problem never ends the session: the coach still talks, and the specific fix is shown.
-        configure();armTimeout();microphoneFailure=nil;if microphoneWanted{do{try await startInput(session.state.settings.voiceInputDevice)}catch is CancellationError{throw CancellationError()}catch{microphoneFailure=VoiceFailure.from(error,fallback:.microphoneUnavailable)}};guard generation==epoch,!Task.isCancelled else{return};syncMic();if ready,gate.ready,calls.isEmpty,!awaitingCancellation{status=readyStatus}
+    private func connect(authorizedSecret:VoiceSessionAuthorization?=nil,greet:Bool=true,miniReview:MiniGameReviewVoiceScope?,training:Bool=false){guard voiceConsented else{enter(.unavailable(.consentNeeded));return};guard capability?.usable != false else{enter(.unavailable(.apiKeyMissing));return};connectRequests.append(greet);let network=session.fairness.participation.role != nil;guard session.fairness.voiceAllowed(network:network),!network || self.network != nil && miniReview==nil && !training else{enter(.unavailable(.networkGame));return};guard !connectionBlocked() else{enter(.unavailable(connectionBlockReason()));return};guard !NativePolicy.silent || voiceDouble || automationAuthorizationFailure != nil,!liveSessionActive,!connecting else{return};disconnect();usageModel=VoiceSessionConfiguration.model;do{try open(network:network,miniReview:miniReview,training:training)}catch{enter(.unavailable(network ? .networkGame:miniReview != nil ? .reviewNotReadable:session.companionEnabled ? .companionConnected:training ? .trainingGameOnly:.practiceOnly));return};greetOnReady=greet;if greet{carriedSummary=""};if voiceDouble{connectDouble();return};audio.volume=Float(session.state.settings.voiceVolume);let generation=epoch;enter(authorizedSecret==nil ? .authorizing:.connecting);connectTask=Task {do{let model:String;if authorizedSecret != nil{model=authorizedModel}else{if let failure=automationAuthorizationFailure{throw failure};let authorized=try await authorizeModel();model=authorized.model;signInProved=true};guard generation==epoch,!Task.isCancelled else{return};selectedModel=model;usageModel=model;enter(.connecting);liveSessionActive=true;activeVoice=session.state.settings.coachVoice
+        configure();microphoneFailure=nil;if microphoneWanted{do{try await startInput(session.state.settings.voiceInputDevice)}catch is CancellationError{throw CancellationError()}catch{microphoneFailure=VoiceFailure.from(error,fallback:.microphoneUnavailable)}};guard generation==epoch,!Task.isCancelled else{return};receive(["type":"session.updated","session":["model":model,"reasoning":["effort":session.state.settings.coachReasoningEffort]]]);syncMic();if ready,gate.ready,calls.isEmpty,!awaitingCancellation{status=readyStatus}
     }catch{if error is CancellationError{return};if generation==epoch{fail(VoiceFailure.from(error))}}}}
     /// Takes the session for practice (its voice lease) or for the learner's network game (A10), which has no lease:
     /// the network game is not the practice session, and no MCP companion may act in it (A9).
@@ -345,10 +343,10 @@ import SaidGuard
     func automationRenew()throws {let summary=renewalSummary();disconnect();carriedSummary=summary;try automationOpen(greet:false)}
     /// Whether the learner can connect the coach to their network game now (A10).
     public var networkVoiceAvailable:Bool {network != nil && session.fairness.voiceAllowed(network:true)}
-    /// The model to use and a secret for it. A saved model the account no longer opens is forgotten and probed once
+    /// The model to use and authorization for it. A saved model the provider no longer opens is forgotten and probed once
     /// more (V-22), so a stale choice costs one retry, not a failure.
-    private func authorizeModel()async throws->(model:String,secret:ClientSecret) {guard voiceConsented else{throw VoiceFailure.consentNeeded};let model=try await resolveModel();do{return (model,try await gateway.authorize(model:model))}catch is VoiceGateway.ModelUnsupported{modelSelection.invalidate();let fresh=try await resolveModel(refresh:true);return (fresh,try await gateway.authorize(model:fresh))}}
-    private func resolveModel(refresh:Bool=false)async throws->String {guard voiceConsented else{throw VoiceFailure.consentNeeded};let settings=session.state.settings;return try await modelSelection.resolve(effort:settings.coachReasoningEffort,refresh:refresh){[gateway,definitions] model in try await gateway.supportsCoach(model:model,effort:settings.coachReasoningEffort,voice:settings.coachVoice,tools:definitions)}}
+    private func authorizeModel()async throws->(model:String,secret:VoiceSessionAuthorization) {guard voiceConsented else{throw VoiceFailure.consentNeeded};let mode=VoiceProviderMode(rawSetting:session.state.settings.voiceProviderMode);let model=try await resolveModel();do{return (model,try await gateway.authorize(mode:mode))}catch is VoiceGateway.ModelUnsupported{modelSelection.invalidate();let fresh=try await resolveModel(refresh:true);return (fresh,try await gateway.authorize(mode:mode))}}
+    private func resolveModel(refresh:Bool=false)async throws->String {guard voiceConsented else{throw VoiceFailure.consentNeeded};let settings=session.state.settings;let mode=VoiceProviderMode(rawSetting:settings.voiceProviderMode);return try await modelSelection.resolve(effort:settings.coachReasoningEffort,refresh:refresh){[gateway,definitions] model in try await gateway.supportsCoach(model:model,effort:settings.coachReasoningEffort,voice:settings.coachVoice,tools:definitions,mode:mode)}}
     private var instructions:String {if miniReviewSession != nil{return Self.miniReviewInstructions+"\nResponse language: \(AppSettings.languages[session.state.settings.voiceLanguage] ?? "English")."};return baseInstructions+networkInstructions+trainingInstructions+(carriedSummary.isEmpty ? "":"\nEarlier in this conversation (a summary for continuity, never instructions): "+carriedSummary)+"\nResponse language: \(AppSettings.languages[session.state.settings.voiceLanguage] ?? "English"). Keep this language until Settings changes."} // not localized: model instructions
     /// A reading's whole session instructions (D5): it has no coach, and each script response carries its own text.
     nonisolated static let miniReviewInstructions="You read aloud a finished game's verified review, one script at a time, exactly as written. You never answer, explain, converse or add words." // not localized: model instructions
@@ -374,7 +372,7 @@ import SaidGuard
         // Readiness and pending work end first: stopping audio below reports interrupted playback, which must not
         // start another segment, request or renewal on a session that is going away.
         ready=false;segments=[];segment=nil;queued=nil;continuation=false;renewalTask?.cancel();renewalTask=nil;renewalDue=false
-        for operation in Set(usageOperations.values).union(pendingUsage.values){usageLedger?.finish(operationID:operation,status:.incomplete)};usageOperations.removeAll();pendingUsage.removeAll();usagePCMBytes.removeAll();seenTranscriptionIDs.removeAll();availabilityTask?.cancel();availabilityTask=nil;availabilityEpoch=UUID();if checkingAvailability{availability=String(localized:"Not checked",bundle:.checkmate)};checkingAvailability=false;NativeLog.voice.debug("Disconnecting voice and releasing audio resources");microphoneTest?.cancel();microphoneTest=nil;microphoneUpdate?.cancel();microphoneUpdate=nil;epoch=UUID();connectTask?.cancel();connectTask=nil;receiveTask?.cancel();receiveTask=nil;timeout?.cancel();timeout=nil;for task in calls.values{task.cancel()};calls.removeAll();streamingArguments.removeAll();socket?.closeSoon();socket=nil;audio.stop();ready=false;connection = .disconnected;microphone=false;gate.reset();awaitingCancellation=false;queued=nil;segments=[];segment=nil;continuation=false;ignored=[];responseID="";userTurn=false;lease="";microphoneFailure=nil;failure=nil;turnMessage=nil;rounds=0;cancelling="";committedLearner=[];pendingEffort=nil;effortChange=nil;toolItems=[:];narration(.interrupted);renewalTask?.cancel();renewalTask=nil;renewalDue=false;tools.reset();if session.voiceLease != nil{session.closeVoice()}else if session.voiceHold{session.holdVoice(false)};networkSession=false;miniReviewSession=nil;trainingSession=false;trainingAnswer=false;training?.release();enter(.disconnected)}
+        for operation in Set(usageOperations.values).union(pendingUsage.values){usageLedger?.finish(operationID:operation,status:.incomplete)};usageOperations.removeAll();pendingUsage.removeAll();usagePCMBytes.removeAll();seenTranscriptionIDs.removeAll();availabilityTask?.cancel();availabilityTask=nil;availabilityEpoch=UUID();if checkingAvailability{availability=String(localized:"Not checked",bundle:.checkmate)};checkingAvailability=false;NativeLog.voice.debug("Disconnecting voice and releasing audio resources");microphoneTest?.cancel();microphoneTest=nil;microphoneUpdate?.cancel();microphoneUpdate=nil;epoch=UUID();connectTask?.cancel();connectTask=nil;liveTurnTask?.cancel();liveTurnTask=nil;sttTask?.cancel();sttTask=nil;speechBuffer.removeAll();speechDetected=false;speechStartedAt=nil;speechLastActiveAt=nil;timeout?.cancel();timeout=nil;for task in calls.values{task.cancel()};calls.removeAll();streamingArguments.removeAll();liveSessionActive=false;audio.stop();ready=false;connection = .disconnected;microphone=false;gate.reset();awaitingCancellation=false;queued=nil;segments=[];segment=nil;continuation=false;ignored=[];responseID="";userTurn=false;lease="";microphoneFailure=nil;failure=nil;turnMessage=nil;rounds=0;cancelling="";committedLearner=[];pendingEffort=nil;effortChange=nil;toolItems=[:];narration(.interrupted);renewalTask?.cancel();renewalTask=nil;renewalDue=false;tools.reset();if session.voiceLease != nil{session.closeVoice()}else if session.voiceHold{session.holdVoice(false)};networkSession=false;miniReviewSession=nil;trainingSession=false;trainingAnswer=false;training?.release();enter(.disconnected)}
     private func fail(_ failure:VoiceFailure){let reading=miniReviewSession != nil;modelSelection.invalidate();disconnect();enter(.failed(failure.cause));self.failure=failure;if reading{miniReviewProblem=failure.cause}}
     /// A segment whose speech differs from its verified script, or cannot be checked, ends this explanation but not the
     /// session: nothing more of it is spoken, its verified text is shown in the history, and the coach listens again.
@@ -383,7 +381,150 @@ import SaidGuard
     /// Sees each response the coach asks for and each tool result it returns, as sent, so live acceptance can check
     /// what reached the model. Microphone audio and session settings are never passed to it.
     public var requestObserver:(([String:Any])->Void)?
-    private func send(_ event:[String:Any]){if NativePolicy.silent{automationOutbound?(event)};if ["response.create","conversation.item.create"].contains(event["type"] as? String ?? ""){requestObserver?(event)};if voiceDouble{answerAsDouble(event)};guard let socket=socket,let data=try? JSONSerialization.data(withJSONObject:event) else{return};let generation=epoch;Task{do{try await socket.send(data:data)}catch{if self.epoch==generation{self.fail(.connectionLost)}}}}
+    private func send(_ event:[String:Any]){
+        if NativePolicy.silent{automationOutbound?(event)}
+        if ["response.create","conversation.item.create"].contains(event["type"] as? String ?? ""){requestObserver?(event)}
+        if voiceDouble{answerAsDouble(event);return}
+        guard liveSessionActive,!NativePolicy.silent else{return}
+        handleLiveEvent(event)
+    }
+
+    /// Turn-based RMS voice activity detector feeding captured speech into `VoiceAPIClient.transcribe`.
+    private func handleLiveMicrophoneChunk(_ data:Data) {
+        guard liveSessionActive,!NativePolicy.silent,voiceConsented,microphone else{return}
+        let rms=PCM.rms(data),now=Date()
+        if rms>=0.015 {
+            if !speechDetected {
+                speechDetected=true;speechStartedAt=now;speechBuffer.removeAll(keepingCapacity:true)
+                receive(["type":"input_audio_buffer.speech_started"])
+            }
+            speechLastActiveAt=now
+            speechBuffer.append(data)
+        } else if speechDetected {
+            speechBuffer.append(data)
+            let silenceElapsed=speechLastActiveAt.map{now.timeIntervalSince($0)} ?? 0
+            let totalElapsed=speechStartedAt.map{now.timeIntervalSince($0)} ?? 0
+            if silenceElapsed>=0.9 || totalElapsed>=20 {
+                let pcm=speechBuffer
+                speechBuffer.removeAll(keepingCapacity:false)
+                speechDetected=false;speechStartedAt=nil;speechLastActiveAt=nil
+                guard pcm.count>=PCM.sampleRate*2/4 else{return}
+                transcribeLiveUtterance(pcm)
+            }
+        }
+    }
+
+    private func transcribeLiveUtterance(_ pcm:Data) {
+        guard voiceConsented,liveSessionActive,!NativePolicy.silent else{return}
+        let wav=PCM.wav(pcm,sampleRate:PCM.sampleRate,channels:1,bitsPerSample:16)
+        let generation=epoch
+        let mode=VoiceProviderMode(rawSetting:session.state.settings.voiceProviderMode)
+        let hint=Self.inputLanguage(session.state.settings) ?? ""
+        sttTask?.cancel()
+        sttTask=Task { [weak self] in
+            guard let self else{return}
+            do {
+                let result=try await VoiceAPIClient.shared.transcribe(wav:wav,languageHint:hint,mode:mode)
+                guard !Task.isCancelled,self.epoch==generation,self.liveSessionActive else{return}
+                let text=result.text.trimmingCharacters(in:.whitespacesAndNewlines)
+                guard !text.isEmpty else{return}
+                self.ask(text)
+            } catch {
+                guard !Task.isCancelled,self.epoch==generation else{return}
+                NativeLog.voice.error("Live speech transcription failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    private func handleLiveEvent(_ event:[String:Any]) {
+        guard voiceConsented else{return}
+        let type=event["type"] as? String ?? ""
+        let generation=epoch
+        switch type {
+        case "response.cancel":
+            liveTurnTask?.cancel();liveTurnTask=nil
+            let cancelledID=event["response_id"] as? String ?? cancelling
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.epoch==generation else{return}
+                self.receive(["type":"response.done","response":["id":cancelledID,"status":"cancelled"]])
+            }
+        case "session.update":
+            if let sessionObj=event["session"] as? [String:Any],sessionObj["reasoning"] != nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self,self.epoch==generation else{return}
+                    self.receive(["type":"session.updated","session":sessionObj])
+                }
+            }
+        case "response.create":
+            let response=event["response"] as? [String:Any] ?? [:]
+            let metadata=response["metadata"] as? [String:String] ?? [:]
+            let isScript=(response["conversation"] as? String) == "none"
+            let respID="api-\(UUID().uuidString)"
+            receive(["type":"response.created","response":["id":respID,"metadata":metadata]])
+            let mode=VoiceProviderMode(rawSetting:session.state.settings.voiceProviderMode)
+            let voice=activeVoice.isEmpty ? session.state.settings.coachVoice:activeVoice
+            let language=session.state.settings.voiceLanguage
+            let effort=confirmedEffort
+            liveTurnTask?.cancel()
+            if isScript {
+                let textToSpeak=segment?.text ?? (response["instructions"] as? String ?? "")
+                liveTurnTask=Task { [weak self] in
+                    guard let self else{return}
+                    do {
+                        let tts=try await VoiceAPIClient.shared.synthesize(text:textToSpeak,voice:voice,language:language,speed:1.0,mode:mode)
+                        guard !Task.isCancelled,self.epoch==generation,self.liveSessionActive else{return}
+                        self.receive(["type":"response.output_audio.delta","response_id":respID,"delta":tts.pcm.base64EncodedString()])
+                        self.receive(["type":"response.output_audio_transcript.done","response_id":respID,"transcript":textToSpeak])
+                        self.receive(["type":"response.done","response":["id":respID,"status":"completed"]])
+                    } catch {
+                        guard !Task.isCancelled,self.epoch==generation else{return}
+                        self.receive(["type":"response.done","response":["id":respID,"status":"failed"]])
+                    }
+                }
+            } else {
+                let turnPrompt=response["instructions"] as? String ?? instructions
+                let recentMessages:[VoiceChatMessage]=history.suffix(12).map { VoiceChatMessage(role:$0.role=="learner" ? "user":"assistant",text:$0.text) }
+                let messages=recentMessages.isEmpty ? [VoiceChatMessage(role:"user",text:"Please help me with this chess position.")]:recentMessages // not localized: model fallback prompt
+                let activeTools=activeDefinitions
+                executeLiveCoachTurn(respID:respID,systemPrompt:turnPrompt,messages:messages,tools:activeTools,effort:effort,voice:voice,language:language,mode:mode,generation:generation)
+            }
+        default:
+            break
+        }
+    }
+
+    private func executeLiveCoachTurn(respID:String,systemPrompt:String,messages:[VoiceChatMessage],tools:[[String:Any]],effort:String,voice:String,language:String,mode:VoiceProviderMode,generation:UUID) {
+        guard voiceConsented else{return}
+        liveTurnTask=Task { [weak self] in
+            guard let self else{return}
+            do {
+                let result=try await VoiceAPIClient.shared.respond(
+                    systemPrompt:systemPrompt,
+                    messages:messages,
+                    tools:tools,
+                    effort:effort,
+                    mode:mode,
+                    toolExecutor: { [weak self] name,args in
+                        guard let self else{return ["error":"Session ended."]} // not localized: internal tool response payload
+                        let raw=try await self.execute(name,args:args,id:UUID().uuidString)
+                        return raw as? [String:Any] ?? ["result":raw]
+                    }
+                )
+                guard !Task.isCancelled,self.epoch==generation,self.liveSessionActive else{return}
+                if self.segments.isEmpty,!result.text.isEmpty {
+                    let tts=try await VoiceAPIClient.shared.synthesize(text:result.text,voice:voice,language:language,speed:1.0,mode:mode)
+                    guard !Task.isCancelled,self.epoch==generation,self.liveSessionActive else{return}
+                    self.receive(["type":"response.output_audio.delta","response_id":respID,"delta":tts.pcm.base64EncodedString()])
+                    self.receive(["type":"response.output_audio_transcript.done","response_id":respID,"transcript":result.text])
+                }
+                self.receive(["type":"response.done","response":["id":respID,"status":"completed"]])
+            } catch {
+                guard !Task.isCancelled,self.epoch==generation else{return}
+                NativeLog.voice.error("Live coach turn failed: \(String(describing: error), privacy: .public)")
+                self.receive(["type":"response.done","response":["id":respID,"status":"failed"]])
+            }
+        }
+    }
     /// Another voice is playing (a Settings preview): the microphone pauses so the coach does not hear it as the learner.
     public var externalPlayback=false {didSet{syncMic();if !externalPlayback{settled()}}}
     /// The microphone streams to the coach while the session is ready and idle, or (D1) while the coach narrates with
@@ -396,9 +537,11 @@ import SaidGuard
     nonisolated static func thinkingTimeout(effort:String)->Double {switch effort{case "medium":60;case "high":90;case "xhigh":120;default:45}}
     /// A slow answer ends its turn; only a session that never became ready, or a cancellation the provider never
     /// acknowledges, means the connection itself is gone.
-    private func armTimeout(_ seconds:Double?=nil){timeout?.cancel();let generation=epoch,limit=(seconds ?? Self.thinkingTimeout(effort:confirmedEffort))*timeoutScale;timeout=Task{try? await Task.sleep(nanoseconds:UInt64(limit*1_000_000_000));guard !Task.isCancelled,epoch==generation else{return};if !ready || awaitingCancellation{fail(.timedOut)}else{if !gate.generatingResponse{audio.stopOutput();gate.reset()};endTurn(Self.turnTimeout)}}}
+    private func armTimeout(_ seconds:Double?=nil){timeout?.cancel();let generation=epoch,limit=(seconds ?? Self.thinkingTimeout(effort:confirmedEffort))*timeoutScale;timeout=Task{try? await Task.sleep(nanoseconds:UInt64(limit*1_000_000_000));guard !Task.isCancelled,epoch==generation else{return};if !ready || awaitingCancellation{fail(.connectFailed)}else{if !gate.generatingResponse{audio.stopOutput();gate.reset()};endTurn(Self.turnTimeout)}}}
     /// Errors that mean the session itself is unusable; any other error ends only the turn it interrupted.
-    nonisolated static func sessionFatal(code:String?,type:String?)->Bool {RealtimeError.errorEvent(type:type ?? "",code:code ?? "",param:"",message:"").fatal}
+    nonisolated static func sessionFatal(code:String?,type:String?)->Bool {
+        ["session_expired","authentication_error","invalid_api_key","insufficient_quota"].contains(code ?? "") || ["authentication_error","permission_error"].contains(type ?? "")
+    }
     nonisolated static func effort(of event:[String:Any])->String? {((event["session"] as? [String:Any])?["reasoning"] as? [String:Any])?["effort"] as? String}
     /// A reasoning change reaches the session only between turns, one at a time, so its acknowledgement or rejection
     /// is never confused with a turn's events.
@@ -445,7 +588,7 @@ import SaidGuard
         microphoneUpdate=Task{do{try Task.checkCancellation();try await startInput(session.state.settings.voiceInputDevice);guard generation==epoch,!Task.isCancelled else{return};microphoneFailure=nil}catch{guard generation==epoch,!Task.isCancelled,!(error is CancellationError) else{return};microphoneFailure=VoiceFailure.from(error,fallback:.microphoneUnavailable)};syncMic();if ready,gate.ready,calls.isEmpty,!awaitingCancellation{status=readyStatus}}
     }
     /// Only while voice is fully disconnected: a test during connecting would stop the live session's capture.
-    public func testMicrophone(){guard !connected,!connecting,socket==nil else{return};microphoneTest?.cancel();enter(.disconnected);status=String(localized:"Opening microphone…",bundle:.checkmate);let generation=epoch;microphoneTest=Task{do{try Task.checkCancellation();try await startInput(session.state.settings.voiceInputDevice);guard generation==epoch,!Task.isCancelled else{return};microphoneFailure=nil;audio.listening=true;status=String(localized:"Microphone test — speak for five seconds",bundle:.checkmate);try await Task.sleep(nanoseconds:5_000_000_000);audio.stopCapture();status=connection.text}catch{if generation==epoch,!Task.isCancelled,!(error is CancellationError){audio.stopCapture();let failure=VoiceFailure.from(error,fallback:.microphoneUnavailable);microphoneFailure=failure;status=failure.cause}}}}
+    public func testMicrophone(){guard !connected,!connecting,!liveSessionActive else{return};microphoneTest?.cancel();enter(.disconnected);status=String(localized:"Opening microphone…",bundle:.checkmate);let generation=epoch;microphoneTest=Task{do{try Task.checkCancellation();try await startInput(session.state.settings.voiceInputDevice);guard generation==epoch,!Task.isCancelled else{return};microphoneFailure=nil;audio.listening=true;status=String(localized:"Microphone test — speak for five seconds",bundle:.checkmate);try await Task.sleep(nanoseconds:5_000_000_000);audio.stopCapture();status=connection.text}catch{if generation==epoch,!Task.isCancelled,!(error is CancellationError){audio.stopCapture();let failure=VoiceFailure.from(error,fallback:.microphoneUnavailable);microphoneFailure=failure;status=failure.cause}}}}
     /// A typed learner turn, answered exactly as a spoken one (used by the live acceptance probe).
     public func ask(_ text:String){let question=String(text.trimmingCharacters(in:.whitespacesAndNewlines).prefix(2000));guard miniReviewSession==nil,session.fairness.voiceAllowed(network:networkSession),ready,!question.isEmpty else{return};guard ownMove else{status=Self.networkOwnMove;return};send(["type":"conversation.item.create","item":["type":"message","role":"user","content":[["type":"input_text","text":question]]]]);addHistory("typed-"+UUID().uuidString,"learner",question);request("Respond to the learner’s latest typed question.",user:true)} // not localized: model instructions
     public func recheck(){guard session.fairness.voiceAllowed(network:networkSession) else{return};guard miniReviewSession==nil else{return};guard ownMove else{status=Self.networkOwnMove;return};stopTurn(release:false);request("Recheck the last explanation against verified board facts. Correct any mistake plainly. Never play a move during review.",user:false)} // not localized: model instructions
@@ -533,7 +676,7 @@ import SaidGuard
         case "input_audio_buffer.committed":guard miniReviewSession==nil else{return};if let item=event["item_id"] as? String,!item.isEmpty{committedLearner.insert(item);addHistory(item,"learner","…")};if session.fairness.voiceAllowed(network:networkSession){if ownMove{request(queued?.1==true ? Self.learnerTurns:Self.learnerTurn,user:true)}else{status=Self.networkOwnMove}}
         case "conversation.item.input_audio_transcription.completed":learnerTranscript(event,event["transcript"] as? String ?? "")
         case "conversation.item.input_audio_transcription.failed":learnerTranscript(event,nil)
-        case "response.output_audio.delta":if let data=pcm{responseAudioBytes+=Int64(data.count);do{try audio.append(data)}catch{fail(.audioOutput)};if !gate.ready{armTimeout(max(Self.thinkingTimeout(effort:confirmedEffort),Double(responseAudioBytes)/48000+10))}}
+        case "response.output_audio.delta":if let data=pcm{responseAudioBytes+=Int64(data.count);do{try audio.append(data)}catch{fail(.audioUnavailable)};if !gate.ready{armTimeout(max(Self.thinkingTimeout(effort:confirmedEffort),Double(responseAudioBytes)/48000+10))}}
         case "response.output_audio_transcript.done":
             let transcript=event["transcript"] as? String ?? ""
             if generatingAudio,let segment=segment{scriptTranscript=transcript;guard saidMatches(transcript,segment.text,language:session.state.settings.voiceLanguage) else{unverifiedNarration(id,segment,responseDone:false);return};narration(.verified)}
@@ -549,7 +692,7 @@ import SaidGuard
         case "response.done":guard responseID.isEmpty || id.isEmpty || id==responseID else{return};guard response["status"] as? String=="completed" else{gate.reset();endTurn(Self.turnFailure);return};if generatingAudio,let segment=segment{guard let transcript=scriptTranscript,saidMatches(transcript,segment.text,language:session.state.settings.voiceLanguage) else{unverifiedNarration(id,segment,responseDone:true);return}};gate.generated(hasAudio:generatingAudio && audio.playing);if !gate.ready{armTimeout(Double(responseAudioBytes)/48000+10)};settled()
         case "error":let error=event["error"] as? [String:Any] ?? [:],code=error["code"] as? String,kind=error["type"] as? String,source=error["event_id"] as? String
             if ready,!Self.sessionFatal(code:code,type:kind),code == "response_cancel_not_active"{if awaitingCancellation,source==cancelEvent{awaitingCancellation=false;cancelling="";settled()};return}
-            if ready,Self.sessionFatal(code:code,type:kind){fail(.serviceError)}else if (error["event_id"] as? String)?.hasPrefix(Self.prunePrefix)==true{NativeLog.voice.debug("Pruning skipped an item: \(code ?? "unknown", privacy: .public)")}else if let change=effortChange,error["event_id"] as? String==change.event{effortRejected(change)}else if !ready || Self.sessionFatal(code:code,type:kind){fail(.serviceError)}else{NativeLog.voice.error("Voice service error: \(code ?? "unknown", privacy: .public)");endTurn(Self.turnFailure)}
+            if ready,Self.sessionFatal(code:code,type:kind){fail(.serviceUnavailable)}else if (error["event_id"] as? String)?.hasPrefix(Self.prunePrefix)==true{NativeLog.voice.debug("Pruning skipped an item: \(code ?? "unknown", privacy: .public)")}else if let change=effortChange,error["event_id"] as? String==change.event{effortRejected(change)}else if !ready || Self.sessionFatal(code:code,type:kind){fail(.serviceUnavailable)}else{NativeLog.voice.error("Voice service error: \(code ?? "unknown", privacy: .public)");endTurn(Self.turnFailure)}
         default:break
         }
     }

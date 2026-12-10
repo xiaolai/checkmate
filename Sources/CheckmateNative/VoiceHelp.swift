@@ -58,9 +58,8 @@ import CheckmateCore
     func perform(_ action:VoiceAction,retry:()->Void){
         switch action {
         case .openMicrophoneSettings:openURL(Self.microphoneSettings)
-        case .getCodex:openURL(Self.getCodex)
-        case .signIn,.openVoiceSettings:showSettings(.voice)
-        case .setUpCodex,.openConnections:showSettings(.connections)
+        case .openVoiceSettings:showSettings(.voice)
+        case .openConnections:showSettings(.connections)
         case .tryAgain:retry()
         }
     }

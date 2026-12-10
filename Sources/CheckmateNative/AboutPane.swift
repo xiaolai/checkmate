@@ -39,7 +39,7 @@ struct AboutPane:View {
             LabeledContent{Button("Show in Finder"){open(facts.dataDirectory,reveal:true)}}label:{Text("Games, progress and settings are stored only on this Mac.")}
             Text("Stockfish, lessons and puzzles work offline.")
             Text(VoiceConsent.sentToOpenAI)
-            Text("Translating a lesson sends its text to Codex, and recording it sends the translated text to OpenAI for speech. Both happen only when you choose them, using your Codex sign-in.")
+            Text("Translating a lesson sends its text to your chosen AI provider (Gemini or OpenAI), and recording it generates speech using your saved API key. Both happen only when you choose them.")
             Text("The Codex companion accepts connections only from this Mac. A Codex task you connect can read the current game, its position and moves, and your saved reviews, including the names, events and comments in imported games.")
         }
         Section {

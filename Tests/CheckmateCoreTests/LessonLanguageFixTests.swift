@@ -8,7 +8,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import SaidGuard
 
 
 /// Records clips in call order; scripts in `failing` fail, and the `holding` script waits until the job is cancelled.

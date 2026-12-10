@@ -1,5 +1,5 @@
 {
-  "originHash" : "f87698e82afeb3ab0ef158cb4dba80462bae5f347ca4df91d1c53fb090b27104",
+  "originHash" : "6d21ad845380c47c57322d1f3bf000fc3abdd6158d04ee6b2062ab95561605ee",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "86b5096ac59ab46e66bd1f6377c604bc1dab0bc2",
         "version" : "1.5.1"
-      }
-    },
-    {
-      "identity" : "sayso",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/xiaolai/sayso.git",
-      "state" : {
-        "revision" : "82c6111946c39d185cff15f9f582ce11226bddd7",
-        "version" : "0.5.1"
       }
     },
     {

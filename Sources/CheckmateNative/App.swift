@@ -45,6 +45,7 @@ import CheckmateCore
             if automation,let directory=argument(after:"--fullscreen-scenario"){runFullscreen(directory:directory)}
             if automation,let directory=argument(after:"--layout-scenario"){runLayoutAcceptance(directory:directory)}
             if automation,let directory=argument(after:"--pack-verify-scenario"){runPackVerifyScenario(directory:directory)}
+            if automation,let directory=argument(after:"--voice-settings-verify"){runVoiceSettingsVerifyScenario(directory:directory)}
             if automation,let directory=argument(after:"--ui-scenario"){runScenario(directory:directory)}
         }catch{recoverFromLaunchFailure(error,notification)}
     }
@@ -939,6 +940,36 @@ import CheckmateCore
                 "workbenchUnlocked":TrainingRolloutPolicy.workbenchHubEnabled
             ]
             try? JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys]).write(to:URL(fileURLWithPath:directory+"/pack-verify-results.json"))
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func runVoiceSettingsVerifyScenario(directory:String) {
+        Task { @MainActor in
+            try? FileManager.default.createDirectory(atPath:directory,withIntermediateDirectories:true)
+            guard let model,let game else {NSApp.terminate(nil);return}
+            // Populate an in-memory demo Gemini key (silent mode never touches real Keychain) so the screenshot
+            // exercises both the saved-key state (masked hint + Clear) and the empty-key state (OpenAI field).
+            _ = try? VoiceProviderSecrets.shared.save("demo-gemini-key-1234",for:.gemini)
+            var updated=model.session.state.settings
+            updated.voiceProviderMode="auto"
+            model.session.updateSettings(updated)
+            model.voice.refreshCapability()
+
+            NSApp.appearance=NSAppearance(named:.aqua)
+            game.window?.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
+            game.openSettings(category:.voice)
+            game.settings?.window?.appearance=NSAppearance(named:.aqua)
+            game.settings?.window?.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for:.milliseconds(900))
+            try? await GameWindow.captureWindow(game.settings?.window,path:directory+"/01-voice-settings-api-keys.png")
+
+            NSApp.appearance=NSAppearance(named:.darkAqua)
+            game.settings?.window?.appearance=NSAppearance(named:.darkAqua)
+            try? await Task.sleep(for:.milliseconds(600))
+            try? await GameWindow.captureWindow(game.settings?.window,path:directory+"/02-voice-settings-api-keys-dark.png")
+
+            _ = try? VoiceProviderSecrets.shared.clear(for:.gemini)
             NSApp.terminate(nil)
         }
     }

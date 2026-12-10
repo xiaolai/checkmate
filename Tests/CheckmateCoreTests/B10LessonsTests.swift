@@ -8,7 +8,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import RealtimeConnection
 
 
 /// Records which narration a lesson asked for, without any audio.
@@ -189,9 +188,9 @@ private func b10Translated(_ source:LessonTranslation)->LessonTranslation {var t
   XCTAssertEqual(LessonLanguages.normalizedSelection("es-419"),"es-419");XCTAssertNil(LessonLanguages.normalizedSelection("fr-999"))
   for code in LessonLanguages.supported {XCTAssertEqual(LessonLanguages.normalizedSelection(code),code,"Built-in language \(code) must pass the paid-job check")}
   let source=LessonTranslation.source(library:try CourseLibrary(),index:0)
-  let client=CodexSubscriptionClient(executable:dir.appendingPathComponent("missing-codex"),automationAllowed:true,timeout:1)
+  let client=APILessonTranslator()
   do{_=try await client.translate(source:source,locale:"fr-XX",onUsage:{_,_,_ in});XCTFail("Translated an unrecognized language")}catch{XCTAssertEqual(String(describing:error),"Choose a valid language identifier.")}
-  let recorder=RealtimeLessonRecorder(timeout:1,secretProvider:{throw CheckmateError.unavailable("no secret")},socketFactory:{_ in throw CheckmateError.unavailable("no socket")})
+  let recorder=APILessonRecorder()
   do{_=try await recorder.record(script:"Bonjour.",locale:"fr-XX",voice:"cedar",onUsage:{_,_ in});XCTFail("Recorded an unrecognized language")}catch{XCTAssertEqual(String(describing:error),"Invalid recording language or voice.")}
  }
 }
@@ -210,41 +209,13 @@ final class B10LessonsStoreTests:XCTestCase {
  }
  /// LE-9: provider limit names cannot carry bidi overrides, zero-width or other invisible characters.
  func testAccountLimitNamesKeepOnlyVisibleCharacters(){
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("codex\u{202E}evil\u{200B}"),"codexevil")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("\u{2066}a\u{200D}b\u{FEFF}c\u{2069}"),"abc")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("line\nbreak"),"linebreak")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("cafe\u{0301}"),"café")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("codex_primary-2"),"codex_primary-2")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel("\u{202E}\u{200B}"),"Codex")
-  XCTAssertEqual(CodexSubscriptionClient.safeLabel(String(repeating:"a",count:100)).count,64)
- }
- /// LE-10: cancelling (as quitting does) deletes the private sign-in at once, before the async cleanup can run.
- func testCancellingDeletesThePrivateSignInImmediately()async throws {
-  let dir=try scratchDirectory(create:true)
-  let executable=dir.appendingPathComponent("fake-app-server")
-  let script="""
-  #!/usr/bin/python3
-  import os, sys, json, pathlib, time
-  here = pathlib.Path(__file__).parent
-  (here / 'scratch.txt').write_text(str(pathlib.Path(os.environ['CODEX_HOME']).parent))
-  for line in sys.stdin:
-      request = json.loads(line); method = request['method']
-      if method == 'initialized': continue
-      if method == 'account/rateLimits/read':
-          (here / 'waiting').touch(); time.sleep(10); continue
-      result = {'account': {'type': 'chatgpt'}} if method == 'account/read' else {}
-      print(json.dumps({'id': request.get('id'), 'result': result}), flush=True)
-  """
-  try Data(script.utf8).write(to:executable);try FileManager.default.setAttributes([.posixPermissions:0o755],ofItemAtPath:executable.path)
-  let client=CodexSubscriptionClient(executable:executable,automationAllowed:true,timeout:5,cleanupObserver:nil,signIn:{Token(bearer:fakeTranslationToken,expires:nil)})
-  let task=Task{try await client.accountStatus()},waiting=dir.appendingPathComponent("waiting")
-  for _ in 0..<500 where !FileManager.default.fileExists(atPath:waiting.path){try await Task.sleep(for:.milliseconds(10))}
-  let scratch=URL(fileURLWithPath:try String(contentsOf:dir.appendingPathComponent("scratch.txt"),encoding:.utf8)),auth=scratch.appendingPathComponent("codex/auth.json")
-  XCTAssertTrue(FileManager.default.fileExists(atPath:auth.path))
-  task.cancel();XCTAssertFalse(FileManager.default.fileExists(atPath:auth.path),"The private sign-in outlived the cancellation")
-  do{_=try await task.value;XCTFail("Cancellation succeeded")}catch{XCTAssertTrue(error is CancellationError)}
-  for _ in 0..<200 where FileManager.default.fileExists(atPath:scratch.path){try await Task.sleep(for:.milliseconds(20))}
-  XCTAssertFalse(FileManager.default.fileExists(atPath:scratch.path))
+  XCTAssertEqual(APILessonTranslator.safeLabel("codex\u{202E}evil\u{200B}"),"codexevil")
+  XCTAssertEqual(APILessonTranslator.safeLabel("\u{2066}a\u{200D}b\u{FEFF}c\u{2069}"),"abc")
+  XCTAssertEqual(APILessonTranslator.safeLabel("line\nbreak"),"linebreak")
+  XCTAssertEqual(APILessonTranslator.safeLabel("cafe\u{0301}"),"café")
+  XCTAssertEqual(APILessonTranslator.safeLabel("codex_primary-2"),"codex_primary-2")
+  XCTAssertEqual(APILessonTranslator.safeLabel("\u{202E}\u{200B}"),"Provider")
+  XCTAssertEqual(APILessonTranslator.safeLabel(String(repeating:"a",count:100)).count,64)
  }
 }
 

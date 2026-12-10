@@ -2,7 +2,6 @@ import AppKit
 import UniformTypeIdentifiers
 import Combine
 import CheckmateCore
-import RealtimeConnection
 @MainActor final class NativeModel:ObservableObject {
     enum ActiveBoardTraining:Equatable {
         case microDrill
@@ -81,7 +80,8 @@ import RealtimeConnection
     private var reviewSaveTask:Task<Void,Never>?
     static let progressSaveFailure=String(localized:"Your progress could not be saved. Export it before quitting.",bundle:.checkmate)
     private var shuttingDown=false
-    private var connectionStartup:ConnectionStartup<ClientSecret>?
+    private var connectionStartup:ConnectionStartup<VoiceSessionAuthorization>?
+    private var voiceModeRef:VoiceModeRef?
     /// Which Checkmate Codex starts for chess MCP, read from Codex's configuration at launch and after Set up Codex
     /// (V-15); nil until read, and never read during automation.
     @Published private(set) var codexSetup:CompanionInstallation.SetupCheck?
@@ -339,7 +339,7 @@ import RealtimeConnection
     static let failedRestorePausedMessage=Sentences.join(failedRestoreMessage,String(localized:"Your game is paused. Choose Resume Game to continue.",bundle:.checkmate))
     func resumeAfterFailedRestore(){storageError=nil;practice()}
     init() throws {
-        if !NativePolicy.silent {Task.detached{CodexSubscriptionClient.cleanAbandonedPrivateHomes()}}
+        VoiceCredentials.shared=VoiceProviderSecrets.shared
         store=StateStore(directory:ApplicationDataPaths.defaultDirectory());let state=try store.load();store.preserveFirstLaunchBackup()
         puzzlePackStore=PuzzlePackStore(directory:ApplicationDataPaths.packsDirectory(in:store.directory))
         installedPuzzlePacks=puzzlePackStore.installedPacks()
@@ -401,7 +401,15 @@ import RealtimeConnection
             lessonLanguages=try LessonLanguageController(library:learning.library,directory:store.directory,usage:usage,translator:LessonAutomationTranslator(),recorder:LessonAutomationRecorder())
             lessonLanguages.cleanupPause = .seconds(2)
         } else {
-            lessonLanguages=try LessonLanguageController(library:learning.library,directory:store.directory,usage:usage)
+            let modeStore = VoiceModeRef(initial: VoiceProviderMode(rawSetting: state.settings.voiceProviderMode))
+            voiceModeRef = modeStore
+            lessonLanguages=try LessonLanguageController(
+                library:learning.library,
+                directory:store.directory,
+                usage:usage,
+                translator:APILessonTranslator(modeProvider: { modeStore.current }),
+                recorder:APILessonRecorder(modeProvider: { modeStore.current })
+            )
         }
         lessonLanguages.language=state.settings.lessonLanguage;lessonLanguages.voice=state.settings.lessonVoice
         // A deleted review keeps its engine analysis while it waits in the Trash (so Undo brings both back); the analysis
@@ -418,6 +426,7 @@ import RealtimeConnection
         // Whose conversation the coach's history is: it is cleared whenever the coach opens for another one (practice,
         // or another network game), so the game it last opened for, however it was connected, owns what it holds.
         voice.$connection.filter{$0 == .ready}.sink{[weak self] _ in guard let self else{return};self.networkVoiceGame=self.voice.networkSession ? self.network.record?.gameID:nil}.store(in:&observations)
+        session.$state.map(\.settings.voiceProviderMode).removeDuplicates().sink{[weak self] raw in self?.voiceModeRef?.update(VoiceProviderMode(rawSetting:raw))}.store(in:&observations)
         // The lobby browses only while the network place is on screen (D1); the game itself carries on elsewhere (D9).
         session.$activity.removeDuplicates().sink{[weak self] activity in self?.network.setShown(activity == .at(.network))}.store(in:&observations)
         // A host whose Mac sleeps stops its game as interrupted (D9).
@@ -547,7 +556,7 @@ import RealtimeConnection
         learning.packs=lessonLanguages.store;voice.usageLedger=usage;voice.network=(network,networkAssistant);voice.training=trainingVoice;voice.connectionBlocked={[weak self] in self?.lessonLanguages.recording==true || self?.audio.isNarrationPlaying==true || self?.voicePreview.playing==true}
         voice.connectionBlockReason={[weak self] in self?.lessonLanguages.recording==true ? .lessonRecording:self?.voicePreview.playing==true ? .previewPlaying:.narrationPlaying}
         reconnectVoice={[weak self] in self?.voice.connect(greet:false)}
-        voicePreview.usageLedger=usage;voicePreview.consented={[weak self] in self?.session.state.settings.voiceConsent==true};voicePreview.onPlayingChanged={[weak self] playing in self?.voice.externalPlayback=playing}
+        voicePreview.usageLedger=usage;voicePreview.consented={[weak self] in self?.session.state.settings.voiceConsent==true};voicePreview.providerMode={[weak self] in VoiceProviderMode(rawSetting:self?.session.state.settings.voiceProviderMode ?? "auto")};voicePreview.onPlayingChanged={[weak self] playing in self?.voice.externalPlayback=playing}
         // Whatever else plays waits for its turn: a preview blocks connecting, and lesson playback ends a preview.
         lessonLanguages.onChangeDeferred{[weak self] in self?.resumeVoiceIfIntended()}.store(in:&observations)
         learning.$playing.filter{$0}.sink{[weak self] _ in self?.voicePreview.cancel()}.store(in:&observations)
@@ -1375,4 +1384,13 @@ import RealtimeConnection
         guard let panel=panel else{return};let name=NativeModel.exportName(title,document:document,ideas:sender.indexOfSelectedItem==1)
         let stem=(panel.nameFieldStringValue as NSString).deletingPathExtension;panel.nameFieldStringValue=(stem.isEmpty ? "review":stem)+"."+(name as NSString).pathExtension
     }
+}
+
+/// Thread-safe holder for the learner's active voice provider mode so background translation/recording jobs read it safely.
+final class VoiceModeRef: @unchecked Sendable {
+    private let lock = NSLock()
+    private var mode: VoiceProviderMode
+    init(initial: VoiceProviderMode) { self.mode = initial }
+    var current: VoiceProviderMode { lock.lock(); defer { lock.unlock() }; return mode }
+    func update(_ next: VoiceProviderMode) { lock.lock(); mode = next; lock.unlock() }
 }

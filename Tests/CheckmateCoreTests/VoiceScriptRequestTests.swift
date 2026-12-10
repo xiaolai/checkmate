@@ -7,7 +7,6 @@ import CheckmateCore
 @testable import CheckmateContent
 @testable import CheckmateApplication
 @testable import CheckmateMacPlatform
-import SaidGuard
 
 final class VoiceScriptRequestTests:XCTestCase {
     func testScriptUsesIsolatedNoContextResponseAndKeepsScopeMetadata()throws {

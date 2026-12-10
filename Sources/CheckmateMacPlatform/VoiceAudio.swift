@@ -6,7 +6,6 @@ import Foundation
 import AVFoundation
 import CoreAudio
 import Combine
-import PCM16
 public struct VoiceInputDevice:Identifiable {public let id:String,name:String}
 @MainActor public final class VoiceAudio:ObservableObject {
     @Published public private(set) var level:Double=0
@@ -52,7 +51,7 @@ public struct VoiceInputDevice:Identifiable {public let id:String,name:String}
             let interrupted=queued>0;stopOutput();if interrupted{onOutputChanged?(true)}
             let p=AVAudioPlayerNode();engine.attach(p);engine.connect(p,to:engine.mainMixerNode,format:Self.playbackFormat);p.volume=volume;player=p
         }
-        let format=input.outputFormat(forBus:0);guard format.sampleRate>0,format.channelCount>0,let target=AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:24000,channels:1,interleaved:false),let conversion=AVAudioConverter(from:format,to:target) else{throw VoiceFailure.microphoneFormat};converter=conversion
+        let format=input.outputFormat(forBus:0);guard format.sampleRate>0,format.channelCount>0,let target=AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:24000,channels:1,interleaved:false),let conversion=AVAudioConverter(from:format,to:target) else{throw VoiceFailure.microphoneUnavailable};converter=conversion
         Self.installAudioTap(on:input,format:format,target:target,conversion:conversion,epoch:epoch,owner:self)
         capture=engine;captureDevice=device;try engine.start();if voiceProcessing{player?.play();echoCancelled=true}
         configurationObserver=NotificationCenter.default.addObserver(forName:.AVAudioEngineConfigurationChange,object:engine,queue:.main){[weak self] _ in Task{@MainActor in guard let self=self,self.captureGeneration==epoch else{return};self.stopCapture();self.onInputChanged?()}}
