@@ -1,3 +1,12 @@
+# Checkmate 0.11.2
+
+Checkmate 0.11.2 adds Bring-Your-Own (BYO) puzzle pack support with interactive Stage 0–5 training board runners and Settings Kid Mode, retires the external `sayso` dependency in favor of native Keychain-backed Gemini and OpenAI APIs for voice and translation, and ships all macOS 26/27 SwiftUI and Liquid Glass HIG refinements from 0.11.1.
+
+- BYO Puzzle Packs & Interactive Stage 0–5 Training: Added `PuzzlePackStore` with `.checkmatepack` document-type registration, a Settings Kid Mode toggle, interactive Stage 0–5 training board runners with `BoardTrainingInspectorView` across drill, endgame, miniature, opening SRS, and sparring sessions, plus `Tools/make-puzzle-pack.py` for authoring custom packs.
+- Native Voice & Translation Migration: Retired the `sayso` dependency and migrated live voice coaching, voice previews, lesson narration, and translation to direct Keychain-backed Gemini and OpenAI APIs (`VoiceAPIClient`, `VoiceProviderSecrets`, native `PCM16` audio utilities, and `SaidGuard`), with refreshed Voice settings and consent flows.
+- macOS 26/27 Liquid Glass HIG & Craft: Includes the full 0.11.1 native macOS 26/27 chrome, sheet sizing, WCAG AA accent contrast, CoreAudio concurrency isolation, and refreshed `Checkmate.icon` updates.
+- Automated Verification: Verified with `test-module-boundaries.py`, `run-gates.py --check-map`, static Apple UI audit (`0 errors, 0 warnings` across 269 Swift files), universal Release build (`arm64` + `x86_64`), Developer ID signing, Apple notarization, and packaged DMG verification.
+
 # Checkmate 0.11.1
 
 Checkmate 0.11.1 brings full macOS 26/27 SwiftUI and Liquid Glass HIG remediation across native chrome, sheets, Settings, accessibility, and app icon presentation, hardened by an independent cross-model audit.
