@@ -7,14 +7,14 @@ let package = Package(
     name: "Checkmate",
     // The String Catalog's source language; the app ships English only for now (CheckmateAssets holds the catalog).
     defaultLocalization: "en",
-    platforms: [.macOS(String(minimumMacOS))],
-    products: [.library(name: "CheckmateDomain", targets: ["CheckmateDomain"]), .library(name: "CheckmateApplication", targets: ["CheckmateApplication"]), .executable(name: "CheckmateMCP", targets: ["CheckmateMCP"]), .executable(name: "CheckmateNative", targets: ["CheckmateNative"]), .executable(name: "CheckmateAcceptance", targets: ["CheckmateAcceptance"])],
+    platforms: [.macOS(String(minimumMacOS)), .iOS("17.0")],
+    products: [.library(name: "CheckmateDomain", targets: ["CheckmateDomain"]), .library(name: "CheckmateContent", targets: ["CheckmateContent"]), .library(name: "CheckmateRules", targets: ["CheckmateRules"]), .library(name: "CheckmateApplication", targets: ["CheckmateApplication"]), .executable(name: "CheckmateMCP", targets: ["CheckmateMCP"]), .executable(name: "CheckmateNative", targets: ["CheckmateNative"]), .executable(name: "CheckmateAcceptance", targets: ["CheckmateAcceptance"])],
     dependencies: [.package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1")],
     targets: [
         .target(name: "CheckmateMCPKit", dependencies: ["CheckmateCore", .product(name: "MCP", package: "swift-sdk")]),
         .executableTarget(name: "CheckmateMCP", dependencies: ["CheckmateMCPKit"]),
         .testTarget(name: "CheckmateMCPTests", dependencies: ["CheckmateMCPKit"]),
-        .target(name: "CheckmateAssets", dependencies: [], path: "Sources/CheckmateCore", resources: [.copy("Resources"), .process("Localizable.xcstrings")]),
+        .target(name: "CheckmateAssets", dependencies: [], path: "Sources/CheckmateCore", exclude: ["Resources"], resources: [.copy("BundleResources"), .process("Localizable.xcstrings")]),
         .target(name: "CheckmateDomain", dependencies: ["CheckmateAssets"]),
         .target(name: "CheckmateSupport", dependencies: ["CheckmateDomain", "CheckmateAssets"]),
         .target(name: "CheckmateRules", dependencies: ["CheckmateDomain", "CheckmateAssets", "CheckmateSupport"]),

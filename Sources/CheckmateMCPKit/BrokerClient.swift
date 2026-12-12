@@ -7,7 +7,7 @@ public struct Discovery: Sendable {
     public let endpoint: URL
     public let authorizationNonce: String
     public static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ai.xiaolai.checkmate/companion/connection.json")
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/com.lixiaolai.checkmate/companion/connection.json")
     }
     public static func read(_ file: URL) throws -> Discovery {
         var directoryStat = stat()

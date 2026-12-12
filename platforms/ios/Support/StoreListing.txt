@@ -1,0 +1,4 @@
+Checkmate for iOS is conveyed under GPL-3.0-or-later.
+Stockfish is linked in-process under GPL-3.0-or-later. The license text is Stockfish-COPYING.txt.
+Network provenance is stockfish-build.json. This app does not include the Mac Stockfish executable.
+Corresponding source for a store listing is the Checkmate tree that produced the build: ThirdParty/Stockfish/sf_19-source.tar.gz (official tag sf_19), Tools/build-stockfish.sh, and Tools/build-phone-stockfish.sh.

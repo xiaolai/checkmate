@@ -75,7 +75,7 @@ GATES = {gate['name']: gate for gate in MAP['gates']}
 ORDER = [gate['name'] for gate in MAP['gates']]
 
 
-AUTOMATION_BUNDLE = 'ai.xiaolai.checkmate.native-automation'
+AUTOMATION_BUNDLE = 'com.lixiaolai.checkmate.native-automation'
 UNVERIFIED = 3
 
 

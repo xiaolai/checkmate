@@ -1,6 +1,21 @@
 import Foundation
 public enum NativeResources {
-    public static var root: URL { { let packaged=Bundle.main.resourceURL!.appendingPathComponent("Checkmate_CheckmateAssets.bundle/Contents/Resources/Resources"); if FileManager.default.fileExists(atPath:packaged.appendingPathComponent("chess.js").path){return packaged}; return Bundle.module.resourceURL!.appendingPathComponent("Resources") }() }
+    /// The copied resource directory is `BundleResources` because an iOS bundle whose top-level directory is named `Resources` will not codesign. Mac packages that still use `Resources` keep working.
+    public static var root: URL {
+        let names = ["BundleResources", "Resources"]
+        if let base = Bundle.main.resourceURL {
+            for name in names {
+                let packaged = base.appendingPathComponent("Checkmate_CheckmateAssets.bundle/Contents/Resources/\(name)")
+                if FileManager.default.fileExists(atPath: packaged.appendingPathComponent("chess.js").path) { return packaged }
+            }
+        }
+        let moduleRoot = Bundle.module.resourceURL ?? Bundle.module.bundleURL
+        for name in names {
+            let candidate = moduleRoot.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("chess.js").path) { return candidate }
+        }
+        return moduleRoot.appendingPathComponent("BundleResources")
+    }
     public static func url(_ path:String) -> URL {root.appendingPathComponent(path)}
 }
 public extension Bundle {

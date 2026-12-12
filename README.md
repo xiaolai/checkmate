@@ -65,7 +65,7 @@ Before removing the app, choose **Remove Codex Setup…** in Settings → Connec
 used Set up Codex; it removes Checkmate's Codex connection and its companion skill (a skill
 you edited is kept). Then `brew uninstall --cask checkmate`, or drag Checkmate to the Trash.
 Your progress, saved reviews, translated lessons, recordings and usage history stay in
-`~/Library/Application Support/ai.xiaolai.checkmate`; `brew uninstall --zap --cask checkmate`
+`~/Library/Application Support/com.lixiaolai.checkmate`; `brew uninstall --zap --cask checkmate`
 removes them and the companion skill. Microphone permission is listed under System Settings →
 Privacy & Security → Microphone.
 

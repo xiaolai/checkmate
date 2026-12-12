@@ -1,6 +1,7 @@
 # SwiftPM build caches (including Intel and review scratch builds)
 /.build*/
 /.swiftpm/
+/platforms/ios/.build/
 
 # Generated application bundles, packages and verification evidence
 /build/

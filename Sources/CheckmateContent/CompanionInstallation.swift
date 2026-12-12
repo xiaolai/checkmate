@@ -4,6 +4,15 @@ import CheckmateSupport
 import Foundation
 import Darwin
 
+/// The Mac API is unavailable on iOS. Codex setup is not part of the phone practice game; the default only has to compile.
+public func companionHomeDirectory() -> URL {
+#if os(macOS)
+    FileManager.default.homeDirectoryForCurrentUser
+#else
+    URL(fileURLWithPath: NSHomeDirectory())
+#endif
+}
+
 /// Resolves the local `codex` CLI binary across `PATH` and common macOS per-user install directories.
 public enum CodexExecutable {
     /// Ordered candidate directories searched after `PATH` (personal installs, Homebrew, Volta/Bun/pnpm, nvm newest-first).
@@ -79,11 +88,11 @@ public enum CompanionInstallation {
     public enum SkillState: Equatable { case notInstalled, current, outdated, customized }
     /// What removing the setup did with the skill: removed Checkmate's copy, found none, or kept the learner's edits.
     public enum SkillRemoval: Equatable { case removed, absent, kept }
-    static func isRelease(_ bundleIdentifier: String?) -> Bool { bundleIdentifier == "ai.xiaolai.checkmate" }
+    static func isRelease(_ bundleIdentifier: String?) -> Bool { bundleIdentifier == "com.lixiaolai.checkmate" }
     /// Like the MCP registration, a development build's skill has its own name and folder, so installing or removing it
     /// never touches the released app's skill.
     public static func skillName(bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> String { isRelease(bundleIdentifier) ? "checkmate-companion" : "checkmate-companion-development" }
-    public static func skillFolder(home: URL = FileManager.default.homeDirectoryForCurrentUser, bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> URL { home.appendingPathComponent(".codex/skills/" + skillName(bundleIdentifier: bundleIdentifier)) }
+    public static func skillFolder(home: URL = companionHomeDirectory(), bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> URL { home.appendingPathComponent(".codex/skills/" + skillName(bundleIdentifier: bundleIdentifier)) }
     static func skillFile(home: URL, bundleIdentifier: String?) -> URL { skillFolder(home: home, bundleIdentifier: bundleIdentifier).appendingPathComponent("SKILL.md") }
     static func markerFile(home: URL, bundleIdentifier: String?) -> URL { skillFolder(home: home, bundleIdentifier: bundleIdentifier).appendingPathComponent(".checkmate-installed.sha256") }
     /// The skill text this build installs: a development build renames the bundled skill to match its folder.
@@ -92,7 +101,7 @@ public enum CompanionInstallation {
         guard !isRelease(bundleIdentifier), text.hasPrefix(released) else { return bundled }
         return Data(("---\nname: " + skillName(bundleIdentifier: bundleIdentifier) + "\n" + text.dropFirst(released.count)).utf8) // not localized: skill file front matter
     }
-    public static func skillState(bundled: Data, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> SkillState {
+    public static func skillState(bundled: Data, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = companionHomeDirectory()) -> SkillState {
         let bundled = installedText(bundled, bundleIdentifier: bundleIdentifier)
         guard let installed = try? Data(contentsOf: skillFile(home: home, bundleIdentifier: bundleIdentifier)) else { return .notInstalled }
         if installed == bundled { return .current }
@@ -100,7 +109,7 @@ public enum CompanionInstallation {
         guard let recorded = try? String(contentsOf: markerFile(home: home, bundleIdentifier: bundleIdentifier), encoding: .utf8), recorded.trimmingCharacters(in: .whitespacesAndNewlines) == reviewHash(installed) else { return .customized }
         return .outdated
     }
-    @discardableResult public static func register(executable: URL, codex: URL, skill: Data, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> SkillState {
+    @discardableResult public static func register(executable: URL, codex: URL, skill: Data, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = companionHomeDirectory(), environment: [String: String] = ProcessInfo.processInfo.environment) throws -> SkillState {
         guard FileManager.default.isExecutableFile(atPath: executable.path), FileManager.default.isExecutableFile(atPath: codex.path) else {
             throw CheckmateError.unavailable(String(localized:"Install Codex on this Mac first.",bundle:.checkmate))
         }
@@ -123,7 +132,7 @@ public enum CompanionInstallation {
     }
     /// Undoes Set up Codex: removes this build's MCP registration and Checkmate's own skill copy. A customized
     /// skill is kept, and so is anything else the learner added to its folder.
-    @discardableResult public static func unregister(codex: URL, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = FileManager.default.homeDirectoryForCurrentUser, bundledSkill: Data, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> SkillRemoval {
+    @discardableResult public static func unregister(codex: URL, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = companionHomeDirectory(), bundledSkill: Data, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> SkillRemoval {
         if NativePolicy.silent, let real = installedCodex(), codex.resolvingSymlinksInPath() == real.resolvingSymlinksInPath() {
             throw CheckmateError.unavailable(String(localized:"Codex setup is disabled during automation.",bundle:.checkmate))
         }
@@ -159,6 +168,10 @@ public enum CompanionInstallation {
     /// Runs Codex for at most 20 seconds. Both outputs are drained to the end so a talkative Codex never blocks on a
     /// full pipe; standard output is discarded and the start of the error output kept, logged, and reported on failure.
     private static func runCodex(_ codex: URL, _ arguments: [String], environment: [String: String], timedOut: String, failed: String) throws {
+        #if !os(macOS)
+        _ = (codex, arguments, environment, timedOut)
+        throw CheckmateError.unavailable(failed)
+        #else
         let process = Process(); process.executableURL = codex; process.arguments = arguments; process.environment = environment
         let output = Pipe(), errors = Pipe(); process.standardOutput = output; process.standardError = errors
         let completion = DispatchSemaphore(value: 0); process.terminationHandler = { _ in completion.signal() }
@@ -190,6 +203,7 @@ public enum CompanionInstallation {
             throw CodexCommandFailure(message: failed, details: firstLine(said))
         }
         if !said.isEmpty { NativeLog.companion.info("codex \(command, privacy: .public): \(text, privacy: .public)") }
+        #endif
     }
     /// The first `outputLimit` bytes of Codex's error output, appended from the draining thread.
     private final class ErrorOutput: @unchecked Sendable {
@@ -211,7 +225,7 @@ public enum CompanionInstallation {
     static func configurationURL(home: URL, environment: [String: String]) -> URL {
         codexHome(environment: environment, home: home).appendingPathComponent("config.toml")
     }
-    public static func registration(bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> Registration {
+    public static func registration(bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = companionHomeDirectory(), environment: [String: String] = ProcessInfo.processInfo.environment) -> Registration {
         let url = configurationURL(home: home, environment: environment)
         guard FileManager.default.fileExists(atPath: url.path) else { return .absent }
         let text: String
@@ -300,7 +314,7 @@ public enum CompanionInstallation {
         /// Codex has a Checkmate registration of some kind.
         public var registered: Bool { self != .notSetUp }
     }
-    public static func setupCheck(executable: URL, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> SetupCheck {
+    public static func setupCheck(executable: URL, bundleIdentifier: String? = Bundle.main.bundleIdentifier, home: URL = companionHomeDirectory(), environment: [String: String] = ProcessInfo.processInfo.environment) -> SetupCheck {
         switch registration(bundleIdentifier: bundleIdentifier, home: home, environment: environment) {
         case .absent: return .notSetUp
         case .unreadable: return .unknown
@@ -324,7 +338,7 @@ public enum CompanionInstallation {
     /// The Codex executable: an app opened from Finder gets a minimal PATH, so after PATH the
     /// usual install locations are searched too (Homebrew, /usr/local, ~/.local/bin, npm global, Volta, Bun, pnpm and
     /// every nvm Node, newest first). Only an absolute, executable regular file is returned.
-    public static func installedCodex(home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+    public static func installedCodex(home: URL = companionHomeDirectory(), environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
         CodexExecutable.resolve(explicit: nil, path: environment["PATH"] ?? "", candidates: CodexExecutable.candidates(home: home.path)).map { URL(fileURLWithPath: $0) }
     }
 }

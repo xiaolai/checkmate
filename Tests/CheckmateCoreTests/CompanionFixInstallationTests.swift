@@ -13,7 +13,7 @@ import CheckmateCore
 /// Audit #9, #10, #25, #26: a development build's skill is separate from the released one, removal deletes only the
 /// files Checkmate wrote, and removal reports whether the skill was removed, absent or kept.
 final class CompanionFixInstallationTests: XCTestCase {
-    private let tool = URL(fileURLWithPath: "/usr/bin/true"), release = "ai.xiaolai.checkmate", development = "ai.xiaolai.checkmate.native-development"
+    private let tool = URL(fileURLWithPath: "/usr/bin/true"), release = "com.lixiaolai.checkmate", development = "com.lixiaolai.checkmate.native-development"
     private let skill = Data("---\nname: checkmate-companion\ndescription: test\n---\n\nBody\n".utf8)
     private func home() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

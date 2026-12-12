@@ -831,6 +831,34 @@
     "Tools/actool.sh",
     "Tools/build-stockfish.sh"
    ]
+  },
+  {
+   "name": "mobile-parity",
+   "run": "python3 scripts/test-mobile-parity-ledger.py > \"$CHECKMATE_EVIDENCE_DIR/mobile-parity-results.json\"",
+   "result": "mobile-parity-results.json",
+   "key": "mobileParity",
+   "inputs": [
+    "scripts/test-mobile-parity-ledger.py",
+    "scripts/check-mobile-parity-ledger.py",
+    "docs/mobile-parity-ledger.json"
+   ]
+  },
+  {
+   "name": "ios-playable",
+   "run": "bash scripts/ios-playable-tests.sh > \"$CHECKMATE_EVIDENCE_DIR/ios-playable-tests.log\" && python3 -c 'import json,sys; json.dump({\"passed\": True}, sys.stdout); sys.stdout.write(\"\\n\")' > \"$CHECKMATE_EVIDENCE_DIR/ios-playable-results.json\"",
+   "result": "ios-playable-results.json",
+   "key": "iosPlayable",
+   "inputs": [
+    "scripts/ios-playable-tests.sh",
+    "scripts/assemble-ios-playable.sh",
+    "Tools/build-phone-stockfish.sh",
+    "Tools/phone-stockfish/*",
+    "platforms/ios/*",
+    "Sources/CheckmateApplication/PhoneBoard.swift",
+    "Sources/CheckmateApplication/PuzzlePackStore.swift",
+    "Sources/CheckmateContent/CompanionInstallation.swift",
+    "Package.swift"
+   ]
   }
  ],
  "untested": {

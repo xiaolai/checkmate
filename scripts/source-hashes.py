@@ -13,8 +13,8 @@ import json
 import pathlib
 import sys
 
-FILES = ["Package.swift", "Package.resolved", "build.sh", "Version.env", "Release.entitlements"]
-FOLDERS = ["Sources", "Tests", "scripts", "Tools", "Artwork", "companion", "Content"]
+FILES = ["Package.swift", "Package.resolved", "build.sh", "Version.env", "Release.entitlements", "docs/mobile-parity-ledger.json"]
+FOLDERS = ["Sources", "Tests", "scripts", "Tools", "Artwork", "companion", "Content", "platforms/ios"]
 
 
 def hash_tree(root: pathlib.Path, files: list, folders: list) -> dict:

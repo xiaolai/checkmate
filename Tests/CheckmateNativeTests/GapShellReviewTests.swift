@@ -90,7 +90,7 @@ final class GapShellReviewTestsGeometry:XCTestCase {
 @MainActor final class GapShellReviewTestsPolicy:XCTestCase {
     func testIsolationRequiresAnExplicitDataDirectory(){
         let saved=ProcessInfo.processInfo.environment["CHECKMATE_DATA_DIR"];defer{if let saved{setenv("CHECKMATE_DATA_DIR",saved,1)}else{unsetenv("CHECKMATE_DATA_DIR")}}
-        XCTAssertTrue(NativePolicy.silent);XCTAssertNotEqual(Bundle.main.bundleIdentifier,"ai.xiaolai.checkmate","test host must not carry the release identifier")
+        XCTAssertTrue(NativePolicy.silent);XCTAssertNotEqual(Bundle.main.bundleIdentifier,"com.lixiaolai.checkmate","test host must not carry the release identifier")
         unsetenv("CHECKMATE_DATA_DIR");XCTAssertFalse(AppDelegate.isolatedAutomation,"scenario flags accepted without an isolated data directory")
         setenv("CHECKMATE_DATA_DIR",FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,1);XCTAssertTrue(AppDelegate.isolatedAutomation,"a silent, isolated, non-release process must accept scenario flags")
     }

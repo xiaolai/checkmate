@@ -13,7 +13,7 @@ rm -rf "$output/LanSpike.app"
 mkdir -p "$app/MacOS"
 xcrun swiftc -O ${CHECKMATE_SPIKE_TARGET:+-target $CHECKMATE_SPIKE_TARGET} Tools/lan-spike.swift -o "$app/MacOS/lan-spike"
 cat > "$app/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleExecutable</key><string>lan-spike</string><key>CFBundleIdentifier</key><string>ai.xiaolai.checkmate.lan-spike</string><key>CFBundleName</key><string>LanSpike</string><key>CFBundleVersion</key><string>1</string><key>LSUIElement</key><true/><key>NSLocalNetworkUsageDescription</key><string>Checkmate finds and connects to games on your local network</string><key>NSBonjourServices</key><array><string>_checkmate-auto._tcp</string></array></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleExecutable</key><string>lan-spike</string><key>CFBundleIdentifier</key><string>com.lixiaolai.checkmate.lan-spike</string><key>CFBundleName</key><string>LanSpike</string><key>CFBundleVersion</key><string>1</string><key>LSUIElement</key><true/><key>NSLocalNetworkUsageDescription</key><string>Checkmate finds and connects to games on your local network</string><key>NSBonjourServices</key><array><string>_checkmate-auto._tcp</string></array></dict></plist>
 PLIST
 if [[ -n "${2:-}" ]]; then
   codesign --force --sign "$2" ${3:+--keychain "$3"} "$output/LanSpike.app"

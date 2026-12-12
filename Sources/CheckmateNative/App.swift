@@ -11,10 +11,12 @@ import CheckmateCore
     var updateChecker=UpdateChecker.live,pasteboard=NSPasteboard.general,recents=NativePolicy.silent ? RecentFiles.memory():RecentFiles.documents,help:HelpWindow?,sharePicker:NSSharingServicePicker?
     weak var fileMenu:NSMenu?,recentMenu:NSMenu?
     /// Silent, with an explicit isolated data directory, and not the released app's identifier.
-    static var isolatedAutomation:Bool {NativePolicy.silent && ProcessInfo.processInfo.environment["CHECKMATE_DATA_DIR"] != nil && Bundle.main.bundleIdentifier != "ai.xiaolai.checkmate"}
+    static var isolatedAutomation:Bool {NativePolicy.silent && ProcessInfo.processInfo.environment["CHECKMATE_DATA_DIR"] != nil && Bundle.main.bundleIdentifier != "com.lixiaolai.checkmate"}
     func applicationDidFinishLaunching(_ notification:Notification){
         if let destination=argument(after:"--package-check") {Task{do{let rules=try ChessRules(),course=try CourseLibrary();let analysis=try await NativeEngine().analyze(fen:rules.fen,skill:0,budget:100,multiPv:1);guard let move=analysis.bestMove else{throw CheckmateError.unavailable(String(localized:"No packaged engine move",bundle:.checkmate))};_ = try rules.move(uci:move);let result:[String:Any]=["passed":true,"resourceRoot":NativeResources.root.path,"lessons":course.lessons.count,"engineMove":move];try JSONSerialization.data(withJSONObject:result,options:.prettyPrinted).write(to:URL(fileURLWithPath:destination));NSApp.terminate(nil)}catch{NSApp.terminate(nil)}};return}
         do {
+            try ApplicationDataPaths.adoptPreviousSupportDirectory()
+            VoiceProviderSecrets.adoptPreviousKeychain()
             let root=ApplicationDataPaths.defaultDirectory();try createPrivateDirectory(root)
             // A lock file that cannot be opened is a problem with the data folder, not a second copy: say so.
             let lock=lockInstance(root)

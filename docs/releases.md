@@ -59,8 +59,8 @@ the signing identity (`CHECKMATE_SIGN_ID`, default the Developer ID) is in this 
 fails only after the build host has built the app.
 `scripts/check-package.py` checks every package's version, build number, microphone usage string,
 license files and the deployment target of each architecture slice; non-release builds must use their own
-`ai.xiaolai.checkmate.*` identifier. `--release-identity` (the unsigned release build) also requires
-`ai.xiaolai.checkmate` and the `CheckmateSourceCommit` stamp; `--release` (the mounted DMG) adds a
+`com.lixiaolai.checkmate.*` identifier. `--release-identity` (the unsigned release build) also requires
+`com.lixiaolai.checkmate` and the `CheckmateSourceCommit` stamp; `--release` (the mounted DMG) adds a
 Developer ID signature, hardened runtime and secure timestamp on the app, CheckmateMCP and the engine.
 Both hosts receive `build/release/Checkmate-<version>.dmg`; only the final
 stapled DMG is distributable. Keep its SHA256 and matching source archive together.

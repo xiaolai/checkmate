@@ -48,7 +48,7 @@ baseline=$(mktemp)
 trap 'rm -rf "$snapshot" "$baseline"' EXIT
 [[ -n "$evidence" ]] || (cd "$snapshot" && python3 scripts/source-hashes.py .) > "$baseline"
 (cd "$snapshot" && accepted_tree && live_voice_tree)
-(cd "$snapshot" && CHECKMATE_CONFIGURATION=release CHECKMATE_APP_NAME=Checkmate CHECKMATE_BUNDLE_ID=ai.xiaolai.checkmate bash build.sh)
+(cd "$snapshot" && CHECKMATE_CONFIGURATION=release CHECKMATE_APP_NAME=Checkmate CHECKMATE_BUNDLE_ID=com.lixiaolai.checkmate bash build.sh)
 (cd "$snapshot" && accepted_tree)
 if [[ -z "$evidence" ]]; then
     diff -q "$baseline" <(cd "$snapshot" && python3 scripts/source-hashes.py .) >/dev/null \

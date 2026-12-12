@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 python3 scripts/test_host.py "Bonjour preparation" || exit 1
 target=host
 case "${1:-}" in "") ;; --pair) target=pair ;; *) echo "Usage: prepare-bonjour.sh [--pair]" >&2; exit 2 ;; esac
-CHECKMATE_BUNDLE_ID=ai.xiaolai.checkmate.native-automation CHECKMATE_APP_NAME=CheckmateAutomation bash build.sh >/dev/null
+CHECKMATE_BUNDLE_ID=com.lixiaolai.checkmate.native-automation CHECKMATE_APP_NAME=CheckmateAutomation bash build.sh >/dev/null
 fingerprint=$(bash scripts/automation-identity.sh fingerprint)
 CHECKMATE_PREPARE_TARGET="$target" CHECKMATE_IDENTITY_FINGERPRINT="$fingerprint" python3 - <<'PY'
 import datetime

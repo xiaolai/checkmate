@@ -7,7 +7,7 @@ mode.add_argument('--release', action='store_true', help='signed, notarized rele
 arguments = parser.parse_args()
 app = arguments.app
 release_identity = arguments.release or arguments.release_identity
-RELEASE_BUNDLE_ID = 'ai.xiaolai.checkmate'
+RELEASE_BUNDLE_ID = 'com.lixiaolai.checkmate'
 root = pathlib.Path(__file__).resolve().parents[1]
 info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
 if info.get('CFBundlePackageType') != 'APPL':
@@ -72,9 +72,12 @@ if not len(bundles) == 1:
 bundle = bundles[0]
 if bundle.name != 'Checkmate_CheckmateAssets.bundle':
     raise RuntimeError('Resource bundle belongs to a retired target')
-resources = bundle / 'Contents/Resources/Resources'
-if not resources.is_dir():
-    resources = bundle / 'Resources'
+resources = next((path for path in (
+    bundle / 'Contents/Resources/BundleResources',
+    bundle / 'Contents/Resources/Resources',
+    bundle / 'BundleResources',
+    bundle / 'Resources',
+) if path.is_dir()), bundle / 'Contents/Resources/BundleResources')
 # The String Catalog compiles to .lproj tables. For the source language the compiler emits only the plural table
 # (Localizable.stringsdict): every other English string is the code's own text. A missing key falls back to that text,
 # so the plural table shows the loss: without it every count reads "1 moves". Each shipped .lproj must hold exactly what

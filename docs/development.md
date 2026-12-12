@@ -62,7 +62,7 @@ Protection is not a guarantee of safety or a favorable exchange.
 
 ## Data and connection isolation
 
-Development data lives in `~/Library/Application Support/ai.xiaolai.checkmate.native-development`.
+Development data lives in `~/Library/Application Support/com.lixiaolai.checkmate.native-development`.
 Automation supplies `--data-dir` and uses a separate bundle identifier.
 The native MCP discovery file lives in that data directory's `companion` folder.
 The existing adapter accepts its path through `BrokerClient`; registered production

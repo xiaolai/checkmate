@@ -67,7 +67,7 @@ public struct UsageTotals: Equatable {
     public let directory: URL
     @Published public private(set) var unavailable=false
     private var rejectedRootSymlink=false
-    private let persistenceQueue=DispatchQueue(label:"ai.xiaolai.checkmate.usage-persistence",qos:.utility)
+    private let persistenceQueue=DispatchQueue(label:"com.lixiaolai.checkmate.usage-persistence",qos:.utility)
     private var pendingPersistence:DispatchWorkItem?
     private var persistenceRevision=0
     private struct File: Codable, Sendable { var version: Int=1; var records:[UsageRecord] }

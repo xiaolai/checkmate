@@ -401,6 +401,10 @@ public final class PuzzlePackStore {
     }
 
     private func extractArchive(_ archiveURL:URL,to destination:URL)throws {
+        #if !os(macOS)
+        _ = (archiveURL, destination)
+        throw CheckmateError.invalid(String(localized:"The puzzle pack archive could not be unpacked.",bundle:.checkmate))
+        #else
         let process=Process()
         process.executableURL=URL(fileURLWithPath:"/usr/bin/ditto") // not localized: system binary
         process.arguments=["-xk",archiveURL.path,destination.path] // not localized: ditto flags
@@ -415,6 +419,7 @@ public final class PuzzlePackStore {
         guard process.terminationStatus == 0 else {
             throw CheckmateError.invalid(String(localized:"The puzzle pack archive is damaged or unsupported.",bundle:.checkmate))
         }
+        #endif
     }
 
     // MARK: - Persistence

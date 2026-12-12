@@ -22,7 +22,7 @@ from app_driver import compile_helpers, without_automation  # noqa: F401 - compi
 root = pathlib.Path(__file__).resolve().parents[1]
 INSTALLED = pathlib.Path.home() / "Applications" / "CheckmateAutomation.app"
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-AUTOMATION_BUNDLE = "ai.xiaolai.checkmate.native-automation"
+AUTOMATION_BUNDLE = "com.lixiaolai.checkmate.native-automation"
 BUILT = root / "build/CheckmateAutomation.app"
 
 
@@ -331,7 +331,7 @@ class Instance:
 
     def connection_log(self):
         """This instance's network and app log lines since it started, kept with its evidence."""
-        predicate = f'processID == {self.pid} AND (subsystem == "com.apple.network" OR subsystem == "ai.xiaolai.checkmate")'
+        predicate = f'processID == {self.pid} AND (subsystem == "com.apple.network" OR subsystem == "com.lixiaolai.checkmate")'
         command = ["/usr/bin/log", "show", "--style", "compact", "--last", f"{int(time.monotonic() - self.started) + 30}s", "--predicate", predicate]
         target = self.evidence / f"connection-{self.name}.log"
         target.unlink(missing_ok=True)

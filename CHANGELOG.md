@@ -1,3 +1,12 @@
+# Checkmate 0.12.0
+
+Checkmate 0.12.0 changes the released application identifier to `com.lixiaolai.checkmate`. The first launch of the released app moves the previous support folder and copies saved Gemini and OpenAI voice keys into the new keychain service, so existing games, lessons, and voice keys stay. Development and automation builds keep their own data directory.
+
+The source tree also includes an iOS practice game (tap or drag, in-process Stockfish, and a place to save Gemini and OpenAI API keys). That phone build is not part of the Mac disk image, and the speaking voice coach remains on the Mac.
+
+- Automated verification: identity tests, including the support-folder move, ran on the test host. The full acceptance suite and the live voice check did not run for this release.
+- No person has reviewed this build in play. The human-acceptance notes from 0.9.0 (review grades, the beginner opponent, how the voice coach sounds in review) are unchanged and still open.
+
 # Checkmate 0.11.2
 
 Checkmate 0.11.2 adds Bring-Your-Own (BYO) puzzle pack support with interactive Stage 0–5 training board runners and Settings Kid Mode, retires the external `sayso` dependency in favor of native Keychain-backed Gemini and OpenAI APIs for voice and translation, and ships all macOS 26/27 SwiftUI and Liquid Glass HIG refinements from 0.11.1.

@@ -7,7 +7,7 @@ mkdir -p "$checkmate_review_evidence"
 rm -f "$checkmate_review_evidence"/review-ui-results.json "$checkmate_review_evidence"/shutdown-persistence-result.json \
   "$checkmate_review_evidence"/open-panel-ready.json "$checkmate_review_evidence"/ax-request-*.json "$checkmate_review_evidence"/ax-result-*.json
 checkmate_review_data=$(mktemp -d "${TMPDIR:-/tmp}/checkmate-review-state.XXXXXX")
-CHECKMATE_BUNDLE_ID=ai.xiaolai.checkmate.native-review-automation CHECKMATE_APP_NAME=CheckmateReviewAutomation bash build.sh > "$checkmate_review_evidence/build.log" 2>&1
+CHECKMATE_BUNDLE_ID=com.lixiaolai.checkmate.native-review-automation CHECKMATE_APP_NAME=CheckmateReviewAutomation bash build.sh > "$checkmate_review_evidence/build.log" 2>&1
 # The out-of-process helper answers the scenario's accessibility requests and clicks with the real pointer.
 xcrun swiftc Tools/ReviewScenario.swift -o "$checkmate_review_evidence/review-scenario-helper"
 "$checkmate_review_evidence/review-scenario-helper" "$checkmate_review_evidence" > "$checkmate_review_evidence/helper.log" 2>&1 &

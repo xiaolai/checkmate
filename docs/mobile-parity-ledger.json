@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "platforms": ["ios", "android", "harmony"],
+  "surfaces": [
+    {
+      "id": "practice",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/GameSessionTests.swift#testImportedStateInstallsValidatedBoard", "scope": "A legal practice game, its history, and importing a saved practice board. Mac peek, demonstrations, and window chrome stay on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/GameSessionTests.swift#testImportedStateInstallsValidatedBoard", "scope": "A legal practice game, its history, and importing a saved practice board. Mac peek, demonstrations, and window chrome stay on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/GameSessionTests.swift#testImportedStateInstallsValidatedBoard", "scope": "A legal practice game, its history, and importing a saved practice board. Mac peek, demonstrations, and window chrome stay on the Mac."}
+      }
+    },
+    {
+      "id": "lesson",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LessonAttemptTests.swift#testMateSucceedsAndStalemateIsARecoverableFailure", "scope": "Lesson exercise judgement and saved attempts. The recording studio and translation jobs stay on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LessonAttemptTests.swift#testMateSucceedsAndStalemateIsARecoverableFailure", "scope": "Lesson exercise judgement and saved attempts. The recording studio and translation jobs stay on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LessonAttemptTests.swift#testMateSucceedsAndStalemateIsARecoverableFailure", "scope": "Lesson exercise judgement and saved attempts. The recording studio and translation jobs stay on the Mac."}
+      }
+    },
+    {
+      "id": "puzzle-library",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/LearningPresentationTests.swift#testAPuzzleRowShowsAndReadsItsStandingReviewMarkerAndLevel", "scope": "The puzzle list and each row's standing review marker. The Mac sidebar stays on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/LearningPresentationTests.swift#testAPuzzleRowShowsAndReadsItsStandingReviewMarkerAndLevel", "scope": "The puzzle list and each row's standing review marker. The Mac sidebar stays on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/LearningPresentationTests.swift#testAPuzzleRowShowsAndReadsItsStandingReviewMarkerAndLevel", "scope": "The puzzle list and each row's standing review marker. The Mac sidebar stays on the Mac."}
+      }
+    },
+    {
+      "id": "puzzle",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateDomainTests/PuzzleRefutationTests.swift#testAWrongMoveSaysWhatRefutesIt", "scope": "A wrong puzzle move is refuted the same way, and a clean solve advances the schedule."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateDomainTests/PuzzleRefutationTests.swift#testAWrongMoveSaysWhatRefutesIt", "scope": "A wrong puzzle move is refuted the same way, and a clean solve advances the schedule."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateDomainTests/PuzzleRefutationTests.swift#testAWrongMoveSaysWhatRefutesIt", "scope": "A wrong puzzle move is refuted the same way, and a clean solve advances the schedule."}
+      }
+    },
+    {
+      "id": "training-library",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/TrainingCatalogTests.swift#testEveryPublishedScenarioValidates", "scope": "The published training catalog lists and validates the same entries."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/TrainingCatalogTests.swift#testEveryPublishedScenarioValidates", "scope": "The published training catalog lists and validates the same entries."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/TrainingCatalogTests.swift#testEveryPublishedScenarioValidates", "scope": "The published training catalog lists and validates the same entries."}
+      }
+    },
+    {
+      "id": "training",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/TrainingSessionTests.swift#testResumeReplaysTheSavedAttemptExactly", "scope": "A saved training attempt resumes by replaying the same actions."},
+        "android": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/TrainingSessionTests.swift#testResumeReplaysTheSavedAttemptExactly", "scope": "A saved training attempt resumes by replaying the same actions."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/TrainingSessionTests.swift#testResumeReplaysTheSavedAttemptExactly", "scope": "A saved training attempt resumes by replaying the same actions."}
+      }
+    },
+    {
+      "id": "mini-game",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/MiniGameTests.swift#testEveryCompetitiveGameHasLegalComputerReply", "scope": "Competitive mini-games keep a legal computer reply, and saved games round-trip."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/MiniGameTests.swift#testEveryCompetitiveGameHasLegalComputerReply", "scope": "Competitive mini-games keep a legal computer reply, and saved games round-trip."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/MiniGameTests.swift#testEveryCompetitiveGameHasLegalComputerReply", "scope": "Competitive mini-games keep a legal computer reply, and saved games round-trip."}
+      }
+    },
+    {
+      "id": "network-play",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "android": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateMacPlatform"}
+      }
+    },
+    {
+      "id": "review",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/ReviewTests.swift#testTreeAndOriginalRoundTrip", "scope": "A review tree and the original game round-trip. The Mac review workspace and batch multi-PV analysis stay on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/ReviewTests.swift#testTreeAndOriginalRoundTrip", "scope": "A review tree and the original game round-trip. The Mac review workspace and batch multi-PV analysis stay on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/ReviewTests.swift#testTreeAndOriginalRoundTrip", "scope": "A review tree and the original game round-trip. The Mac review workspace and batch multi-PV analysis stay on the Mac."}
+      }
+    },
+    {
+      "id": "progress-import-export",
+      "platforms": {
+        "ios": {"verdict": "same", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LearnerStoreTests.swift#testLosslessExportWipeImportAndForwardCompatibility", "scope": "Export, wipe, and import keep learner records, including unknown future fields."},
+        "android": {"verdict": "same", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LearnerStoreTests.swift#testLosslessExportWipeImportAndForwardCompatibility", "scope": "Export, wipe, and import keep learner records, including unknown future fields."},
+        "harmony": {"verdict": "same", "owner": "CheckmateApplication", "oracle": "Tests/CheckmateCoreTests/LearnerStoreTests.swift#testLosslessExportWipeImportAndForwardCompatibility", "scope": "Export, wipe, and import keep learner records, including unknown future fields."}
+      }
+    },
+    {
+      "id": "voice-coach",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "android": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateMacPlatform"}
+      }
+    },
+    {
+      "id": "codex-companion",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateContent"},
+        "android": {"verdict": "absent", "owner": "CheckmateContent"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateContent"}
+      }
+    },
+    {
+      "id": "board-interaction",
+      "platforms": {
+        "ios": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone accepts a tap or a drag that names the same origin and destination squares. Hover, AppKit drawers, the menu bar, and the 600-point minimum window stay on the Mac. Legal and illegal moves stay those decided by RulesTests.testIllegalMoveDoesNotChangeState."},
+        "android": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone accepts a tap or a drag that names the same origin and destination squares. Hover, AppKit drawers, the menu bar, and the 600-point minimum window stay on the Mac. Legal and illegal moves stay those decided by RulesTests.testIllegalMoveDoesNotChangeState."},
+        "harmony": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone accepts a tap or a drag that names the same origin and destination squares. Hover, AppKit drawers, the menu bar, and the 600-point minimum window stay on the Mac. Legal and illegal moves stay those decided by RulesTests.testIllegalMoveDoesNotChangeState."}
+      }
+    },
+    {
+      "id": "engine-process",
+      "platforms": {
+        "ios": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone runs Stockfish inside the app process on a background thread and sends the same UCI commands, including go nodes, as UCIWorkerTests.testANodeLimitIsSentAsGoNodes. It does not launch the Mac executable with Foundation.Process."},
+        "android": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone runs Stockfish inside the app process on a background thread and sends the same UCI commands, including go nodes, as UCIWorkerTests.testANodeLimitIsSentAsGoNodes. It does not launch the Mac executable with Foundation.Process."},
+        "harmony": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone runs Stockfish inside the app process on a background thread and sends the same UCI commands, including go nodes, as UCIWorkerTests.testANodeLimitIsSentAsGoNodes. It does not launch the Mac executable with Foundation.Process."}
+      }
+    },
+    {
+      "id": "gpl-stockfish",
+      "platforms": {
+        "ios": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone links Stockfish in-process, so the application is conveyed under GPL-3.0-or-later with Stockfish-COPYING.txt and the network provenance in stockfish-build.json. It does not ship the Mac executable. Corresponding source goes out with the store listing."},
+        "android": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone links Stockfish in-process, so the application is conveyed under GPL-3.0-or-later with Stockfish-COPYING.txt and the network provenance in stockfish-build.json. It does not ship the Mac executable. Corresponding source goes out with the store listing."},
+        "harmony": {"verdict": "differ", "owner": "CheckmateEngine", "allowed_difference": "The phone links Stockfish in-process, so the application is conveyed under GPL-3.0-or-later with Stockfish-COPYING.txt and the network provenance in stockfish-build.json. It does not ship the Mac executable. Corresponding source goes out with the store listing."}
+      }
+    },
+    {
+      "id": "kid-mode",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/PolgarV2NativeUITests.swift#testKidModeToggleAndPackImportUnlockWithoutEnvVars", "scope": "The Kid Mode toggle persists in saved settings and changes the learner profile."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/PolgarV2NativeUITests.swift#testKidModeToggleAndPackImportUnlockWithoutEnvVars", "scope": "The Kid Mode toggle persists in saved settings and changes the learner profile."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/PolgarV2NativeUITests.swift#testKidModeToggleAndPackImportUnlockWithoutEnvVars", "scope": "The Kid Mode toggle persists in saved settings and changes the learner profile."}
+      }
+    },
+    {
+      "id": "settings-board",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/PersistenceTests.swift#testStudioDefaultsAndLegacyThemesDecode", "scope": "Saved board themes are studio and eink, including High Contrast. Mac window geometry stays on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/PersistenceTests.swift#testStudioDefaultsAndLegacyThemesDecode", "scope": "Saved board themes are studio and eink, including High Contrast. Mac window geometry stays on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/PersistenceTests.swift#testStudioDefaultsAndLegacyThemesDecode", "scope": "Saved board themes are studio and eink, including High Contrast. Mac window geometry stays on the Mac."}
+      }
+    },
+    {
+      "id": "settings-sound",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/NetworkClockTests.swift#testTheWarningSoundIsSilentUnderAutomation", "scope": "Move sounds and effects volume obey the saved settings."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/NetworkClockTests.swift#testTheWarningSoundIsSilentUnderAutomation", "scope": "Move sounds and effects volume obey the saved settings."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateNativeTests/NetworkClockTests.swift#testTheWarningSoundIsSilentUnderAutomation", "scope": "Move sounds and effects volume obey the saved settings."}
+      }
+    },
+    {
+      "id": "settings-lessons",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/B10LessonsTests.swift#testPreviewGateMatchesNarrationPolicy", "scope": "Narration on/off and narration volume obey the saved settings. Lesson recording stays on the Mac."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/B10LessonsTests.swift#testPreviewGateMatchesNarrationPolicy", "scope": "Narration on/off and narration volume obey the saved settings. Lesson recording stays on the Mac."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/B10LessonsTests.swift#testPreviewGateMatchesNarrationPolicy", "scope": "Narration on/off and narration volume obey the saved settings. Lesson recording stays on the Mac."}
+      }
+    },
+    {
+      "id": "settings-practice",
+      "platforms": {
+        "ios": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/ReviewEngineTests.swift#testMigrationAndModes", "scope": "Opponent skill and the saved practice guidance mode round-trip."},
+        "android": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/ReviewEngineTests.swift#testMigrationAndModes", "scope": "Opponent skill and the saved practice guidance mode round-trip."},
+        "harmony": {"verdict": "subset", "owner": "CheckmateDomain", "oracle": "Tests/CheckmateCoreTests/ReviewEngineTests.swift#testMigrationAndModes", "scope": "Opponent skill and the saved practice guidance mode round-trip."}
+      }
+    },
+    {
+      "id": "settings-voice",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "android": {"verdict": "absent", "owner": "CheckmateMacPlatform"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateMacPlatform"}
+      }
+    },
+    {
+      "id": "settings-advanced",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateContent"},
+        "android": {"verdict": "absent", "owner": "CheckmateContent"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateContent"}
+      }
+    },
+    {
+      "id": "settings-connections",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateContent"},
+        "android": {"verdict": "absent", "owner": "CheckmateContent"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateContent"}
+      }
+    },
+    {
+      "id": "settings-usage",
+      "mac_only": true,
+      "platforms": {
+        "ios": {"verdict": "absent", "owner": "CheckmateContent"},
+        "android": {"verdict": "absent", "owner": "CheckmateContent"},
+        "harmony": {"verdict": "absent", "owner": "CheckmateContent"}
+      }
+    },
+    {
+      "id": "settings-about",
+      "platforms": {
+        "ios": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone shows the GPL notices and the version string. It does not offer the Mac control that checks GitHub for a release on launch, and it does not show the Mac bundle path."},
+        "android": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone shows the GPL notices and the version string. It does not offer the Mac control that checks GitHub for a release on launch, and it does not show the Mac bundle path."},
+        "harmony": {"verdict": "differ", "owner": "CheckmateNative", "allowed_difference": "The phone shows the GPL notices and the version string. It does not offer the Mac control that checks GitHub for a release on launch, and it does not show the Mac bundle path."}
+      }
+    }
+  ],
+  "phone_tasks": [
+    {"phase": "ios-playable", "surfaces": ["practice", "board-interaction", "engine-process", "gpl-stockfish"]},
+    {"phase": "ios-learner", "surfaces": ["lesson", "puzzle-library", "puzzle", "training-library", "training", "mini-game", "review", "progress-import-export", "kid-mode", "settings-board", "settings-sound", "settings-lessons", "settings-practice", "settings-about"]},
+    {"phase": "core-abi", "surfaces": ["engine-process", "gpl-stockfish"]},
+    {"phase": "android-write", "surfaces": ["practice", "lesson", "puzzle-library", "puzzle", "training-library", "training", "mini-game", "review", "progress-import-export", "board-interaction", "engine-process", "gpl-stockfish", "kid-mode", "settings-board", "settings-sound", "settings-lessons", "settings-practice", "settings-about"]},
+    {"phase": "harmony-write", "surfaces": ["practice", "lesson", "puzzle-library", "puzzle", "training-library", "training", "mini-game", "review", "progress-import-export", "board-interaction", "engine-process", "gpl-stockfish", "kid-mode", "settings-board", "settings-sound", "settings-lessons", "settings-practice", "settings-about"]}
+  ]
+}

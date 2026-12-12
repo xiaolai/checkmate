@@ -12,9 +12,9 @@ import CheckmateCore
 
 final class CompanionInstallationTests: XCTestCase {
     func testRegistrationUsesBundledExecutableAndNoNode() {
-        XCTAssertEqual(CompanionInstallation.arguments(executable: URL(fileURLWithPath: "/Applications/Checkmate.app/Contents/MacOS/CheckmateMCP"), bundleIdentifier: "ai.xiaolai.checkmate"), ["mcp", "add", "checkmate", "--", "/Applications/Checkmate.app/Contents/MacOS/CheckmateMCP"])
+        XCTAssertEqual(CompanionInstallation.arguments(executable: URL(fileURLWithPath: "/Applications/Checkmate.app/Contents/MacOS/CheckmateMCP"), bundleIdentifier: "com.lixiaolai.checkmate"), ["mcp", "add", "checkmate", "--", "/Applications/Checkmate.app/Contents/MacOS/CheckmateMCP"])
         // A development build registers under its own name, pointed at its own data directory's connection file.
-        XCTAssertEqual(CompanionInstallation.arguments(executable: URL(fileURLWithPath: "/tmp/Dev.app/Contents/MacOS/CheckmateMCP"), bundleIdentifier: "ai.xiaolai.checkmate.native-development", dataDirectory: URL(fileURLWithPath: "/tmp/dev-data")), ["mcp", "add", "checkmate-development", "--", "/tmp/Dev.app/Contents/MacOS/CheckmateMCP", "--connection-file", "/tmp/dev-data/companion/connection.json"])
+        XCTAssertEqual(CompanionInstallation.arguments(executable: URL(fileURLWithPath: "/tmp/Dev.app/Contents/MacOS/CheckmateMCP"), bundleIdentifier: "com.lixiaolai.checkmate.native-development", dataDirectory: URL(fileURLWithPath: "/tmp/dev-data")), ["mcp", "add", "checkmate-development", "--", "/tmp/Dev.app/Contents/MacOS/CheckmateMCP", "--connection-file", "/tmp/dev-data/companion/connection.json"])
     }
     func testRegistrationUsesIsolatedHomeAndPreservesExistingSkill() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -109,7 +109,7 @@ final class CompanionInstallationTests: XCTestCase {
         return (root, ["CODEX_HOME": root.path])
     }
     func testRegistrationIsReadFromCodexConfiguration() throws {
-        let release = "ai.xiaolai.checkmate", development = "ai.xiaolai.checkmate.native-development"
+        let release = "com.lixiaolai.checkmate", development = "com.lixiaolai.checkmate.native-development"
         let cases: [(String?, String?, CompanionInstallation.Registration)] = [
             (nil, release, .absent),
             ("model = \"gpt-5\"\n", release, .absent),
@@ -134,14 +134,14 @@ final class CompanionInstallationTests: XCTestCase {
         try executable(app); try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Checkmate.app"))
         func check(_ command: String?) throws -> CompanionInstallation.SetupCheck {
             if let command { try Data("[mcp_servers.checkmate]\ncommand = \"\(command)\"\n".utf8).write(to: root.appendingPathComponent("config.toml")) }
-            return CompanionInstallation.setupCheck(executable: app, bundleIdentifier: "ai.xiaolai.checkmate", environment: environment)
+            return CompanionInstallation.setupCheck(executable: app, bundleIdentifier: "com.lixiaolai.checkmate", environment: environment)
         }
         XCTAssertEqual(try check(nil), .notSetUp)
         XCTAssertEqual(try check(app.path), .current)
         XCTAssertEqual(try check(link.appendingPathComponent("Contents/MacOS/CheckmateMCP").path), .current, "a link to this copy is this copy")
         XCTAssertEqual(try check("/Volumes/Checkmate/Checkmate.app/Contents/MacOS/CheckmateMCP"), .stale(registered: "/Volumes/Checkmate/Checkmate.app/Contents/MacOS/CheckmateMCP"))
         try Data("[mcp_servers.checkmate]\nurl = \"x\"\n".utf8).write(to: root.appendingPathComponent("config.toml"))
-        XCTAssertEqual(CompanionInstallation.setupCheck(executable: app, bundleIdentifier: "ai.xiaolai.checkmate", environment: environment), .unknown)
+        XCTAssertEqual(CompanionInstallation.setupCheck(executable: app, bundleIdentifier: "com.lixiaolai.checkmate", environment: environment), .unknown)
         XCTAssertTrue(CompanionInstallation.SetupCheck.stale(registered: "/x").registered); XCTAssertTrue(CompanionInstallation.SetupCheck.current.registered)
         XCTAssertTrue(CompanionInstallation.SetupCheck.unknown.registered, "an entry Checkmate cannot read is still Codex's registration")
         XCTAssertFalse(CompanionInstallation.SetupCheck.notSetUp.registered)

@@ -39,7 +39,7 @@ import CheckmateCore
         let legal=try await tools.call("get_legal_moves",args:["sessionId":s.sessionId,"revision":s.revision],lease:"fixture") as! [String:Any]
         XCTAssertEqual(legal["gameOver"] as? Bool,true,"Legal moves agree with the session that a resigned game is over")
     }
-    private let tool=URL(fileURLWithPath:"/usr/bin/true"),release="ai.xiaolai.checkmate"
+    private let tool=URL(fileURLWithPath:"/usr/bin/true"),release="com.lixiaolai.checkmate"
     func testRegisteringACurrentSkillWithoutAMarkerStillAllowsTheNextUpdate()throws {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true);addTeardownBlock{try? FileManager.default.removeItem(at:root)}
         let old=Data("---\nname: checkmate-companion\n---\nold\n".utf8),new=Data("---\nname: checkmate-companion\n---\nnew\n".utf8)

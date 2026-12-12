@@ -34,7 +34,7 @@ checkmate_remove=("$checkmate_evidence/$checkmate_result")
 for checkmate_name in ${checkmate_stale[@]+"${checkmate_stale[@]}"}; do checkmate_remove+=("$checkmate_evidence/$checkmate_name"); done
 rm -f "${checkmate_remove[@]}"
 checkmate_data=$(mktemp -d "${TMPDIR:-/tmp}/checkmate-ui-state.XXXXXX")
-CHECKMATE_BUNDLE_ID=ai.xiaolai.checkmate.native-automation CHECKMATE_APP_NAME=CheckmateAutomation bash build.sh > "$checkmate_evidence/build.log" 2>&1
+CHECKMATE_BUNDLE_ID=com.lixiaolai.checkmate.native-automation CHECKMATE_APP_NAME=CheckmateAutomation bash build.sh > "$checkmate_evidence/build.log" 2>&1
 checkmate_launcher=()
 if [[ -n "${CHECKMATE_EXECUTION_ARCH:-}" ]]; then
     case "$CHECKMATE_EXECUTION_ARCH" in arm64|x86_64) ;; *) echo 'Invalid execution architecture' >&2;exit 1;; esac

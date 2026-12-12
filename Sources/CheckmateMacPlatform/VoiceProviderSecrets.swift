@@ -3,12 +3,48 @@ import CheckmateSupport
 import Foundation
 import Security
 
-/// macOS Keychain-backed store for Gemini and OpenAI API keys (`service = "ai.xiaolai.checkmate.voice"`).
+/// macOS Keychain-backed store for Gemini and OpenAI API keys (`service = "com.lixiaolai.checkmate.voice"`).
 /// Environment fallback (`GEMINI_API_KEY` / `OPENAI_API_KEY`) is strictly skipped when `NativePolicy.silent` is active.
 public final class VoiceProviderSecrets: VoiceCredentialStore, @unchecked Sendable {
-    public static let service = "ai.xiaolai.checkmate.voice"
+    public static let service = "com.lixiaolai.checkmate.voice"
     public static let geminiAccount = "gemini_api_key"
     public static let openaiAccount = "openai_api_key"
+    /// Keychain service used before the released identifier changed.
+    static let previousService = "ai.xiaolai.checkmate.voice"
+
+    /// Copies Gemini and OpenAI keys into the current service. The released app does this once; automation never touches the login keychain.
+    public static func adoptPreviousKeychain() {
+        guard Bundle.main.bundleIdentifier == "com.lixiaolai.checkmate" else { return }
+        guard !NativePolicy.silent else { return }
+        for account in [geminiAccount, openaiAccount] {
+            copyGenericPassword(account: account, from: previousService, to: service)
+        }
+    }
+
+    static func copyGenericPassword(account: String, from oldService: String, to newService: String) {
+        let oldQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: oldService,
+            kSecAttrAccount as String: account
+        ]
+        let newQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: newService,
+            kSecAttrAccount as String: account
+        ]
+        if SecItemCopyMatching(newQuery as CFDictionary, nil) == errSecSuccess { return }
+        var read = oldQuery
+        read[kSecReturnData as String] = true
+        read[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(read as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data, !data.isEmpty else { return }
+        var add = newQuery
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { return }
+        SecItemDelete(oldQuery as CFDictionary)
+    }
 
     public enum StorageMode: Sendable {
         case keychain(service: String)

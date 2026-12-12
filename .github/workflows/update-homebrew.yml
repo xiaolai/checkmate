@@ -94,7 +94,7 @@ jobs:
             app "Checkmate.app"
 
             zap trash: [
-              "~/Library/Application Support/ai.xiaolai.checkmate",
+              "~/Library/Application Support/com.lixiaolai.checkmate",
               "~/.codex/skills/checkmate-companion",
             ]
           end
